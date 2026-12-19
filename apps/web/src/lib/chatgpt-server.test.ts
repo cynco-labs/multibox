@@ -209,7 +209,10 @@ describe("ChatGPT plan authorization", () => {
 });
 
 describe("ChatGPT device login", () => {
+  let approver: { email: string; email_verified: boolean } = { email: "Owner@Example.com", email_verified: true };
+
   beforeEach(() => {
+    approver = { email: "Owner@Example.com", email_verified: true };
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.stubEnv("CHATGPT_CLIENT_ID", undefined);
     vi.stubEnv("CHATGPT_REDIRECT_URI", undefined);
@@ -231,7 +234,7 @@ describe("ChatGPT device login", () => {
           expect(JSON.parse(init.body)).toMatchObject({ grant_type: "refresh_token", refresh_token: "device-refresh", client_id: DEFAULT_CLIENT_ID });
           return Response.json({ access_token: "fresh", refresh_token: "rotated", expires_in: 3600 });
         }
-        const idToken = await new SignJWT({ [AUTH_CLAIM]: { chatgpt_account_id: "account" } })
+        const idToken = await new SignJWT({ [AUTH_CLAIM]: { chatgpt_account_id: "account" }, ...approver })
           .setProtectedHeader({ alg: "RS256", kid: "test" }).setIssuer(issuer).setSubject("user")
           .setAudience(DEFAULT_CLIENT_ID).setIssuedAt().setExpirationTime("5m").sign(key.privateKey);
         return Response.json({ access_token: "device-access", refresh_token: "device-refresh", expires_in: 30, id_token: idToken });
@@ -275,6 +278,23 @@ describe("ChatGPT device login", () => {
       ]);
       expect(yield* disconnectChatGPT("owner")).toBe(true);
       expect(grants.at(-1)?.get("token")).toBe("rotated");
+    }).pipe(Effect.provide(fakeWorkOSLayer)));
+  });
+
+  it.each([
+    ["another email", { email: "attacker@example.com", email_verified: true }],
+    ["the same email that ChatGPT has not verified", { email: "owner@example.com", email_verified: false }],
+  ])("refuses and revokes an approval by a ChatGPT account with %s", async (_case, other) => {
+    approver = other;
+    await Effect.runPromise(Effect.gen(function* () {
+      const { id } = yield* deviceSignIn(auth, { action: "start" });
+      if (!id) throw new Error("Missing challenge");
+      vi.advanceTimersByTime(5000);
+      expect(yield* deviceSignIn(auth, { action: "poll", id })).toEqual({ connected: false });
+      vi.advanceTimersByTime(5000);
+      expect(yield* Effect.flip(deviceSignIn(auth, { action: "poll", id }))).toMatchObject({ code: "EMAIL_MISMATCH" });
+      expect(yield* readHarnessKeys("owner")).toEqual({});
+      expect(grants.at(-1)?.get("token")).toBe("device-refresh");
     }).pipe(Effect.provide(fakeWorkOSLayer)));
   });
 
