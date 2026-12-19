@@ -176,7 +176,7 @@ describe("bashTool in-sandbox capture", () => {
     const { dir, run } = yield* makeHarness();
     let savedPath: string | undefined;
     try {
-      const result = yield* run({ command: "seq 1 1000000" });
+      const result = yield* run({ command: "seq -f %.0f 1 1000000" });
       expect(result.ok).toBe(true);
       expect(result.calls).toEqual(["exec"]);
       expect(result.writeBytes).toBe(0);

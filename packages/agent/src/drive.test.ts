@@ -10,6 +10,7 @@ import { type DriveMountFile, mountDrive, parseDriveListing } from "./drive";
 import { fakeHandle, fakeSession } from "./test/sandboxes";
 
 const WORK_DIR = "/repo";
+const onLinuxMachine = describe.runIf(process.platform === "linux");
 const roots: string[] = [];
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
@@ -48,7 +49,7 @@ function remote(path: string, key: string, text: string, loads: string[], scope:
 
 const mountOf = (files: DriveMountFile[], root = ".multibox/drive/t1") => ({ root, files, usedBytes: 0, quotaBytes: 1_000 });
 
-describe("mountDrive", () => {
+onLinuxMachine("mountDrive", () => {
   it.effect("downloads files once, keeps git out, and reports edits, new files, and deletions", () => Effect.gen(function* () {
     const { session, local } = sandbox();
     const loads: string[] = [];
@@ -101,7 +102,7 @@ describe("mountDrive", () => {
   }));
 });
 
-describe("the Pilot's Drive", () => {
+onLinuxMachine("the Pilot's Drive", () => {
   it.effect("is mounted and saved only for a Pilot or its crew", () => Effect.gen(function* () {
     const { session, local } = sandbox();
     const loads: string[] = [];
@@ -125,7 +126,7 @@ describe("the Pilot's Drive", () => {
   }));
 });
 
-describe("concurrent threads on a shared machine", () => {
+onLinuxMachine("concurrent threads on a shared machine", () => {
   it.effect("keep separate Drive folders, so one mount never touches another thread's unsaved edits", () => Effect.gen(function* () {
     const { session, local } = sandbox();
     const loads: string[] = [];
