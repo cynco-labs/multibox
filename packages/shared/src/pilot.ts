@@ -13,6 +13,12 @@ export const DIGEST_NEEDS_YOU_LIMIT = 5;
 
 export type PilotRole = "pilot" | "crew";
 
+export const PILOT_CREW_OUTPUT_FOLDERS = ["reports", "renders", "handoffs"] as const;
+
+export function isPilotCrewOutputPath(path: string) {
+  return PILOT_CREW_OUTPUT_FOLDERS.some((folder) => path.startsWith(`${folder}/`));
+}
+
 export function isPilotFace(value: unknown): value is PilotFace {
   return PILOT_FACES.some((face) => face === value);
 }
