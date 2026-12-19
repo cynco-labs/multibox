@@ -35,7 +35,7 @@ export const buildSetupSnapshot = Effect.fn("buildSetupSnapshot")(function* (req
   const path = projectRepositoryPath(project);
   const parent = path.slice(0, path.lastIndexOf("/")) || SANDBOX_HOME;
   const token = Option.getOrUndefined(yield* Effect.option(
-    GithubApp.use((app) => app.repositoryTokenForFullName(project.repoFullName)).pipe(Effect.catch(() => currentUserGithubToken)),
+    GithubApp.use((app) => app.repositoryReadTokenForFullName(project.repoFullName)).pipe(Effect.catch(() => currentUserGithubToken)),
   ));
 
   const built = yield* Effect.scoped(Effect.gen(function* () {
