@@ -139,8 +139,8 @@ const openPullRequest = Effect.fn("openPullRequest")(function* (projectId: strin
   }
   const convex = yield* ConvexServer;
   const threadResult = input.action === "attach"
-    ? yield* convex.mutation(api.threads.attachGithubPullRequest, { projectId, threadId: input.threadId ?? "", pullRequest })
-    : yield* convex.mutation(api.threads.createFromGithubPullRequest, { projectId, pullRequest });
+    ? yield* convex.actingMutation(api.threads.attachGithubPullRequest, { projectId, threadId: input.threadId ?? "", pullRequest })
+    : yield* convex.actingMutation(api.threads.createFromGithubPullRequest, { projectId, pullRequest });
   return Response.json({ threadId: threadResult.threadId, reused: threadResult.reused, pullRequest });
 }, Effect.mapError((error) => pullRequestError(error, openFailed)));
 
