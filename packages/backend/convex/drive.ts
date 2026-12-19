@@ -39,6 +39,7 @@ import {
   scopeDrive,
 } from "./lib/drive";
 import { repoSkillValidator } from "./lib/driveValidators";
+import { recordIssuedUploads } from "./lib/uploads";
 import { ClientError, ConvexFailure } from "./lib/errors";
 import {
   convexPromise,
@@ -286,7 +287,9 @@ export const generateUploadUrl = mutation({
       return yield* new ClientError({ code: "DRIVE_UPLOAD_TOO_LARGE", message: "Each upload can be up to 32 MB." });
     }
     if (usedBytes + args.sizeBytes - (existing?.sizeBytes ?? 0) > DRIVE_QUOTA_BYTES) return yield* fullError(usedBytes);
-    return yield* convexPromise(() => r2.generateUploadUrl(driveObjectKey(authorId, crypto.randomUUID())));
+    const key = driveObjectKey(authorId, crypto.randomUUID());
+    yield* recordIssuedUploads(authorId, "drive", [key]);
+    return yield* convexPromise(() => r2.generateUploadUrl(key));
   })),
 });
 
@@ -603,13 +606,12 @@ export const agentPrepareUploads = action({
       }),
     });
     if (!plan.fits) return { status: "full" as const, usedBytes: plan.usedBytes };
+    const keyed = files.map(({ scope, path }) => ({ scope, path, key: driveObjectKey(grant.authorId, crypto.randomUUID()) }));
+    yield* runMutation(internal.uploads.issueInternal, { authorId: grant.authorId, kind: "drive", keys: keyed.map(({ key }) => key) });
     return {
       status: "ready" as const,
-      uploads: yield* Effect.forEach(files, ({ scope, path }) =>
-        Effect.map(
-          convexPromise(() => r2.generateUploadUrl(driveObjectKey(grant.authorId, crypto.randomUUID()))),
-          (upload) => ({ scope, path, ...upload }),
-        ), { concurrency: "unbounded" }),
+      uploads: yield* Effect.forEach(keyed, ({ scope, path, key }) =>
+        Effect.map(convexPromise(() => r2.generateUploadUrl(key)), (upload) => ({ scope, path, ...upload })), { concurrency: "unbounded" }),
     };
   })),
 });

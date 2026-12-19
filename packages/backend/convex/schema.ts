@@ -257,6 +257,15 @@ export default defineSchema({
     .index("by_parts_owner", ["partsOwner.threadId", "partsOwner.messageId"])
     .index("by_project", ["projectId"]),
 
+  issuedUploads: defineTable({
+    authorId: v.string(),
+    kind: v.union(v.literal("drive"), v.literal("image")),
+    key: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_author_created", ["authorId", "createdAt"])
+    .index("by_created", ["createdAt"]),
+
   uploadedImages: defineTable({
     authorId: v.string(),
     key: v.string(),

@@ -41,13 +41,14 @@ export function fileSizeOf(part: FileUIPart): number | null {
 }
 
 export const PROMPT_ATTACHMENT_ACCEPT = "image/*,video/*";
-export const MAX_VIDEO_BYTES = 50 * 1_024 * 1_024;
+export const MAX_ATTACHMENT_BYTES = 50 * 1_024 * 1_024;
 
 export const isVideo = (mediaType: string) => mediaType.startsWith("video/");
 export const isPromptAttachment = (mediaType: string) => mediaType.startsWith("image/") || isVideo(mediaType);
 
 export function attachmentTooLarge(file: { readonly type: string; readonly size: number }) {
-  return isVideo(file.type) && file.size > MAX_VIDEO_BYTES ? "Videos can be at most 50 MB." : null;
+  if (file.size <= MAX_ATTACHMENT_BYTES) return null;
+  return isVideo(file.type) ? "Videos can be at most 50 MB." : "Images can be at most 50 MB.";
 }
 
 export function stripMultiboxMetadata(part: MessagePart): MessagePart {
