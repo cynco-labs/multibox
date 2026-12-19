@@ -164,6 +164,7 @@ describe("projects queries", () => {
       authorId: "owner",
       githubUrl: "https://github.com/acme/widget",
       cloneUrl: "https://github.com/acme/widget.git",
+      githubRepositoryId: 42,
       repoFullName: "acme/widget",
       repoOwner: "acme",
       repoName: "widget",
@@ -194,7 +195,6 @@ describe("projects queries", () => {
     });
     expect(result).not.toHaveProperty("repoSkills");
     expect(result).not.toHaveProperty("githubProvider");
-    expect(result).not.toHaveProperty("githubRepositoryId");
     expect(result).not.toHaveProperty("sandboxId");
     expect(result).not.toHaveProperty("sandboxName");
     expect(result).not.toHaveProperty("sandboxStatus");

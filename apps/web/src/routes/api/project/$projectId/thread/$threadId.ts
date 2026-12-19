@@ -174,7 +174,7 @@ const readThreadGit = Effect.fn("readThreadGit")(function* (params: ThreadParams
           discoveredPullRequest = { ...discoveredPullRequest, checks };
         }
       }
-      githubToken = yield* userRepositoryReadToken(project.repoOwner, project.repoName);
+      githubToken = yield* userRepositoryReadToken(project.repoOwner, project.repoName, project.githubRepositoryId);
     }));
     if (discovery._tag === "Failure" && discovery.failure._tag !== "GithubConnectionError" && discovery.failure._tag !== "Unauthorized") {
       yield* Effect.logWarning("Could not discover the thread pull request", safeErrorMessage(discovery.failure, "GitHub unavailable."));

@@ -107,7 +107,7 @@ const loadSnapshot = Effect.fn("autopilot.loadSnapshot")(function* (project: Pro
 const fetchBaseBranch = Effect.fn("autopilot.fetchBaseBranch")(function* (project: ProjectRecord, thread: Doc<"threads">, base: string) {
   const { sandbox, workspace } = yield* prepareThreadMachine(project, thread);
   const repo = yield* openSandboxRepo({ ...sandbox, path: workspace.worktreePath });
-  const token = yield* userRepositoryReadToken(project.repoOwner, project.repoName);
+  const token = yield* userRepositoryReadToken(project.repoOwner, project.repoName, project.githubRepositoryId);
   yield* repo.withGitAuth(token, (env) => repo.git(
     `fetch origin ${shellQuote(`+refs/heads/${base}:refs/remotes/origin/${base}`)}`,
     { env, failureMessage: `Could not fetch ${base}.` },
