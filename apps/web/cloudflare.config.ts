@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => {
   return {
     worker: {
       name: "multibox-web",
+      domains: ["multibox.cynco.ai"],
       entrypoint: "@tanstack/react-start/server-entry",
       compatibilityDate: "2026-12-19",
       compatibilityFlags: ["nodejs_compat"],
