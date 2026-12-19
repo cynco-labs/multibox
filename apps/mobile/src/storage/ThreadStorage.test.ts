@@ -43,4 +43,17 @@ describe("ThreadStorage", () => {
       yield* storage.clear("thread-1");
       assert.deepStrictEqual(yield* (yield* KeyValueStore.KeyValueStore).keys, ["multibox.mobile.composer-draft:thread-2"]);
     }).pipe(Effect.provide(layer)));
+
+  it.effect("forgets every thread's drafts and markers at sign-out, and nothing else", () =>
+    Effect.gen(function* () {
+      const storage = yield* ThreadStorage;
+      const store = yield* KeyValueStore.KeyValueStore;
+      yield* storage.saveDraft("thread-1", "pasted secret");
+      yield* storage.saveViewedDiffs("thread-2", new Set(["a"]));
+      yield* storage.claimInitialSubmit("thread-3");
+      yield* store.set("multibox.mobile.theme", "dark");
+
+      yield* storage.clearAll;
+      assert.deepStrictEqual(yield* store.keys, ["multibox.mobile.theme"]);
+    }).pipe(Effect.provide(layer)));
 });
