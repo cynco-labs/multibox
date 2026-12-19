@@ -183,6 +183,9 @@ export const commitDriveChanges = Effect.fnUntraced(function* (options: {
   now: number;
 }) {
   const { authorId, now } = options;
+  if (new Set(options.upserts.map((file) => `${file.drive}:${file.path}`)).size < options.upserts.length) {
+    return yield* new ClientError({ code: "DUPLICATE_DRIVE_PATH", message: "One save cannot write the same Drive path twice." });
+  }
   const { upserts, deletes, conflicts, delta, usedBytes, fits } = yield* planDriveChanges(authorId, options.upserts, options.deletes);
   if (!fits) return { status: "full" as const, usedBytes, conflicts };
   yield* requireNoPathCollisions(authorId, upserts.map(({ file }) => file), deletes);
