@@ -27,7 +27,7 @@ Multibox needs six services: Convex, WorkOS, GitHub, Boat, Cloudflare R2 and Tri
 
 Never put a secret in a variable that starts with `VITE_` or `EXPO_PUBLIC_`: those ship to the client.
 
-The Worker only receives variables that `apps/web/cloudflare.config.ts` declares. Every Web variable above is declared there as a required secret, so a deploy fails while one is missing. `CHATGPT_CLIENT_ID`, `CHATGPT_CLIENT_SECRET`, `CHATGPT_REDIRECT_URI`, `CHATGPT_DEVICE_LOGIN` and `MULTIBOX_ANTHROPIC_GZIP` are optional: set them as Worker secrets in production, and in `apps/web/.env` for local development. A new Web variable must be added to that file too.
+The Worker only receives variables that `apps/web/cloudflare.config.ts` declares. Every Web variable above is declared there as a secret the Worker requires, and local development warns about any that are missing. `CHATGPT_CLIENT_ID`, `CHATGPT_CLIENT_SECRET`, `CHATGPT_REDIRECT_URI`, `CHATGPT_DEVICE_LOGIN` and `MULTIBOX_ANTHROPIC_GZIP` are optional: set them as Worker secrets in production, and in `apps/web/.env` for local development. A new Web variable must be added to that file too.
 
 ## Set up each service
 
@@ -124,7 +124,7 @@ cd apps/web
 pnpm exec cf deploy --secrets-file .env.production.local
 ```
 
-After that, `pnpm deploy` from the repository root deploys Convex, then builds the web app against that deployment and deploys the Worker. Secrets carry over between deploys. Change one with `cf workers secrets update <NAME>` in `apps/web`.
+After that, `pnpm deploy:web` from the repository root deploys Convex, then builds the web app against that deployment and deploys the Worker. Secrets carry over between deploys. Change one from `apps/web` with `pnpm exec cf workers secrets update <NAME> --text '<value>'`.
 
 The Worker is served on its `workers.dev` address until you add a custom domain to `worker.domains` in `apps/web/cloudflare.config.ts`. Its zone must be in the same Cloudflare account. Use that address wherever a URL above says `https://<your-app>`.
 
