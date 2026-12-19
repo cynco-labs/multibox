@@ -7,6 +7,8 @@ import { ClientError } from "./lib/errors";
 import { convexPromise, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
 import { r2, SIGNED_URL_TTL_SECONDS } from "./lib/r2";
 
+const ISSUED_UPLOAD_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 const ownedUploadUrl = Effect.fnUntraced(function* (authorId: string, key: string) {
   const upload = yield* dbRead((db) => db.query("uploadedImages").withIndex("by_key", (q) => q.eq("key", key)).unique());
   if (!upload || upload.authorId !== authorId) {
@@ -19,6 +21,9 @@ export const { generateUploadUrl, syncMetadata } = r2.clientApi<DataModel>({
   checkUpload: (ctx) => runQueryHandler(ctx, Effect.asVoid(currentUserId)),
   onUpload: (ctx, bucket, key) => runMutationHandler(ctx, Effect.gen(function* () {
     const authorId = yield* currentUserId;
+    if (!ISSUED_UPLOAD_KEY.test(key)) {
+      return yield* new ClientError({ code: "UNAUTHORIZED" });
+    }
     const now = yield* Clock.currentTimeMillis;
     const existing = yield* dbRead((db) => db.query("uploadedImages").withIndex("by_key", (q) => q.eq("key", key)).unique());
 
