@@ -12,7 +12,7 @@
         "WORKOS_COOKIE_PASSWORD",
         "WORKOS_REDIRECT_URI"
       ],
-      "outputs": ["dist/**", ".output/**"]
+      "outputs": ["dist/**", ".cloudflare/output/**"]
     },
     "check-types": {
       "dependsOn": ["^check-types"]

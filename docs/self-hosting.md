@@ -1,13 +1,13 @@
 # Self-hosting Multibox
 
-Multibox needs six services: Convex, WorkOS, GitHub, Boat, Cloudflare R2 and Trigger.dev. The web app deploys to Vercel. Local development uses the same services, without Vercel.
+Multibox needs six services: Convex, WorkOS, GitHub, Boat, Cloudflare R2 and Trigger.dev. The web app is a Cloudflare Worker, deployed with `cf`. Local development runs the same Worker in workerd through the Cloudflare Vite plugin.
 
 ## Where variables go
 
 | Place | Local development | Production |
 | --- | --- | --- |
 | **Convex** | `pnpm --filter @multibox/backend exec convex env set NAME` | the same, with `--prod` |
-| **Web** | `apps/web/.env` | Vercel project settings |
+| **Web** | `apps/web/.env` | Worker secrets, uploaded by `cf deploy --secrets-file` |
 | **Trigger.dev** | `apps/web/.env` | Trigger.dev environment settings |
 
 | Variable | Convex | Web | Trigger.dev |
@@ -26,6 +26,8 @@ Multibox needs six services: Convex, WorkOS, GitHub, Boat, Cloudflare R2 and Tri
 | `TRIGGER_SECRET_KEY` | | ✓ | |
 
 Never put a secret in a variable that starts with `VITE_` or `EXPO_PUBLIC_`: those ship to the client.
+
+The Worker only receives variables that `apps/web/cloudflare.config.ts` declares. Every Web variable above is declared there as a required secret, so a deploy fails while one is missing. `CHATGPT_CLIENT_ID`, `CHATGPT_CLIENT_SECRET`, `CHATGPT_REDIRECT_URI`, `CHATGPT_DEVICE_LOGIN` and `MULTIBOX_ANTHROPIC_GZIP` are optional: set them as Worker secrets in production, and in `apps/web/.env` for local development. A new Web variable must be added to that file too.
 
 ## Set up each service
 
@@ -106,6 +108,8 @@ Create a project and set `TRIGGER_PROJECT_REF` in `apps/web/.env`. The Trigger.d
 
 ## Deploy
 
+Sign in with `cf auth login`, or set `CLOUDFLARE_API_TOKEN`.
+
 Deploy in this order, so each part finds what it depends on:
 
 ```bash
@@ -113,6 +117,15 @@ pnpm --filter @multibox/backend run deploy
 pnpm --filter web run trigger:deploy
 ```
 
-Then deploy the Vercel project, with `apps/web` as its root and `CONVEX_DEPLOY_KEY` set to a production deploy key. Its build deploys Convex again, then builds the web app against that deployment.
+The first time, put the Web variables in `apps/web/.env.production.local`, with the production Convex URL as `VITE_CONVEX_URL`, and deploy the Worker with them as its secrets:
+
+```bash
+cd apps/web
+pnpm exec cf deploy --secrets-file .env.production.local
+```
+
+After that, `pnpm deploy` from the repository root deploys Convex, then builds the web app against that deployment and deploys the Worker. Secrets carry over between deploys. Change one with `cf workers secrets update <NAME>` in `apps/web`.
+
+The Worker is served on its `workers.dev` address until you add a custom domain to `worker.domains` in `apps/web/cloudflare.config.ts`. Its zone must be in the same Cloudflare account. Use that address wherever a URL above says `https://<your-app>`.
 
 For the mobile app, see its [README](../apps/mobile/README.md).

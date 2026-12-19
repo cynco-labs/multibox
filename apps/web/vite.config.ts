@@ -1,12 +1,11 @@
 import { defineConfig } from "vite-plus";
 import { devtools } from "@tanstack/devtools-vite";
-import type { PluginOption } from "vite-plus";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
 import babel from "@rolldown/plugin-babel";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { nitro } from "nitro/vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
 
 const react = () => [viteReact(), babel({ presets: [reactCompilerPreset()] })];
 
@@ -26,10 +25,8 @@ const config = defineConfig({
     process.env.VITEST === "true"
       ? [react()]
       : [
+          cloudflare({ viteEnvironment: { name: "ssr" } }),
           devtools(),
-          nitro({
-            traceDeps: ["react", "react-dom", "scheduler"],
-          }) as PluginOption,
           tailwindcss(),
           tanstackStart(),
           react(),

@@ -4,6 +4,7 @@ packages:
 allowBuilds:
   esbuild: true
   msw: true
+  workerd: true
 patchedDependencies:
   "@trigger.dev/core@4.9.7": patches/@trigger.dev__core@4.9.7.patch
 catalog:
