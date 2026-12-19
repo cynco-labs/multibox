@@ -22,6 +22,26 @@ function hexBytes(hex: string) {
   return bytes;
 }
 
+export const MAX_WEBHOOK_BODY_BYTES = 25 * 1_024 * 1_024;
+
+export async function readWebhookBody(request: Pick<Request, "headers" | "body">, maxBytes = MAX_WEBHOOK_BODY_BYTES) {
+  if (Number(request.headers.get("content-length")) > maxBytes) return undefined;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    size += read.value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return undefined;
+    }
+    text += decoder.decode(read.value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export async function verifyGithubWebhookSignature(secret: string, body: string, header: string | null) {
   if (!header?.startsWith(SIGNATURE_PREFIX)) return false;
   const signature = hexBytes(header.slice(SIGNATURE_PREFIX.length));

@@ -8,7 +8,7 @@ import {
   triggerAutopilotForPullRequest,
   triggerMergedSandboxCleanup,
 } from "#/lib/autopilot-trigger";
-import { githubWebhookTargets, verifyGithubWebhookSignature } from "#/lib/github-webhook";
+import { githubWebhookTargets, readWebhookBody, verifyGithubWebhookSignature } from "#/lib/github-webhook";
 import { triggerCall } from "#/lib/trigger-agent-run-server";
 import { optionalEnv } from "#/lib/workos-client";
 
@@ -17,7 +17,10 @@ const receive = Effect.fn("githubWebhook")(function* (request: Request) {
   if (Option.isNone(secret)) {
     return yield* new ApiError({ status: 503, code: "WEBHOOK_NOT_CONFIGURED", message: "Set GITHUB_WEBHOOK_SECRET." });
   }
-  const body = yield* Effect.promise(() => request.text());
+  const body = yield* Effect.promise(() => readWebhookBody(request));
+  if (body === undefined) {
+    return yield* new ApiError({ status: 413, code: "PAYLOAD_TOO_LARGE", message: "The webhook payload is larger than GitHub sends." });
+  }
   const signature = request.headers.get("x-hub-signature-256");
   if (!(yield* Effect.promise(() => verifyGithubWebhookSignature(secret.value, body, signature)))) {
     return yield* new ApiError({ status: 401, code: "INVALID_SIGNATURE", message: "Invalid webhook signature." });
