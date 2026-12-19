@@ -325,7 +325,7 @@ describe("Session sign-in and sign-out", () => {
       yield* session.signOut;
 
       assert.deepStrictEqual(requests.map(action), ["refresh", "logout"]);
-      assert.strictEqual((requests[0]?.body as { refreshToken?: string }).refreshToken, "refresh-token-a");
+      assert.strictEqual((requests[0]?.body as { refreshToken?: string } | undefined)?.refreshToken, "refresh-token-a");
       const state = yield* authState;
       assert.isNull(state.session);
       assert.isNull(state.error);
