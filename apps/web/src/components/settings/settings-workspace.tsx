@@ -9,7 +9,7 @@ import {
 import { Switch } from "@multibox/ui/components/switch";
 import { cn } from "@multibox/ui/lib/utils";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
-import { useAction, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import {
   ArrowLeft,
   Contrast,
@@ -47,7 +47,7 @@ import { DEFAULT_SETTINGS_TAB, type SettingsTab } from "./settings-tab";
 import { SettingsHarnessKeys } from "./settings-harness-keys";
 import { SettingsProject } from "./settings-project";
 import { SettingsProjects } from "./settings-projects";
-import { SandboxAccountSettings, SandboxCleanupSettings } from "./settings-sandboxes";
+import { SailAccountSettings, SandboxAccountSettings, SandboxCleanupSettings } from "./settings-sandboxes";
 import { SettingsSelect } from "./settings-select";
 
 interface SettingsTabDefinition {
@@ -96,8 +96,8 @@ const SETTINGS_TABS = [
     id: "sandboxes",
     label: "Sandboxes",
     group: "Agents",
-    description: "The Boat account your sandboxes run on, and when they are deleted.",
-    keywords: "boat sandbox account connect sign in bring your own cleanup delete unused days merged",
+    description: "The Boat or Sail Research account your sandboxes run on, and when they are deleted.",
+    keywords: "boat sail sailbox sandbox account connect sign in api key bring your own cleanup delete unused days merged",
     icon: Sailboat,
   },
   {
@@ -410,6 +410,9 @@ function ModelSettings() {
 function SandboxSettings() {
   const boatStatus = useQuery(api.boatAccounts.status, {});
   const disconnectBoat = useAction(api.boatAccounts.disconnect);
+  const sailStatus = useQuery(api.sailAccounts.status, {});
+  const saveSailKey = useAction(api.sailAccounts.save);
+  const removeSailKey = useMutation(api.sailAccounts.remove);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -432,6 +435,11 @@ function SandboxSettings() {
         busy={busy}
         error={error}
         onDisconnect={() => void run(() => disconnectBoat({}), "Could not disconnect Boat.")}
+      />
+      <SailAccountSettings
+        status={sailStatus}
+        onSave={(apiKey) => saveSailKey({ apiKey })}
+        onRemove={() => removeSailKey({})}
       />
       <SandboxCleanupSettings />
     </div>

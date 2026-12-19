@@ -8,7 +8,7 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { type ActionContext, runAfter, runMutation, runQuery } from "./lib/action";
 import { ClientError, type ConvexFailure } from "./lib/errors";
-import { asBoatOwner } from "./lib/boatCredentials";
+import { asSandboxOwner } from "./lib/sandboxOwner";
 import type { BoatOAuth } from "./lib/boatOAuth";
 import { runNodeAction } from "./lib/nodeRuntime";
 import { isMissingSandbox } from "./lib/threadMachine";
@@ -52,7 +52,7 @@ export const cleanupIdleThreadMachines: Effect.Effect<null, ConvexFailure, Actio
     }
     yield* runMutation(internal.threads.markThreadMachineDeletedInternal, attempt);
   }).pipe(
-    asBoatOwner(machine.sandboxId === null ? undefined : machine.authorId),
+    asSandboxOwner(machine.sandboxId === null ? undefined : machine.authorId),
     Effect.catch((error) => Effect.logWarning("Could not delete an idle thread machine", error)),
   ), {
     concurrency: 4,
@@ -84,7 +84,7 @@ export const cleanupMergedThreadMachine = Effect.fn("cleanupMergedThreadMachine"
   if (!(yield* runQuery(internal.threads.isMergedMachineUnusedInternal, { threadId, sandboxId, mergedAt }))) return null;
   yield* ThreadWorkspaces.use((workspaces) =>
     workspaces.deleteMerged({ authorId, projectId, threadId }, { sandboxId, headSha })).pipe(
-    asBoatOwner(authorId),
+    asSandboxOwner(authorId),
     Effect.catch((error) => Effect.gen(function* () {
       if (error instanceof ClientError && error.code === "THREAD_WORKTREE_DIRTY") return;
       if ((yield* Clock.currentTimeMillis) + MERGED_RETRY_DELAY_MS > retryUntil) {

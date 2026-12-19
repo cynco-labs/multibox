@@ -13,7 +13,7 @@ import {
   type HarnessModel,
   type LoopUsage,
 } from "@multibox/agent";
-import { BoatCredentials, keepSandboxAwake, SANDBOX_HOME, type SandboxError, Sandboxes, writeSandboxFile, type SandboxSession } from "@multibox/agent/sandbox";
+import { BoatCredentials, keepSandboxAwake, SailCredentials, SANDBOX_HOME, type SandboxError, Sandboxes, writeSandboxFile, type SandboxSession } from "@multibox/agent/sandbox";
 import { api } from "@multibox/backend/convex/_generated/api";
 import { MAX_RUN_RECOVERIES } from "@multibox/backend/convex/lib/agentRun";
 import type { RunOutcome } from "@multibox/backend/convex/lib/autopilot";
@@ -51,7 +51,7 @@ import {
   type AgentTaskOptions,
   type AgentTaskPayload,
 } from "#/lib/trigger-agent-contract";
-import { AgentConvex, type AgentConvexError, PersistenceGrantInvalid, withAgentBoat } from "#/trigger/convex";
+import { AgentConvex, type AgentConvexError, PersistenceGrantInvalid, withAgentSandboxes } from "#/trigger/convex";
 import { WorkerRuntime } from "#/trigger/runtime";
 import { replySaves } from "#/trigger/reply-saves";
 import { AgentStreamError, AgentUIStream, deferToolOutputs } from "#/trigger/streams";
@@ -216,8 +216,11 @@ const writeAttachments = Effect.fn("writeAttachments")(function* (session: Sandb
 const GITHUB_TOKEN_SYNC = Duration.minutes(2);
 
 const onServer = <A, E>(effect: Effect.Effect<A, E, ServerServices>) =>
-  Effect.flatMap(Effect.service(BoatCredentials), (boat) =>
-    Effect.tryPromise(() => ServerRuntime.runPromise(Effect.provideService(effect, BoatCredentials, boat))));
+  Effect.flatMap(Effect.all([Effect.service(BoatCredentials), Effect.service(SailCredentials)]), ([boat, sail]) =>
+    Effect.tryPromise(() => ServerRuntime.runPromise(effect.pipe(
+      Effect.provideService(BoatCredentials, boat),
+      Effect.provideService(SailCredentials, sail),
+    ))));
 
 const signInForTurn = (login: SandboxGithubLogin) => holdGithubLogin({
   signIn: onServer(signInSandboxToGithub(login)),
@@ -558,7 +561,7 @@ export const agentTask = task<typeof AGENT_TASK_ID, AgentTaskPayload, { ok: true
     settleAgentRun(
       payload.options,
       attemptOf(ctx),
-      streamAgentTurn(payload, ctx.run.id).pipe(withAgentBoat(grantArgs(payload.options))),
+      streamAgentTurn(payload, ctx.run.id).pipe(withAgentSandboxes(grantArgs(payload.options))),
     ).pipe(
       Effect.as({ ok: true as const }),
     ),

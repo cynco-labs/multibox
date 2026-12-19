@@ -1,8 +1,11 @@
 import type { api } from "@multibox/backend/convex/_generated/api";
 import type { SandboxRetentionDays } from "@multibox/backend/convex/lib/userPreferences";
 import type { FunctionReturnType } from "convex/server";
-import { Loader } from "@multibox/ui/components/icons";
-import { useState } from "react";
+import { Button } from "@multibox/ui/components/button";
+import { ArrowUpRight, Loader } from "@multibox/ui/components/icons";
+import { Input } from "@multibox/ui/components/input";
+import { ConvexError } from "convex/values";
+import { useState, type FormEvent } from "react";
 
 import { BoatLogo } from "#/components/icons/boat-logo";
 import { SettingsRow, SettingsSection } from "#/components/settings/settings-section";
@@ -10,6 +13,9 @@ import { SettingsSelect } from "#/components/settings/settings-select";
 import { useUserPreferences } from "#/lib/user-preferences";
 
 export type BoatStatus = FunctionReturnType<typeof api.boatAccounts.status>;
+export type SailStatus = FunctionReturnType<typeof api.sailAccounts.status>;
+
+const SAIL_KEYS_URL = "https://app.sailresearch.com/api-keys";
 
 const buttonClass =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60";
@@ -63,6 +69,100 @@ export function SandboxAccountSettings({
           Disconnecting stops Multibox from reaching the sandboxes on your Boat account.
         </p>
       ) : null}
+      {error ? <p role="alert" className="px-1 text-xs leading-5 text-destructive">{error}</p> : null}
+    </div>
+  );
+}
+
+export function settingsErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof ConvexError) {
+    const data: unknown = error.data;
+    if (data && typeof data === "object" && "message" in data && typeof data.message === "string") return data.message;
+  }
+  return fallback;
+}
+
+export function SailAccountSettings({
+  status,
+  onSave,
+  onRemove,
+}: {
+  status: SailStatus | undefined;
+  onSave: (apiKey: string) => Promise<unknown>;
+  onRemove: () => Promise<unknown>;
+}) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const run = async (change: () => Promise<unknown>, failure: string) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await change();
+      setValue("");
+    } catch (cause) {
+      setError(settingsErrorMessage(cause, failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const apiKey = value.trim();
+    if (apiKey) void run(() => onSave(apiKey), "Could not save the Sail API key.");
+  };
+
+  const connected = status?.connected === true;
+  return (
+    <div className="flex flex-col gap-3">
+      <SettingsSection title="Sail Research account">
+        <form onSubmit={save} className="flex flex-col gap-3 px-4 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-foreground">Your Sail API key</p>
+              <p className="text-xs leading-5 text-muted-foreground">
+                {status === undefined ? "Checking for a saved key…" : connected
+                  ? `Key ending in ${status.keyHint}. New threads run on Sail, and Sail bills you directly.`
+                  : "Add a key to run new threads in Sailboxes on your own Sail account instead of Boat."}
+              </p>
+            </div>
+            {connected ? null : (
+              <a className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:underline" href={SAIL_KEYS_URL} target="_blank" rel="noreferrer">
+                Get a Sail API key <ArrowUpRight className="size-3.5" aria-hidden />
+              </a>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="Sail API key"
+              placeholder={connected ? "Paste a new key to replace it" : "Paste your Sail API key"}
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              disabled={busy}
+              className="min-w-40 flex-1 text-sm"
+            />
+            <div className="flex gap-2">
+              <Button type="submit" className="h-9 px-4" disabled={busy || !value.trim()}>
+                {busy ? <Loader className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+                {connected ? "Replace" : "Save"}
+              </Button>
+              {connected ? (
+                <Button type="button" variant="outline" className="h-9 px-4" disabled={busy} onClick={() => void run(onRemove, "Could not remove the Sail API key.")}>
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </form>
+      </SettingsSection>
+      <p className="px-1 text-xs leading-5 text-muted-foreground">
+        A Sail key can manage everything on your Sail account. Multibox stores it encrypted and uses it only for your sandboxes. Sail machines don’t have a live desktop, browser, terminal or port previews in Multibox yet.
+      </p>
       {error ? <p role="alert" className="px-1 text-xs leading-5 text-destructive">{error}</p> : null}
     </div>
   );
