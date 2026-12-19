@@ -28,6 +28,7 @@ export class ConvexServer extends Context.Service<ConvexServer, {
   readonly mutation: ConvexCall<"mutation">;
   readonly actingMutation: ConvexCall<"mutation">;
   readonly action: ConvexCall<"action">;
+  readonly actingAction: ConvexCall<"action">;
 }>()("@multibox/web/lib/convex-server/ConvexServer") {
   static readonly layer = Layer.effect(ConvexServer, Effect.gen(function* () {
     const session = yield* WorkOSSession;
@@ -58,6 +59,7 @@ export class ConvexServer extends Context.Service<ConvexServer, {
       mutation: (ref, args) => call("mutation", (options) => fetchMutation(ref, args, options)),
       actingMutation: (ref, args) => call("actingMutation", (options) => fetchMutation(ref, args, options), actingToken),
       action: (ref, args) => call("action", (options) => fetchAction(ref, args, options)),
+      actingAction: (ref, args) => call("actingAction", (options) => fetchAction(ref, args, options), actingToken),
     });
   }));
 }
