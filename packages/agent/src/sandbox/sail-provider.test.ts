@@ -83,6 +83,24 @@ describe("Sail provider", () => {
     await expect(provider.files.read("sail:sb_2", "/x")).rejects.toMatchObject({ code: "not_found" });
   });
 
+  it("stops reading a file once it passes the limit, whether or not Sail sends its length", async () => {
+    const chunked = (sizes: number[]) => () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const size of sizes) controller.enqueue(new Uint8Array(size).fill(97));
+        controller.close();
+      },
+    }));
+    const { fetch } = fakeSail({
+      "GET /v1/sailboxes/sb_1/files": chunked([4, 4]),
+      "GET /v1/sailboxes/sb_2/files": chunked([4, 3]),
+      "GET /v1/sailboxes/sb_3/files": () => new Response("tiny", { headers: { "content-length": "9" } }),
+    });
+    const client = makeSailClient({ apiKey: "k", fetch });
+    await expect(client.readFileUpTo("sb_1", "/x", 7)).resolves.toBeUndefined();
+    await expect(client.readFileUpTo("sb_2", "/x", 7)).resolves.toEqual(new Uint8Array(7).fill(97));
+    await expect(client.readFileUpTo("sb_3", "/x", 7)).resolves.toBeUndefined();
+  });
+
   it("treats an ended Sailbox as gone", async () => {
     const { fetch } = fakeSail({
       "GET /v1/sailboxes/sb_1": () => Response.json({ sailbox_id: "sb_1", status: "terminated" }),
