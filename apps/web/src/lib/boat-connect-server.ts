@@ -10,6 +10,7 @@ import { ConvexServer } from "#/lib/convex-server";
 import { WorkOSSession } from "#/lib/workos-session";
 
 const COOKIE = "multibox-boat-oauth";
+const SECURE_COOKIE = `__Host-${COOKIE}`;
 const COOKIE_MAX_AGE_SECONDS = 10 * 60;
 const SETTINGS_PATH = "/dashboard?settings=sandboxes";
 
@@ -23,16 +24,20 @@ const encodePending = Schema.encodeSync(PendingConnect);
 
 const callbackUrl = (url: URL) => `${url.origin}/api/boat/callback`;
 
+const cookieName = (url: URL) => url.protocol === "https:" ? SECURE_COOKIE : COOKIE;
+
 function cookie(url: URL, value: string, maxAge: number) {
-  const secure = url.protocol === "https:" ? "; Secure" : "";
-  return `${COOKIE}=${value}; Path=/api/boat; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+  return url.protocol === "https:"
+    ? `${SECURE_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}; Secure`
+    : `${COOKIE}=${value}; Path=/api/boat; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
 function readPending(request: Request) {
+  const name = cookieName(new URL(request.url));
   const raw = request.headers.get("cookie")?.split(";")
     .map((part) => part.trim())
-    .find((part) => part.startsWith(`${COOKIE}=`))
-    ?.slice(COOKIE.length + 1);
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
   if (!raw) return Option.none();
   return Option.flatMap(Result.getSuccess(Base64Url.decodeString(raw)), decodePending);
 }
