@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { fakeSession } from "../test/sandboxes";
-import { installGithubCredentials, removeGithubCredentials } from "./github-credentials";
+import { clearGithubCredentials, installGithubCredentials, removeGithubCredentials } from "./github-credentials";
 import { SANDBOX_HOME } from "./repo-path";
 
 const homes: string[] = [];
@@ -68,6 +68,17 @@ describe("sandbox GitHub sign-in", () => {
     expect(machine.helpers()).toBe(`\n${join(machine.home, ".multibox/github/git-credential")}\n`);
 
     await Effect.runPromise(removeGithubCredentials(machine.session, "run-1"));
+    expect(machine.password("https://github.com/acme/widget.git")).toBeUndefined();
+    expect(machine.helpers()).toBe("");
+    expect(existsSync(join(machine.home, ".multibox/github"))).toBe(false);
+    expect(existsSync(join(machine.home, ".config/gh/hosts.yml"))).toBe(false);
+  });
+
+  it("signs a forked machine out of GitHub even while the parent's runs still held the login", async () => {
+    const machine = localMachine();
+    await Effect.runPromise(installGithubCredentials(machine.session, "run-1", credentials));
+    await Effect.runPromise(installGithubCredentials(machine.session, "run-2", credentials));
+    await Effect.runPromise(clearGithubCredentials(machine.session));
     expect(machine.password("https://github.com/acme/widget.git")).toBeUndefined();
     expect(machine.helpers()).toBe("");
     expect(existsSync(join(machine.home, ".multibox/github"))).toBe(false);
