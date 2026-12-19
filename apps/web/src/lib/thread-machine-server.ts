@@ -7,10 +7,11 @@ import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow"
 import { machineOwnerId } from "@multibox/backend/convex/lib/subagent";
 import { setupSnapshotStale, THREAD_MACHINE_CONTEXT, threadMachineTarget } from "@multibox/backend/convex/lib/threadMachine";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
-import { Cause, Clock, Duration, Effect, Fiber, Option } from "effect";
+import { Cause, Clock, Duration, Effect, Fiber, Option, type Redacted } from "effect";
 
 import { ApiError, loadThread, orApiError, resolveThreadWorkspace, threadSandbox } from "#/lib/api-route-server";
 import { ConvexServer } from "#/lib/convex-server";
+import { GithubApi } from "#/lib/github-api";
 import { currentUserGithubToken, GithubApp, safeErrorMessage } from "#/lib/github-oauth-server";
 import { openInspectedSandboxRepo, openSandboxRepo, SandboxGitCommandError } from "#/lib/sandbox-git-server";
 import { checkoutThreadBranch, renameCheckedOutBranch } from "#/lib/thread-checkout-server";
@@ -26,10 +27,20 @@ type Claim = Extract<
 const provisionThreadMachine = (projectId: string, threadId: string) =>
   ConvexServer.use((convex) => convex.action(api.projectActions.provisionThreadMachine, { projectId, threadId }));
 
-const repositoryToken = (fullName: string) =>
-  Effect.option(GithubApp.use((app) => app.repositoryReadTokenForFullName(fullName)).pipe(
-    Effect.catch(() => currentUserGithubToken),
-  )).pipe(Effect.map(Option.getOrUndefined));
+const deniedByGithub = (userToken: Redacted.Redacted<string>, fullName: string) => {
+  const [owner = "", repo = ""] = fullName.split("/");
+  return GithubApi.use((github) => github.repository(userToken, owner, repo)).pipe(
+    Effect.as(false),
+    Effect.catch((error) => Effect.succeed(error._tag === "GithubApiError" && (error.status === 403 || error.status === 404))),
+  );
+};
+
+const repositoryToken = Effect.fnUntraced(function* (fullName: string) {
+  const userToken = Option.getOrUndefined(yield* Effect.option(currentUserGithubToken));
+  if (userToken && (yield* deniedByGithub(userToken, fullName))) return undefined;
+  const appToken = yield* Effect.option(GithubApp.use((app) => app.repositoryReadTokenForFullName(fullName)));
+  return Option.getOrElse(appToken, () => userToken);
+});
 
 const BASE_CHECK_BUDGET = Duration.seconds(30);
 const BASE_FETCH_COMMAND_SECONDS = 20;

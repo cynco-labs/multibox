@@ -89,6 +89,7 @@ function harness(path: string, options: {
   completed?: boolean;
   renamedDuringCheckout?: string;
   signedIn?: boolean;
+  repositoryAccess?: "revoked";
   pullRequestHead?: { repositoryFullName: string; branch: string; branchAvailable: boolean } | "gone";
 } = {}) {
   const convexCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -165,6 +166,9 @@ function harness(path: string, options: {
       oauthToken: () => options.signedIn ? Effect.succeed(Redacted.make("user-token")) : Effect.fail(new GithubConnectionError({ message: "No OAuth token" })),
     }),
     Layer.mock(GithubApi)({
+      repository: () => options.repositoryAccess === "revoked"
+        ? Effect.fail(new GithubApiError({ status: 404, message: "Not Found" }))
+        : Effect.succeed({} as never),
       resolvePullRequest: (_token: unknown, owner: string, repo: string, number: number) => {
         resolved.push(`${owner}/${repo}#${number}`);
         return options.pullRequestHead === "gone"
@@ -279,6 +283,19 @@ describe("prepareThreadMachine", () => {
       expect(readFileSync(join(repo.path, ".git/seen"), "utf8")).toContain("askpass=none");
       expect(vi.mocked(tasks.trigger).mock.calls[0]?.[2]?.idempotencyKey).toContain(git(repo.seed, "rev-parse HEAD:.multibox/setup.sh"));
     }).pipe(Effect.provide(ready.layer));
+  });
+
+  it.effect("gives the machine no GitHub credentials once GitHub says the user lost access to the repository", () => {
+    const repo = remote();
+    git(repo.root, `clone -q --single-branch --branch main ${repo.origin} widget`);
+    const allowed = harness(repo.path, { signedIn: true });
+    const revoked = harness(repo.path, { signedIn: true, repositoryAccess: "revoked" });
+    return Effect.gen(function* () {
+      yield* prepareThreadMachine(project(repo.origin), pending).pipe(Effect.provide(allowed.layer));
+      yield* prepareThreadMachine(project(repo.origin), pending).pipe(Effect.provide(revoked.layer));
+      expect(allowed.commands[0]).toMatch(/multibox-git-auth-/);
+      expect(revoked.commands[0]).not.toMatch(/multibox-git-auth-/);
+    });
   });
 
   it.effect("renames the branch when its generated name arrives during the checkout", () => {
