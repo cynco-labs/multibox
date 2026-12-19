@@ -315,6 +315,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_author_drive_created", ["authorId", "drive", "createdAt"])
+    .index("by_author_created", ["authorId", "createdAt"])
     .index("by_created", ["createdAt"])
     .index("by_r2_key", ["r2Key"]),
 });

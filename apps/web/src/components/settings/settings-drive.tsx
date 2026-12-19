@@ -254,7 +254,7 @@ function DriveUsage({ usedBytes, quotaBytes }: { usedBytes?: number; quotaBytes?
         />
       </div>
       <p className="text-xs leading-5 text-muted-foreground">
-        Drive keeps instructions, skills, and files outside Git for every thread in a scope. Only current files count; history keeps earlier versions for 24 hours.
+        Drive keeps instructions, skills, and files outside Git for every thread in a scope. Only current files count; history keeps earlier versions for 24 hours, up to 50 MB.
       </p>
     </div>
   );

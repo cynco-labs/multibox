@@ -12,7 +12,7 @@ vi.mock("./lib/r2", async (importOriginal) => {
 });
 
 import { agentCommit, commitInternal, planAgentChangesInternal, files, history, purgeExpiredVersionsInternal, remove, restore } from "./drive";
-import { DRIVE_HISTORY_MS, DRIVE_QUOTA_BYTES, normalizeDrivePath } from "./lib/drive";
+import { DRIVE_HISTORY_MS, DRIVE_HISTORY_QUOTA_BYTES, DRIVE_QUOTA_BYTES, normalizeDrivePath } from "./lib/drive";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 
 const commit = handlerOf(commitInternal);
@@ -192,6 +192,18 @@ describe("Drive commits", () => {
 });
 
 describe("Drive history", () => {
+  it("keeps the newest 50 MB of earlier versions and drops older ones with their objects", async () => {
+    const { ctx, rows } = context();
+    const third = DRIVE_HISTORY_QUOTA_BYTES * 0.4;
+    deleted.length = 0;
+    for (const key of ["k1", "k2", "k3", "k4"]) {
+      await commit(ctx as never, { authorId: "owner", upserts: [upsert("big.bin", third, key, "personal")], deletes: [] });
+    }
+    expect(new Set(rows("driveVersions").map((row) => row.r2Key))).toEqual(new Set(["k2", "k3", "k4"]));
+    expect(deleted).toEqual(["k1"]);
+    expect(await listHistory(ctx as never, { drive: "personal" })).toHaveLength(3);
+  });
+
   it("purges versions after 24 hours and deletes objects nothing references", async () => {
     const old = Date.now() - DRIVE_HISTORY_MS - 1;
     const { ctx, rows } = context({
