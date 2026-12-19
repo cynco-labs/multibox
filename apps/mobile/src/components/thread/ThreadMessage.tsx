@@ -632,6 +632,7 @@ type MessageContent = ReturnType<typeof messageContent>;
 function UserMessage({ message, content }: { message: ThreadDisplayMessage; content: MessageContent }) {
   const theme = useAppTheme();
   const { textParts, images, files, timestamp, copyText } = content;
+  const openLink = isAutopilotWakeMetadata(message.metadata) ? confirmOpenExternalUrl : openExternalUrl;
   const userImageStyle = useMemo(
     () => [styles.userImage, { backgroundColor: theme.surface }],
     [theme.surface],
@@ -641,7 +642,7 @@ function UserMessage({ message, content }: { message: ThreadDisplayMessage; cont
     <View style={styles.userMessage}>
       <View style={[styles.userBubble, { backgroundColor: theme.accent }]}>
         {keyed(textParts, (part) => part.kind === "text" ? part.text : part.kind).map(({ item: part, key }) => part.kind === "text"
-          ? <RichMessageText inverted key={`${message.messageId}:text:${key}`} onOpenLink={openExternalUrl} value={part.text} />
+          ? <RichMessageText inverted key={`${message.messageId}:text:${key}`} onOpenLink={openLink} value={part.text} />
           : null)}
         {keyed(images, filePartKey).map(({ item: part, key }) => (
           <RemoteImage
