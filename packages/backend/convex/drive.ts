@@ -127,6 +127,10 @@ const stagedUpsert = Effect.fnUntraced(function* (authorId: string, drive: strin
   if (!metadata || metadata.size === undefined) {
     return yield* new ClientError({ code: "DRIVE_UPLOAD_MISSING", message: `The upload for ${path} was not found.` });
   }
+  if (metadata.size > DRIVE_UPLOAD_LIMIT_BYTES) {
+    yield* discardStaged([key]);
+    return yield* new ClientError({ code: "DRIVE_UPLOAD_TOO_LARGE", message: `${path} is larger than 32 MB, the limit for one file.` });
+  }
   const text = driveSkillName(path) ? new TextDecoder().decode(yield* objectText(key)) : undefined;
   return {
     drive,
