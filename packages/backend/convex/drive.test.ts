@@ -229,6 +229,32 @@ describe("agentCommit", () => {
   });
 });
 
+describe("staged uploads", () => {
+  it("refuses an uploaded object larger than 32 MB, whatever size the upload asked for", async () => {
+    const mutations: Array<Record<string, unknown>> = [];
+    const ctx = {
+      runQuery: async (_ref: unknown, args: Record<string, unknown>) => {
+        if ("persistenceToken" in args || "tokenHash" in args) return { authorId: "owner", projectId: "p1", threadId: "t1" };
+        if ("keys" in args) return [];
+        return { key: args.key, size: 33 * 1024 * 1024 };
+      },
+      runAction: async () => null,
+      runMutation: async (_ref: unknown, args: Record<string, unknown>) => {
+        mutations.push(args);
+        return { status: "saved", usedBytes: 0, conflicts: [] };
+      },
+    };
+    const result = await agentSave(ctx as never, {
+      threadId: "t1",
+      persistenceToken: "token",
+      upserts: [{ scope: "project", path: "huge.bin", key: "drive/owner/huge" }],
+      deletes: [],
+    });
+    expect(mutations[0]).toMatchObject({ upserts: [] });
+    expect(result).toMatchObject({ unstagedKeys: ["drive/owner/huge"] });
+  });
+});
+
 describe("a crew thread's grant to its Pilot's Drive", () => {
   const crewContext = () => {
     const mutations: Array<Record<string, unknown>> = [];
