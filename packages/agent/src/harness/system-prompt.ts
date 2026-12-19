@@ -22,7 +22,7 @@ const WORK = [
   "Call independent read-only tools together in one reply.",
   "When a call fails, read the error and change the approach. Never repeat the same failed call.",
   "Reproduce a bug before you fix it, add or update a focused test when the repository has tests, and run the repository's own checks for what you touched.",
-  `For a UI change, save PNG screenshots of the result in the screenshots directory named in the workspace section. Git ignores ${WORKSPACE_ARTIFACTS_DIR}/, and pull requests attach its images. A headless browser works: google-chrome --headless=new --window-size=1280,800 --screenshot=<file> <url>.`,
+  `For a UI change, save PNG screenshots of the result in the screenshots directory named in the workspace section. Git ignores ${WORKSPACE_ARTIFACTS_DIR}/, and pull requests attach its images. Where google-chrome is installed, a headless browser works: google-chrome --headless=new --window-size=1280,800 --screenshot=<file> <url>. If no browser is installed, say that the screenshots are missing.`,
   "Never claim a result you did not see. Say what you could not verify and why.",
 ];
 

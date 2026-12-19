@@ -1,24 +1,9 @@
 import { Cache, Context, Duration, Effect, Exit, Layer } from "effect";
 
 import { Keyed } from "../internal/keyed";
-import {
-  BoatApi,
-  type BoatSandbox,
-  type SandboxStreamSurface,
-  boatHandle,
-  boatHostPort,
-  boatReadFile,
-  boatSandbox,
-  boatState,
-  boatStreamUrl,
-  createBoatSandbox,
-  forkBoatSandbox,
-  isRunning,
-  sandboxStatus,
-  saveBoatSnapshot,
-  startBoatSandbox,
-} from "./boat";
-import { SandboxError, SandboxRuntimeNotStartedError } from "./errors";
+import type { SandboxBackend } from "./backend";
+import { BoatApi, boatBackend, type SandboxStreamSurface } from "./boat";
+import type { SandboxError } from "./errors";
 import type {
   CreateSandboxOptions,
   ForkSandboxOptions,
@@ -28,6 +13,8 @@ import type {
   SandboxStatus,
   SdkSandboxHandle,
 } from "./handle";
+import { SailApi, sailBackend } from "./sail";
+import { isSailId } from "./sail-provider";
 
 const CONNECTION_CACHE = Duration.seconds(5);
 const CACHE_CAPACITY = 1_024;
@@ -53,23 +40,20 @@ export class Sandboxes extends Context.Service<Sandboxes, {
   readFile(sandboxId: string, path: string): Effect.Effect<Uint8Array, SandboxError>;
 }>()("@multibox/agent/sandbox/Sandboxes") {
   static readonly layerNoDeps = Layer.effect(Sandboxes, Effect.gen(function* () {
-    const api = yield* BoatApi;
-    const withApi = <A, E>(effect: Effect.Effect<A, E, BoatApi>) => Effect.provideService(effect, BoatApi, api);
+    const boat = boatBackend(yield* BoatApi);
+    const sailApi = yield* SailApi;
+    const sail = sailBackend(sailApi);
+    const backend = (id: string): SandboxBackend => isSailId(id) ? sail : boat;
 
-    const handle = (sandbox: BoatSandbox) =>
-      Effect.map(api.connect(sandbox.id), (box) => boatHandle(api, box, sandbox));
+    const start = (sandboxId: string) => backend(sandboxId).start(sandboxId);
 
-    const start = (sandboxId: string) => withApi(startBoatSandbox(sandboxId)).pipe(Effect.flatMap(handle));
+    const createNew = (options: CreateSandboxOptions) => Effect.flatMap(sailApi.connected, (connected) => {
+      const chosen = connected ? sail : boat;
+      const snapshot = options.snapshot && backend(options.snapshot) === chosen ? options.snapshot : undefined;
+      return chosen.create({ name: options.name, labels: options.labels, snapshot });
+    });
 
-    const handleOrDestroy = (sandbox: BoatSandbox) =>
-      handle(sandbox).pipe(Effect.onError(() => api.destroy(sandbox.id).pipe(Effect.ignore)));
-
-    const create = (options: CreateSandboxOptions) =>
-      options.sandboxId
-        ? start(options.sandboxId)
-        : withApi(createBoatSandbox({ name: options.name, labels: options.labels, from: options.snapshot })).pipe(
-          Effect.flatMap(handleOrDestroy),
-        );
+    const create = (options: CreateSandboxOptions) => options.sandboxId ? start(options.sandboxId) : createNew(options);
 
     const attach = (options: CreateSandboxOptions) =>
       Effect.flatMap(create(options), (sandbox) => Effect.map(sandbox.attach, (sdk): SandboxConnection => ({ sandbox, sdk })));
@@ -97,37 +81,24 @@ export class Sandboxes extends Context.Service<Sandboxes, {
       }
     });
 
-    const inspect = Effect.fnUntraced(function* (sandboxId: string) {
-      const sandbox = yield* withApi(boatSandbox(sandboxId));
-      if (!isRunning(sandbox.state)) {
-        return yield* new SandboxError({ sandboxId, reason: new SandboxRuntimeNotStartedError(sandbox.state) });
-      }
-      return yield* handle(sandbox);
-    });
-
     return Sandboxes.of({
       create: (options) => create(options).pipe(Effect.withSpan("Sandboxes.create")),
-      fork: (sandboxId, options = {}) => withApi(forkBoatSandbox(sandboxId, options)).pipe(Effect.flatMap(handleOrDestroy), Effect.withSpan("Sandboxes.fork")),
-      snapshot: (sandboxId, name) => withApi(saveBoatSnapshot(sandboxId, name)).pipe(Effect.withSpan("Sandboxes.snapshot")),
-      deleteSnapshot: (name) =>
-        api.request("DELETE", "/saved-snapshots/{name}", { params: { name } }).pipe(
-          Effect.asVoid,
-          Effect.catchReason("SandboxError", "SandboxNotFound", () => Effect.void),
-          Effect.withSpan("Sandboxes.deleteSnapshot"),
-        ),
+      fork: (sandboxId, options = {}) => backend(sandboxId).fork(sandboxId, options).pipe(Effect.withSpan("Sandboxes.fork")),
+      snapshot: (sandboxId, name) => backend(sandboxId).snapshot(sandboxId, name).pipe(Effect.withSpan("Sandboxes.snapshot")),
+      deleteSnapshot: (name) => backend(name).deleteSnapshot(name).pipe(Effect.withSpan("Sandboxes.deleteSnapshot")),
       start: (sandboxId) => start(sandboxId).pipe(Effect.withSpan("Sandboxes.start")),
-      status: (sandboxId) => withApi(boatState(sandboxId)).pipe(Effect.map(sandboxStatus), Effect.withSpan("Sandboxes.status")),
-      inspect: (sandboxId) => inspect(sandboxId).pipe(Effect.withSpan("Sandboxes.inspect")),
-      delete: (sandboxId) => api.destroy(sandboxId).pipe(Effect.ensuring(forget(sandboxId)), Effect.withSpan("Sandboxes.delete")),
+      status: (sandboxId) => backend(sandboxId).status(sandboxId).pipe(Effect.withSpan("Sandboxes.status")),
+      inspect: (sandboxId) => backend(sandboxId).inspect(sandboxId).pipe(Effect.withSpan("Sandboxes.inspect")),
+      delete: (sandboxId) => backend(sandboxId).delete(sandboxId).pipe(Effect.ensuring(forget(sandboxId)), Effect.withSpan("Sandboxes.delete")),
       connect: (options) => connect(options).pipe(Effect.withSpan("Sandboxes.connect")),
       session: (options) => session(options).pipe(Effect.withSpan("Sandboxes.session")),
-      streamUrl: (sandboxId, surface) => withApi(boatStreamUrl(sandboxId, surface)).pipe(Effect.withSpan("Sandboxes.streamUrl")),
-      hostPort: (sandboxId, port) => withApi(boatHostPort(sandboxId, port)).pipe(Effect.withSpan("Sandboxes.hostPort")),
-      readFile: (sandboxId, path) => withApi(boatReadFile(sandboxId, path)).pipe(Effect.withSpan("Sandboxes.readFile")),
+      streamUrl: (sandboxId, surface) => backend(sandboxId).streamUrl(sandboxId, surface).pipe(Effect.withSpan("Sandboxes.streamUrl")),
+      hostPort: (sandboxId, port) => backend(sandboxId).hostPort(sandboxId, port).pipe(Effect.withSpan("Sandboxes.hostPort")),
+      readFile: (sandboxId, path) => backend(sandboxId).readFile(sandboxId, path).pipe(Effect.withSpan("Sandboxes.readFile")),
     });
   }));
 
-  static readonly layer = this.layerNoDeps.pipe(Layer.provide(BoatApi.layer));
+  static readonly layer = this.layerNoDeps.pipe(Layer.provide(Layer.mergeAll(BoatApi.layer, SailApi.layer)));
 }
 
 function sessionKey({ cacheKey, sandboxId }: SandboxSessionOptions) {

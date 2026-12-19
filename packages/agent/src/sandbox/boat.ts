@@ -14,6 +14,7 @@ import {
   SandboxRuntimeNotStartedError,
   SandboxTimeout,
 } from "./errors";
+import type { SandboxBackend } from "./backend";
 import type { ForkSandboxOptions, SandboxHandle, SandboxStatus, SdkSandboxHandle } from "./handle";
 import { SANDBOX_IDLE_MINUTES } from "./repo-path";
 import { bashProvider, sdkCall } from "./sdk-attach";
@@ -343,5 +344,40 @@ export function boatHandle(api: BoatApi["Service"], box: SdkSandboxHandle, sandb
       body: { ttlSeconds: SANDBOX_IDLE_SECONDS },
     }).pipe(Effect.asVoid),
     attach: Effect.succeed(box),
+  };
+}
+
+export function boatBackend(api: BoatApi["Service"]): SandboxBackend {
+  const withApi = <A, E>(effect: Effect.Effect<A, E, BoatApi>) => Effect.provideService(effect, BoatApi, api);
+
+  const handle = (sandbox: BoatSandbox) =>
+    Effect.map(api.connect(sandbox.id), (box) => boatHandle(api, box, sandbox));
+
+  const handleOrDestroy = (sandbox: BoatSandbox) =>
+    handle(sandbox).pipe(Effect.onError(() => api.destroy(sandbox.id).pipe(Effect.ignore)));
+
+  return {
+    create: (options) =>
+      withApi(createBoatSandbox({ name: options.name, labels: options.labels, from: options.snapshot })).pipe(Effect.flatMap(handleOrDestroy)),
+    fork: (sandboxId, options = {}) => withApi(forkBoatSandbox(sandboxId, options)).pipe(Effect.flatMap(handleOrDestroy)),
+    snapshot: (sandboxId, name) => withApi(saveBoatSnapshot(sandboxId, name)),
+    deleteSnapshot: (name) =>
+      api.request("DELETE", "/saved-snapshots/{name}", { params: { name } }).pipe(
+        Effect.asVoid,
+        Effect.catchReason("SandboxError", "SandboxNotFound", () => Effect.void),
+      ),
+    start: (sandboxId) => withApi(startBoatSandbox(sandboxId)).pipe(Effect.flatMap(handle)),
+    status: (sandboxId) => withApi(boatState(sandboxId)).pipe(Effect.map(sandboxStatus)),
+    inspect: Effect.fnUntraced(function* (sandboxId: string) {
+      const sandbox = yield* withApi(boatSandbox(sandboxId));
+      if (!isRunning(sandbox.state)) {
+        return yield* new SandboxError({ sandboxId, reason: new SandboxRuntimeNotStartedError(sandbox.state) });
+      }
+      return yield* handle(sandbox);
+    }),
+    delete: (sandboxId) => api.destroy(sandboxId),
+    streamUrl: (sandboxId, surface) => withApi(boatStreamUrl(sandboxId, surface)),
+    hostPort: (sandboxId, port) => withApi(boatHostPort(sandboxId, port)),
+    readFile: (sandboxId, path) => withApi(boatReadFile(sandboxId, path)),
   };
 }
