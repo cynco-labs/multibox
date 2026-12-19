@@ -27,7 +27,7 @@ vi.mock("#/lib/github-oauth-server", async (importOriginal) => {
     currentUserGithubToken: Effect.succeed(Redacted.make("gh-user-token")),
     GithubApp: Object.assign(original.GithubApp, {
       layer: Layer.mock(original.GithubApp)({
-        repositoryToken: (owner: string, repo: string) => {
+        repositoryWriteToken: (owner: string, repo: string) => {
           mocks.repositoryToken(owner, repo);
           return Effect.succeed(Redacted.make("gh-app-token"));
         },

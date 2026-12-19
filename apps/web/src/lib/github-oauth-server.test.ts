@@ -114,8 +114,8 @@ describe("Multibox GitHub App installation access", () => {
       .mockResolvedValueOnce(Response.json({ id: 42 }))
       .mockResolvedValueOnce(Response.json({ token: "write-token" }));
     return Effect.gen(function* () {
-      const read = yield* GithubApp.use((app) => app.repositoryReadTokenForFullName("acme/widget"));
-      const write = yield* GithubApp.use((app) => app.repositoryTokenForFullName("acme/widget"));
+      const read = yield* GithubApp.use((app) => app.repositoryReadToken("acme", "widget"));
+      const write = yield* GithubApp.use((app) => app.repositoryWriteTokenForFullName("acme/widget"));
       expect([Redacted.value(read), Redacted.value(write)]).toEqual(["read-token", "write-token"]);
       const bodies = yield* Effect.promise(() => Promise.all([1, 3].map((call) => new Response(fetchMock.mock.calls[call]?.[1]?.body).json())));
       expect(bodies).toEqual([

@@ -9,16 +9,17 @@ import { createThreadFeatureBranch, DEFAULT_THREAD_TITLE } from "@multibox/backe
 import { DEFAULT_USER_PREFERENCES, type UserPreferences } from "@multibox/backend/convex/lib/userPreferences";
 import { describe, expect, it } from "@effect/vitest";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { Effect, Layer, Redacted } from "effect";
+import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { beforeEach } from "vite-plus/test";
 
 import { ConvexServer } from "./convex-server";
 import { GithubApi } from "./github-api";
-import { GithubApp } from "./github-oauth-server";
+import { GithubAccount, GithubApp } from "./github-oauth-server";
 import { generateHarnessText } from "./harness-text-server";
 import { nameThread } from "./thread-naming-server";
 import { fakeWorkOSLayer } from "./workos-vault-store.fake";
+import { WorkOSSession } from "./workos-session";
 
 const temporary = createThreadFeatureBranch(DEFAULT_THREAD_TITLE, "thread-1");
 const project = { projectId: "project-1", repoOwner: "acme", repoName: "widget" } as Doc<"projects">;
@@ -70,6 +71,8 @@ function setup(
     Layer.mock(Sandboxes)({ connect: () => Effect.succeed({ sandbox: { id: "machine-1" } as SandboxHandle, sdk }) }),
     Layer.mock(GithubApp)({ repositoryReadToken: () => Effect.succeed(Redacted.make("token")) }),
     Layer.mock(GithubApi)({ branchNamesStartingWith: () => Effect.succeed([]) }),
+    Layer.mock(GithubAccount)({}),
+    WorkOSSession.layerTest(Option.none()),
     fakeWorkOSLayer,
     Layer.succeed(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(new Request("http://multibox.test/"))),
   );
