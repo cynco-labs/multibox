@@ -1,10 +1,33 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 
-import { githubWebhookTargets, verifyGithubWebhookSignature } from "#/lib/github-webhook";
+import { githubWebhookTargets, readWebhookBody, verifyGithubWebhookSignature } from "#/lib/github-webhook";
 
 const sign = (secret: string, body: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 const repository = { full_name: "Acme/App" };
+
+describe("readWebhookBody", () => {
+  const streamed = (chunks: string[]) => new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+      controller.close();
+    },
+  }));
+
+  it("reads a body up to the limit", async () => {
+    await expect(readWebhookBody(streamed(["{\"a\":", "1}"]), 7)).resolves.toBe("{\"a\":1}");
+  });
+
+  it("stops reading a body that grows past the limit, or that declares a larger length", async () => {
+    await expect(readWebhookBody(streamed(["12345", "678"]), 7)).resolves.toBeUndefined();
+    const declared = new Request("https://multibox.test/api/github/webhook", {
+      method: "POST",
+      body: "small",
+      headers: { "content-length": "8" },
+    });
+    await expect(readWebhookBody(declared, 7)).resolves.toBeUndefined();
+  });
+});
 
 describe("verifyGithubWebhookSignature", () => {
   const body = JSON.stringify({ hello: "world" });
