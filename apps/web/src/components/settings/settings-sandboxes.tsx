@@ -15,7 +15,7 @@ import { useUserPreferences } from "#/lib/user-preferences";
 export type BoatStatus = FunctionReturnType<typeof api.boatAccounts.status>;
 export type SailStatus = FunctionReturnType<typeof api.sailAccounts.status>;
 
-const SAIL_KEYS_URL = "https://app.sailresearch.com/api-keys";
+const SAIL_APP_URL = "https://app.sailresearch.com/";
 
 const buttonClass =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60";
@@ -129,8 +129,8 @@ export function SailAccountSettings({
               </p>
             </div>
             {connected ? null : (
-              <a className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:underline" href={SAIL_KEYS_URL} target="_blank" rel="noreferrer">
-                Get a Sail API key <ArrowUpRight className="size-3.5" aria-hidden />
+              <a className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:underline" href={SAIL_APP_URL} target="_blank" rel="noreferrer">
+                Open Sail, then API Keys <ArrowUpRight className="size-3.5" aria-hidden />
               </a>
             )}
           </div>
