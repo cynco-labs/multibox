@@ -488,7 +488,8 @@ export const pullThreadBranch = Effect.fn("pullThreadBranch")(function* (options
   ], { concurrency: "unbounded" });
   const remote = threadRemote(project, thread);
   const [owner = "", name = ""] = remote.repository.split("/");
-  const githubToken = yield* userRepositoryReadToken(owner, name);
+  const projectRepository = remote.repository.toLowerCase() === project.repoFullName.toLowerCase();
+  const githubToken = yield* userRepositoryReadToken(owner, name, projectRepository ? project.githubRepositoryId : undefined);
   const repo = yield* openSandboxRepo({ ...options.sandbox, path: workspace.worktreePath });
   const result = yield* pullBranch(repo, { branch: workspace.featureBranch, githubToken, target: remote.target });
   yield* ConvexServer.use((convex) => convex.mutation(api.threads.invalidateGitStatus, { threadId: thread.threadId, reason: "pull_rebase" }));

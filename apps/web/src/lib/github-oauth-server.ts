@@ -1,4 +1,5 @@
 import { createPrivateKey } from "node:crypto";
+import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
 import { Cache, Clock, Context, DateTime, Duration, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { SignJWT } from "jose";
@@ -274,22 +275,41 @@ export const currentUserGithubToken = Effect.gen(function* () {
   return yield* GithubAccount.use((account) => account.oauthToken(auth.user.id));
 });
 
-const deniedByGithub = (userToken: Redacted.Redacted<string>, owner: string, repo: string) =>
+export class RepositoryReplacedError extends Schema.TaggedError<RepositoryReplacedError>()("RepositoryReplacedError", {
+  message: Schema.String,
+}) {}
+
+const seenByUser = (userToken: Redacted.Redacted<string>, owner: string, repo: string) =>
   GithubApi.use((github) => github.repository(userToken, owner, repo)).pipe(
-    Effect.as(false),
-    Effect.catch((error) => Effect.succeed(error._tag === "GithubApiError" && (error.status === 403 || error.status === 404))),
+    Effect.map((repository) => ({ denied: false, id: Option.some(repository.id) })),
+    Effect.catch((error) => Effect.succeed({
+      denied: error._tag === "GithubApiError" && (error.status === 403 || error.status === 404),
+      id: Option.none<number>(),
+    })),
   );
 
-export const userRepositoryReadToken = Effect.fn("userRepositoryReadToken")(function* (owner: string, repo: string) {
+export const userRepositoryReadToken = Effect.fn("userRepositoryReadToken")(function* (owner: string, repo: string, repositoryId?: number) {
   const userToken = Option.getOrUndefined(yield* Effect.option(currentUserGithubToken));
-  const [denied, appToken] = yield* Effect.all([
-    userToken ? deniedByGithub(userToken, owner, repo) : Effect.succeed(false),
+  const [seen, appToken] = yield* Effect.all([
+    userToken ? seenByUser(userToken, owner, repo) : Effect.succeed({ denied: false, id: Option.none<number>() }),
     Effect.result(GithubApp.use((app) => app.repositoryReadToken(owner, repo))),
   ], { concurrency: "unbounded" });
-  if (denied) return yield* new GithubConnectionError({ message: `GitHub says you can no longer access ${owner}/${repo}.` });
-  if (appToken._tag === "Success") return appToken.success;
-  return userToken ?? (yield* appToken.failure);
+  if (seen.denied) return yield* new GithubConnectionError({ message: `GitHub says you can no longer access ${owner}/${repo}.` });
+  const token = appToken._tag === "Success" ? appToken.success : userToken ?? (yield* appToken.failure);
+  if (repositoryId === undefined) return token;
+  const id = Option.isSome(seen.id) ? seen.id.value : (yield* GithubApi.use((github) => github.repository(token, owner, repo))).id;
+  if (id !== repositoryId) {
+    return yield* new RepositoryReplacedError({
+      message: `${owner}/${repo} is no longer the GitHub repository this project was created from. Create a new project from the repository you want.`,
+    });
+  }
+  return token;
 });
+
+export const projectRepositoryReadToken = (project: Pick<ProjectRecord, "repoOwner" | "repoName" | "githubRepositoryId">) =>
+  userRepositoryReadToken(project.repoOwner, project.repoName, project.githubRepositoryId).pipe(
+    Effect.catchIf((error) => error._tag !== "RepositoryReplacedError", () => Effect.undefined),
+  );
 
 export function safeErrorMessage(error: unknown, fallback = "Something went wrong.") {
   return error instanceof Error ? redactGitDiagnostic(error.message) : fallback;

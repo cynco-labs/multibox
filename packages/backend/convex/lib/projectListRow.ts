@@ -25,6 +25,7 @@ export function projectRecord(project: Doc<"projects">) {
     authorId: project.authorId,
     githubUrl: project.githubUrl,
     cloneUrl: project.cloneUrl,
+    githubRepositoryId: project.githubRepositoryId,
     repoFullName: project.repoFullName,
     repoOwner: project.repoOwner,
     repoName: project.repoName,
