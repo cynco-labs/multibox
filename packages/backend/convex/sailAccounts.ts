@@ -6,10 +6,10 @@ import { action, internalMutation, internalQuery, mutation, query } from "./_gen
 import { runMutation, runQuery } from "./lib/action";
 import { hashAgentPersistenceToken, requireAgentPersistenceGrant } from "./lib/agentPersistence";
 import { ClientError, reportAs } from "./lib/errors";
-import { currentIdentity, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
+import { currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
 import { runDefaultAction } from "./lib/runtime";
 import { sailIdentity, sailKeyFor, sealSailKey } from "./lib/sailKey";
-import { MULTIBOX_SERVER_ISSUER, MULTIBOX_SERVER_SUBJECT } from "./lib/serverIdentity";
+import { serverActingUser } from "./lib/serverIdentity";
 
 const KEY_PATTERN = /^sk_[A-Za-z0-9_-]{8,500}$/;
 
@@ -17,14 +17,6 @@ const findAccount = (authorId: string) =>
   dbRead((db) => db.query("sailAccounts").withIndex("by_author", (q) => q.eq("authorId", authorId)).unique());
 
 const reportSail = reportAs("SAIL_CONNECTION_FAILED");
-
-const serverActingUser = Effect.gen(function* () {
-  const identity = yield* currentIdentity;
-  if (identity?.issuer !== MULTIBOX_SERVER_ISSUER || identity.subject === MULTIBOX_SERVER_SUBJECT) {
-    return yield* new ClientError({ code: "UNAUTHORIZED" });
-  }
-  return identity.subject;
-});
 
 const saveKey = Effect.fn("SailAccounts.save")(function* (authorId: string, apiKey: string) {
   const key = apiKey.trim();

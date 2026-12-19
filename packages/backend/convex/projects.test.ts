@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Doc } from "./_generated/dataModel";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { MARK_OPENED_THROTTLE_MS, mostRecentProject, shouldSkipMarkOpened } from "./lib/projectRecency";
-import { get, latest, list, markOpened } from "./projects";
+import { MULTIBOX_SERVER_ISSUER, MULTIBOX_SERVER_SUBJECT } from "./lib/serverIdentity";
+import { ensureForGithubSelection, get, latest, list, markOpened } from "./projects";
 
 const getProject = handlerOf(get);
 const latestProject = handlerOf(latest);
@@ -71,6 +72,35 @@ function context(projects: Array<Record<string, unknown>>, signedInAs: string | 
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("projects.ensureForGithubSelection", () => {
+  const selection = {
+    githubRepositoryId: 7,
+    githubUrl: "https://github.com/victim/private",
+    cloneUrl: "https://github.com/victim/private.git",
+    repoFullName: "victim/private",
+    repoOwner: "victim",
+    repoName: "private",
+    defaultBranch: "main",
+    repoBranch: "main",
+  };
+  const callAs = (identity: Record<string, unknown> | null) => {
+    const { db, rows } = fakeDb({ projects: [] });
+    const run = handlerOf(ensureForGithubSelection)({ db, auth: { getUserIdentity: async () => identity } }, selection);
+    return { run, projects: () => rows("projects") };
+  };
+
+  it("binds a repository only for the web server, which checked the user's GitHub access first", async () => {
+    for (const identity of [{ subject: "attacker" }, { issuer: "https://api.workos.com/user_management/client", subject: "attacker" }, { issuer: MULTIBOX_SERVER_ISSUER, subject: MULTIBOX_SERVER_SUBJECT }, null]) {
+      const { run, projects } = callAs(identity);
+      await expect(run).rejects.toThrow();
+      expect(projects()).toHaveLength(0);
+    }
+    const { run, projects } = callAs({ issuer: MULTIBOX_SERVER_ISSUER, subject: "owner" });
+    await run;
+    expect(projects()).toMatchObject([{ authorId: "owner", repoFullName: "victim/private" }]);
+  });
 });
 
 describe("projects queries", () => {

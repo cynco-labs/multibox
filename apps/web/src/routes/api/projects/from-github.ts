@@ -38,7 +38,7 @@ const createProject = Effect.gen(function* () {
   }
   yield* GithubApp.use((app) => app.repositoryToken(verifiedRepo.owner, verifiedRepo.name));
 
-  const project = yield* ConvexServer.use((convex) => convex.mutation(api.projects.ensureForGithubSelection, {
+  const project = yield* ConvexServer.use((convex) => convex.actingMutation(api.projects.ensureForGithubSelection, {
     githubRepositoryId: verifiedRepo.id,
     githubUrl: verifiedRepo.htmlUrl,
     cloneUrl: verifiedRepo.cloneUrl,

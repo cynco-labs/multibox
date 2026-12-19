@@ -16,7 +16,7 @@ import {
   sandboxEnvironmentVariableValidator,
   sandboxRuntimeStatusValidator,
 } from "./lib/sandboxStatus";
-import { requireServer } from "./lib/serverIdentity";
+import { requireServer, serverActingUser } from "./lib/serverIdentity";
 import { machineOwnerId } from "./lib/subagent";
 import { requireThreadMachineAvailable, setupSnapshotValidator } from "./lib/threadMachine";
 
@@ -47,7 +47,7 @@ export const ensureForGithubSelection = mutation({
   },
   returns: v.object({ projectId: v.string() }),
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
-    const authorId = yield* currentUserId;
+    const authorId = yield* serverActingUser;
     const now = yield* Clock.currentTimeMillis;
     const repoFullName = `${args.repoOwner}/${args.repoName}`.toLowerCase();
     const githubUrl = `https://github.com/${args.repoOwner}/${args.repoName}`;

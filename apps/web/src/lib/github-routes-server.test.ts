@@ -1,4 +1,6 @@
+import { MULTIBOX_SERVER_ISSUER } from "@multibox/backend/convex/lib/serverIdentity";
 import { Effect, Layer, Redacted } from "effect";
+import { decodeJwt, exportPKCS8, generateKeyPair } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
@@ -57,7 +59,11 @@ function getHandler<T extends { options: { server?: { handlers?: unknown } } }>(
   return handler;
 }
 
-beforeAll(() => vi.stubEnv("VITE_CONVEX_URL", "https://multibox-test.convex.cloud"));
+beforeAll(async () => {
+  vi.stubEnv("VITE_CONVEX_URL", "https://multibox-test.convex.cloud");
+  const { privateKey } = await generateKeyPair("ES256", { extractable: true });
+  vi.stubEnv("MULTIBOX_SERVER_JWT_PRIVATE_KEY", (await exportPKCS8(privateKey)).replaceAll("\n", "\\n"));
+});
 afterAll(() => vi.unstubAllEnvs());
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -190,6 +196,9 @@ describe("POST /api/projects/from-github", () => {
     expect(await response.json()).toEqual({ projectId: "project-7" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(mocks.repositoryToken).toHaveBeenCalledWith("acme", "widget");
+    const [, args, options] = mocks.mutation.mock.calls[0] as [unknown, unknown, { token: string }];
+    expect(args).toMatchObject({ repoFullName: "acme/widget", githubRepositoryId: 7 });
+    expect(decodeJwt(options.token)).toMatchObject({ iss: MULTIBOX_SERVER_ISSUER, sub: "user-1" });
   });
 
   it("returns 404 BRANCH_NOT_FOUND when the single-branch lookup answers 404", async () => {

@@ -63,7 +63,7 @@ import {
   storedReasoningEffort,
 } from "./lib/projectSettings";
 import { runDefaultAction } from "./lib/runtime";
-import { requireServer } from "./lib/serverIdentity";
+import { requireServer, serverActingUser } from "./lib/serverIdentity";
 import {
   DEFAULT_THREAD_TITLE,
   isTemporaryThreadFeatureBranch,
@@ -263,7 +263,7 @@ function importedPullRequest({ head, ...pullRequest }: Infer<typeof githubPullRe
 export const createFromGithubPullRequest = mutation({
   args: { projectId: v.string(), pullRequest: githubPullRequestInputValidator },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
-    const authorId = yield* currentUserId;
+    const authorId = yield* serverActingUser;
     const project = yield* requireOwnedProject(args.projectId, authorId);
 
     const existing = yield* dbRead((db) => db
@@ -305,7 +305,7 @@ export const createFromGithubPullRequest = mutation({
 export const attachGithubPullRequest = mutation({
   args: { projectId: v.string(), threadId: v.string(), pullRequest: githubPullRequestInputValidator },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
-    const { thread } = yield* requireOwnedThreadInProject(args.projectId, args.threadId, yield* currentUserId);
+    const { thread } = yield* requireOwnedThreadInProject(args.projectId, args.threadId, yield* serverActingUser);
     if (thread.pullRequest?.number === args.pullRequest.number) {
       return { threadId: thread.threadId, reused: true };
     }

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { hashAgentPersistenceToken } from "./lib/agentPersistence";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
+import { MULTIBOX_SERVER_ISSUER } from "./lib/serverIdentity";
 import { createThreadFeatureBranch, DEFAULT_THREAD_TITLE } from "./lib/threadWorktree";
 import { createTurn, listThreadForAgentInternal, patchAssistantInternal } from "./messages";
 import {
@@ -10,6 +11,7 @@ import {
   claimThreadMachineDeletionInternal,
   completeThreadMachineSetup,
   create,
+  attachGithubPullRequest,
   createFromGithubPullRequest,
   createSideThread,
   handOverRunFromAgentInternal,
@@ -237,6 +239,35 @@ describe("unread threads", () => {
   });
 });
 
+const githubPullRequest = {
+  number: 42,
+  title: "Fix",
+  author: "octocat",
+  state: "open",
+  draft: false,
+  htmlUrl: "https://github.com/acme/app/pull/42",
+  head: { repositoryId: 1, repositoryFullName: "acme/app", cloneUrl: "https://github.com/acme/app.git", branch: "fix", sha: "a".repeat(40), branchAvailable: true, canPush: true },
+  base: { repositoryId: 1, repositoryFullName: "acme/app", cloneUrl: "https://github.com/acme/app.git", branch: "main", sha: "b".repeat(40) },
+  isFork: false,
+};
+
+describe("pull requests opened from GitHub", () => {
+  it("are stored only by the web server after it read the pull request with the user's GitHub token", async () => {
+    const { db, rows } = fakeDb({
+      projects: [{ projectId: "project-1", authorId: "owner", repoName: "app", defaultBranch: "main" }],
+      threads: [{ threadId: "thread-1", projectId: "project-1", authorId: "owner", title: DEFAULT_THREAD_TITLE }],
+    });
+    const forged = { ...githubPullRequest, head: { ...githubPullRequest.head, repositoryFullName: "victim/private", cloneUrl: "https://github.com/victim/private.git" } };
+    for (const identity of [{ subject: "owner" }, { issuer: "https://api.workos.com/user_management/client", subject: "owner" }, null]) {
+      const browser = { db, auth: { getUserIdentity: async () => identity } };
+      await expect(handlerOf(createFromGithubPullRequest)(browser, { projectId: "project-1", pullRequest: forged })).rejects.toThrow();
+      await expect(handlerOf(attachGithubPullRequest)(browser, { projectId: "project-1", threadId: "thread-1", pullRequest: forged })).rejects.toThrow();
+    }
+    expect(rows("threads")).toHaveLength(1);
+    expect(rows("threads")[0]?.pullRequest).toBeUndefined();
+  });
+});
+
 describe("indexed API query paths", () => {
   it("reuses existing PR threads and records CI outcomes for direct and gitStatus PR matches", async () => {
     const { db, rows } = fakeDb({
@@ -248,21 +279,9 @@ describe("indexed API query paths", () => {
       ],
     });
     const ctx = { db, auth: { getUserIdentity: async () => ({ subject: "owner" }) } };
+    const server = { db, auth: { getUserIdentity: async () => ({ issuer: MULTIBOX_SERVER_ISSUER, subject: "owner" }) } };
 
-    const reused = await handlerOf(createFromGithubPullRequest)(ctx, {
-      projectId: "project-1",
-      pullRequest: {
-        number: 42,
-        title: "Fix",
-        author: "octocat",
-        state: "open",
-        draft: false,
-        htmlUrl: "https://github.com/acme/app/pull/42",
-        head: { repositoryId: 1, repositoryFullName: "acme/app", cloneUrl: "https://github.com/acme/app.git", branch: "fix", sha: "a".repeat(40), branchAvailable: true, canPush: true },
-        base: { repositoryId: 1, repositoryFullName: "acme/app", cloneUrl: "https://github.com/acme/app.git", branch: "main", sha: "b".repeat(40) },
-        isFork: false,
-      },
-    });
+    const reused = await handlerOf(createFromGithubPullRequest)(server, { projectId: "project-1", pullRequest: githubPullRequest });
     expect(reused).toEqual({ threadId: "direct-pr", reused: true });
 
     await handlerOf(recordPullRequestCiOutcome)(ctx, {
