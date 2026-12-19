@@ -52,6 +52,7 @@ const repoUrl = (owner: string, repo: string) =>
 
 const TOKEN_PERMISSIONS = {
   contents: { contents: "write" },
+  contents_read: { contents: "read" },
   pull_requests: { pull_requests: "read" },
   pull_request_reviews: { pull_requests: "write" },
 };
@@ -63,6 +64,8 @@ export class GithubApp extends Context.Service<GithubApp, {
   installationStatus(owner: string, repo: string): Effect.Effect<GithubInstallationStatus, GithubConnectionError | GithubRequestError>;
   repositoryToken(owner: string, repo: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
   repositoryTokenForFullName(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
+  repositoryReadToken(owner: string, repo: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
+  repositoryReadTokenForFullName(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
   pullRequestReadToken(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
   pullRequestReviewToken(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
 }>()("@multibox/web/lib/github-oauth-server/GithubApp") {
@@ -239,6 +242,8 @@ export class GithubApp extends Context.Service<GithubApp, {
       installationStatus,
       repositoryToken,
       repositoryTokenForFullName: (fullName) => forFullName("contents", fullName),
+      repositoryReadToken: (owner, repo) => scopedToken("contents_read", owner, repo),
+      repositoryReadTokenForFullName: (fullName) => forFullName("contents_read", fullName),
       pullRequestReadToken: (fullName) => forFullName("pull_requests", fullName),
       pullRequestReviewToken: (fullName) => forFullName("pull_request_reviews", fullName),
     });

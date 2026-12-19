@@ -10,7 +10,7 @@ import { Effect, Exit, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 
 import { ConvexServer } from "./convex-server";
-import { GithubApi } from "./github-api";
+import { GithubApi, GithubConnectionError } from "./github-api";
 import { GithubAccount, GithubApp } from "./github-oauth-server";
 import { threadGitLock } from "./thread-git-mutation-server";
 import { runThreadGitWorkflow } from "./thread-git-workflow-server";
@@ -114,12 +114,12 @@ const workflowLayer = (convex: Layer.Layer<ConvexServer>, user: Option.Option<{ 
     Layer.mock(GithubAccount)({}),
   );
 
-const runCommit = runThreadGitWorkflow({
+const runAction = (action: "commit" | "create_pr") => runThreadGitWorkflow({
   request: new Request("http://multibox.test/api/project/project-1/thread/thread-1", { method: "POST" }),
   project,
   thread,
   sandbox: { sandboxId: "sandbox-1" },
-  input: { operationId: "operation-1", action: "commit" },
+  input: { operationId: "operation-1", action },
 }).pipe(
   Effect.provideService(HttpServerRequest.HttpServerRequest, request),
   Effect.provide(Layer.mergeAll(
@@ -127,6 +127,8 @@ const runCommit = runThreadGitWorkflow({
     Layer.succeed(BoatApi, {} as BoatApi["Service"]),
   )),
 );
+
+const runCommit = runAction("commit");
 
 describe("runThreadGitWorkflow", () => {
   it.effect("records a failing phase, releases the lease, and answers with the latest operation", () => {
@@ -152,5 +154,39 @@ describe("runThreadGitWorkflow", () => {
         "threads:getGitOperation",
       ]);
     }).pipe(Effect.provide(workflowLayer(convex.layer, Option.some({ email: "ada@example.com" }), sandboxOnBranch("main"))));
+  });
+
+  it.effect("refuses to open a pull request for a user who cannot push, before any write token exists", () => {
+    const convex = fakeConvex({
+      "threads:beginGitOperation": () => ({ acquired: true, operation: { ...operation, requestedAction: "create_pr" } }),
+      "threads:failGitOperation": () => null,
+      "threads:releaseGitOperationLease": () => null,
+      "threads:getGitOperation": () => ({ ...operation, requestedAction: "create_pr", status: "failed" }),
+    });
+    const minted: string[] = [];
+    const layer = Layer.mergeAll(
+      convex.layer,
+      sandboxOnBranch("multibox/fix-widget"),
+      WorkOSSession.layerTest(Option.some({
+        user: { id: "user-1", firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" } as never,
+        accessToken: Redacted.make("access-token"),
+        sessionId: "session-1",
+      })),
+      Layer.mock(GithubAccount)({ oauthToken: () => Effect.succeed(Redacted.make("user-token")) }),
+      Layer.mock(GithubApi)({
+        userIdentity: () => Effect.succeed({ name: "Ada", email: "ada@example.com", username: "ada" }),
+        requireWriteAccess: () => Effect.fail(new GithubConnectionError({ message: "Your GitHub account cannot push to acme/widget." })),
+      }),
+      Layer.mock(GithubApp)({
+        repositoryTokenForFullName: (fullName) => Effect.sync(() => { minted.push(`write ${fullName}`); return Redacted.make("write"); }),
+        repositoryReadTokenForFullName: (fullName) => Effect.sync(() => { minted.push(`read ${fullName}`); return Redacted.make("read"); }),
+      }),
+    );
+    return Effect.gen(function* () {
+      const response = yield* runAction("create_pr");
+      assert.notStrictEqual(response.status, 200);
+      assert.deepStrictEqual(minted, []);
+      assert.include(convex.names(), "threads:failGitOperation");
+    }).pipe(Effect.provide(layer));
   });
 });

@@ -27,7 +27,7 @@ const provisionThreadMachine = (projectId: string, threadId: string) =>
   ConvexServer.use((convex) => convex.action(api.projectActions.provisionThreadMachine, { projectId, threadId }));
 
 const repositoryToken = (fullName: string) =>
-  Effect.option(GithubApp.use((app) => app.repositoryTokenForFullName(fullName)).pipe(
+  Effect.option(GithubApp.use((app) => app.repositoryReadTokenForFullName(fullName)).pipe(
     Effect.catch(() => currentUserGithubToken),
   )).pipe(Effect.map(Option.getOrUndefined));
 

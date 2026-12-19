@@ -187,7 +187,7 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
 
   const github = yield* GithubApi;
   const app = yield* GithubApp;
-  const pushes = action !== "create_pr" && phasesForGitWorkflowAction(action).includes("push");
+  const pushes = phasesForGitWorkflowAction(action).includes("push");
   const token = yield* GithubAccount.use((account) => account.oauthToken(auth.user.id));
   const remote = threadRemote(project, thread);
   let author: GitAccess["author"];
@@ -204,14 +204,13 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
       Effect.catchTag("GithubConnectionError", () => Effect.succeed(workosAuthor)),
     );
   }
-  const repositoryToken = yield* app.repositoryTokenForFullName(`${project.repoOwner}/${project.repoName}`);
   return {
     author,
     token,
-    repositoryToken,
-    pushToken: thread.pullRequest?.imported
-      ? yield* app.repositoryTokenForFullName(thread.pullRequest.imported.headRepository)
-      : repositoryToken,
+    repositoryToken: yield* app.repositoryReadTokenForFullName(`${project.repoOwner}/${project.repoName}`),
+    pushToken: pushes
+      ? yield* app.repositoryTokenForFullName(thread.pullRequest?.imported?.headRepository ?? `${project.repoOwner}/${project.repoName}`)
+      : undefined,
   } satisfies GitAccess;
 });
 
@@ -490,7 +489,7 @@ export const pullThreadBranch = Effect.fn("pullThreadBranch")(function* (options
     currentUserGithubToken,
   ], { concurrency: "unbounded" });
   const remote = threadRemote(project, thread);
-  const githubToken = yield* GithubApp.use((app) => app.repositoryTokenForFullName(remote.repository));
+  const githubToken = yield* GithubApp.use((app) => app.repositoryReadTokenForFullName(remote.repository));
   const repo = yield* openSandboxRepo({ ...options.sandbox, path: workspace.worktreePath });
   const result = yield* pullBranch(repo, { branch: workspace.featureBranch, githubToken, target: remote.target });
   yield* ConvexServer.use((convex) => convex.mutation(api.threads.invalidateGitStatus, { threadId: thread.threadId, reason: "pull_rebase" }));

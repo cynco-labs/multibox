@@ -68,7 +68,7 @@ function setup(
   const layer = Layer.mergeAll(
     Layer.succeed(ConvexServer, { query: call, mutation: call, action: call } as unknown as ConvexServer["Service"]),
     Layer.mock(Sandboxes)({ connect: () => Effect.succeed({ sandbox: { id: "machine-1" } as SandboxHandle, sdk }) }),
-    Layer.mock(GithubApp)({ repositoryToken: () => Effect.succeed(Redacted.make("token")) }),
+    Layer.mock(GithubApp)({ repositoryReadToken: () => Effect.succeed(Redacted.make("token")) }),
     Layer.mock(GithubApi)({ branchNamesStartingWith: () => Effect.succeed([]) }),
     fakeWorkOSLayer,
     Layer.succeed(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(new Request("http://multibox.test/"))),

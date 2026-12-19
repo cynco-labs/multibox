@@ -160,7 +160,7 @@ function harness(path: string, options: {
       connect: () => Effect.succeed({ sandbox, sdk }),
     }),
     fakeWorkOSLayer,
-    Layer.mock(GithubApp)({ repositoryTokenForFullName: () => Effect.fail(new GithubConnectionError({ message: "App not installed" })) }),
+    Layer.mock(GithubApp)({ repositoryReadTokenForFullName: () => Effect.fail(new GithubConnectionError({ message: "App not installed" })) }),
     Layer.mock(GithubAccount)({
       oauthToken: () => options.signedIn ? Effect.succeed(Redacted.make("user-token")) : Effect.fail(new GithubConnectionError({ message: "No OAuth token" })),
     }),
