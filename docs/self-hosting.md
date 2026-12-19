@@ -108,7 +108,7 @@ Create a project and set `TRIGGER_PROJECT_REF` in `apps/web/.env`. The Trigger.d
 
 ## Deploy
 
-Sign in with `cf auth login`, or set `CLOUDFLARE_API_TOKEN`.
+Use the Workers Paid plan. Workers Free allows 10 ms of CPU time and 50 subrequests per request, which server rendering and API routes that sign tokens and call Convex, WorkOS and GitHub are likely to exceed. Paid allows 5 minutes and 10,000. Sign in with `cf auth login`, or set `CLOUDFLARE_API_TOKEN`.
 
 Deploy in this order, so each part finds what it depends on:
 
