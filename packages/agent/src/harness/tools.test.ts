@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -39,7 +39,7 @@ function counted(calls: string[]): Provider {
 }
 
 const machine = Effect.gen(function* () {
-  const dir = mkdtempSync(join(tmpdir(), "multibox-tools-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "multibox-tools-")));
   const calls: string[] = [];
   const tools = yield* machineTools(yield* Effect.promise(() => hostSession(dir, counted(calls))));
   const call = (name: string, input: unknown, toolCallId = "call-1") => Effect.promise(async () => {
@@ -246,7 +246,7 @@ describe("bash", () => {
 describe("bash output above what the worker keeps", () => {
   it.live("says that part of it is missing", () => Effect.gen(function* () {
     const { call } = yield* machine;
-    const { text } = yield* call("bash", { command: "seq 1 1000000" });
+    const { text } = yield* call("bash", { command: "seq -f %.0f 1 1000000" });
     expect(text).toContain("\n1000000\n");
     expect(text).toContain("The output passed 4 MB, so part of it is missing");
     rmSync(/saved output: (\S+)\. To keep/.exec(text)![1]!);
