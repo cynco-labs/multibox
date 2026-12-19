@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { attachmentTooLarge, MAX_VIDEO_BYTES, promptFilePart, r2KeyOf } from "./prompt-file-part";
+import { attachmentTooLarge, MAX_ATTACHMENT_BYTES, promptFilePart, r2KeyOf } from "./prompt-file-part";
 
 describe("r2KeyOf", () => {
   it("reads the R2 key of an uploaded prompt file", () => {
@@ -15,9 +15,10 @@ describe("r2KeyOf", () => {
 });
 
 describe("video attachments", () => {
-  it("refuses videos over 50 MB and leaves images alone", () => {
-    expect(attachmentTooLarge({ type: "video/mp4", size: MAX_VIDEO_BYTES })).toBeNull();
-    expect(attachmentTooLarge({ type: "video/mp4", size: MAX_VIDEO_BYTES + 1 })).toBe("Videos can be at most 50 MB.");
-    expect(attachmentTooLarge({ type: "image/png", size: MAX_VIDEO_BYTES * 2 })).toBeNull();
+  it("refuses images and videos over 50 MB, the most the server keeps", () => {
+    expect(attachmentTooLarge({ type: "video/mp4", size: MAX_ATTACHMENT_BYTES })).toBeNull();
+    expect(attachmentTooLarge({ type: "video/mp4", size: MAX_ATTACHMENT_BYTES + 1 })).toBe("Videos can be at most 50 MB.");
+    expect(attachmentTooLarge({ type: "image/png", size: MAX_ATTACHMENT_BYTES })).toBeNull();
+    expect(attachmentTooLarge({ type: "image/png", size: MAX_ATTACHMENT_BYTES + 1 })).toBe("Images can be at most 50 MB.");
   });
 });
