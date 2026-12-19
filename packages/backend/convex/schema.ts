@@ -89,6 +89,14 @@ export default defineSchema({
     .index("by_user_role_created", ["userId", "role", "createdAt"])
     .index("by_assistant_message", ["assistantMessageId"]),
 
+  sailAccounts: defineTable({
+    authorId: v.string(),
+    sealedKey: v.string(),
+    keyHint: v.string(),
+    orgId: v.string(),
+    updatedAt: v.number(),
+  }).index("by_author", ["authorId"]),
+
   boatAccounts: defineTable({
     authorId: v.string(),
     tokens: v.optional(v.object({

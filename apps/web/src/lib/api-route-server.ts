@@ -10,6 +10,7 @@ import { Cause, Effect, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 
 import { withSessionBoat } from "#/lib/boat-credentials";
+import { withSessionSail } from "#/lib/sail-credentials";
 import { ConvexServer } from "#/lib/convex-server";
 import { redactGitDiagnostic } from "#/lib/git-diagnostics";
 import { GithubConnectionError } from "#/lib/github-api";
@@ -120,6 +121,7 @@ export function runRoute<E>(
   const respond = (failure: unknown) => Effect.succeed(flatErrorResponse(toApiError(failure, fallback)));
   return ServerRuntime.runPromise(program.pipe(
     withSessionBoat,
+    withSessionSail,
     Effect.catchCause((cause) => Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : respond(Cause.squash(cause))),
     Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
     Effect.provideService(HttpServerRequest.ParsedSearchParams, HttpServerRequest.searchParamsFromURL(url)),

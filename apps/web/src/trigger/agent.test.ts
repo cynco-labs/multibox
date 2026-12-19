@@ -60,7 +60,7 @@ import { Sandboxes, type SandboxSession } from "@multibox/agent/sandbox";
 import { memorySession, promptText, scriptedModel } from "@multibox/agent/testing";
 
 import { fakeWorkOSLayer } from "#/lib/workos-vault-store.fake";
-import { AgentConvex, AgentConvexError, PersistenceGrantInvalid, withAgentBoat } from "#/trigger/convex";
+import { AgentConvex, AgentConvexError, PersistenceGrantInvalid, withAgentSandboxes } from "#/trigger/convex";
 import { AgentStreamError, AgentUIStream } from "#/trigger/streams";
 
 import { settleAgentRun, streamAgentTurn } from "./agent";
@@ -343,7 +343,7 @@ describe("streamAgentTurn", () => {
       "boatAccounts:accessTokenFromAgent": { accessToken: "boat_user", expiresAt: Date.now() + 3_600_000 },
     });
 
-    yield* streamAgentTurn(payload(), "run-1").pipe(withAgentBoat(options), Effect.provide(services.layer));
+    yield* streamAgentTurn(payload(), "run-1").pipe(withAgentSandboxes(options), Effect.provide(services.layer));
 
     expect(signInBoatTokens).toEqual(["boat_user"]);
   }));
