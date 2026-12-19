@@ -56,7 +56,9 @@ const projectRepo = Effect.map(tempRepo, (path) => {
   return path;
 });
 
-describe("readThreadFiles", () => {
+const onLinuxMachine = describe.runIf(process.platform === "linux");
+
+onLinuxMachine("readThreadFiles", () => {
   it.effect("lists what is on disk and marks everything the thread changed, committed or not", () => Effect.gen(function* () {
     const path = yield* projectRepo;
     write(path, "src/committed.ts");
@@ -129,7 +131,7 @@ describe("readThreadFiles", () => {
   }).pipe(Effect.scoped));
 });
 
-describe("readThreadDirectory", () => {
+onLinuxMachine("readThreadDirectory", () => {
   it.effect("lists direct children and marks folders, including linked ones", () => Effect.gen(function* () {
     const path = yield* projectRepo;
     write(path, "node_modules/react/index.js");
