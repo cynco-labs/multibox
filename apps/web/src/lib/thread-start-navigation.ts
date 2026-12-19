@@ -7,19 +7,22 @@ type ThreadStartNavigationOptions = {
   projectId: string;
   threadId: string;
   prompt?: string;
+  files?: FileUIPart[];
   provider?: AgentProvider;
   model?: string;
   reasoningEffort?: ReasoningEffort;
 };
 
-export function buildThreadStartNavigation({
+export function handOffThreadStart({
   projectId,
   threadId,
   prompt,
+  files = [],
   provider,
   model,
   reasoningEffort,
 }: ThreadStartNavigationOptions) {
+  if (prompt?.trim() || files.length > 0) writeThreadPromptHandoff(threadId, { text: prompt ?? "", files });
   const route = {
     to: "/project/$projectId/thread/$threadId" as const,
     params: { projectId, threadId },

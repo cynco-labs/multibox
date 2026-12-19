@@ -20,7 +20,6 @@ import {
   consumeThreadPromptHandoff,
   readThreadPromptHandoff,
   releaseThreadPromptHandoff,
-  type ThreadPromptHandoff,
 } from "#/lib/thread-start-navigation";
 import { useLatestRef } from "#/lib/use-latest-ref";
 
@@ -38,9 +37,6 @@ function isInterruptSubmit(event: FormEvent<HTMLFormElement>) {
   return submitter instanceof HTMLElement && submitter.dataset.composerIntent === "interrupt";
 }
 
-function initialPromptMessage(handoff: ThreadPromptHandoff): string | PromptInputMessage {
-  return handoff.files.length > 0 ? { text: handoff.text, files: handoff.files } : handoff.text;
-}
 
 export function useDiffPromptContexts() {
   const [diffPromptContexts, setDiffPromptContexts] = useState<DiffPromptContext[]>([]);
@@ -295,15 +291,13 @@ export function useInitialPromptAutoSubmit({
       return;
     }
 
-    const message = initialPromptMessage(handoff);
-    submitMessage(message).catch((error: unknown) => {
+    submitMessage(handoff.files.length > 0 ? handoff : handoff.text).catch((error: unknown) => {
       reloadForStaleChunk(error);
       if (staleChunkReloadPending()) {
         releaseThreadPromptHandoff(threadId, handoff);
         return;
       }
-      const { text, files } = typeof message === "string" ? { text: message, files: [] } : message;
-      holdPrompt({ id: crypto.randomUUID(), text, files, contexts: [] });
+      holdPrompt({ id: crypto.randomUUID(), text: handoff.text, files: handoff.files, contexts: [] });
     });
   }, [holdPrompt, initialPrompt, messageCount, ready, submitMessage, threadId]);
 }

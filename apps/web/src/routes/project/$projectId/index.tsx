@@ -44,7 +44,7 @@ import {
 import type { GithubOAuthBranch } from "#/lib/github-api";
 import { useGithubBranches } from "#/lib/github-branches";
 import { useModelProviders } from "#/lib/model-providers";
-import { buildThreadStartNavigation, writeThreadPromptHandoff } from "#/lib/thread-start-navigation";
+import { handOffThreadStart } from "#/lib/thread-start-navigation";
 import { OpenGithubPullRequestDialog } from "#/components/github/open-pull-request-dialog";
 import { revokeObjectUrl } from "#/components/ai-elements/prompt-input";
 import { AgentModelPicker } from "#/components/agent-model-picker";
@@ -163,13 +163,11 @@ function ProjectOverviewPage() {
         agentModel: selectedModel?.modelId,
         agentReasoningEffort: selectedReasoningEffort,
       });
-      if (prompt || uploadedImages.length > 0) {
-        writeThreadPromptHandoff(threadId, { text: prompt, files: uploadedImages });
-      }
-      const navigation = buildThreadStartNavigation({
+      const navigation = handOffThreadStart({
         projectId,
         threadId,
         prompt,
+        files: uploadedImages,
         provider: selectedModel?.provider,
         model: selectedModel?.modelId,
         reasoningEffort: selectedReasoningEffort,
