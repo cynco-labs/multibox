@@ -4,6 +4,7 @@ import { memo } from "react";
 import { Streamdown } from "streamdown";
 
 import { markdownComponents } from "./markdown-components";
+import { markdownUrlTransform } from "./markdown-url";
 import { DiagramStreamingContext, MERMAID_FENCE, useMermaidOptions } from "./mermaid-theme";
 import { useStreamdownPlugins } from "./streamdown-plugins";
 
@@ -70,6 +71,7 @@ export const MessageResponse = memo(
         className
       )}
       components={markdownComponents}
+      urlTransform={markdownUrlTransform}
       controls={minimalHarnessControls}
       animated={streamingTextAnimation}
       lineNumbers={false}
