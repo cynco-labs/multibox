@@ -35,6 +35,9 @@ export class MobileSession extends Schema.Class<MobileSession>("@multibox/mobile
   }
 }
 
+const expiresSoon = (session: MobileSession, now: number) =>
+  Option.exists(session.accessTokenExpiresAt, (expiresAt) => expiresAt <= now + Duration.toMillis(REFRESH_BUFFER));
+
 const StoredSession = Schema.fromJsonString(MobileSession);
 const decodeStoredJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeSession = Schema.decodeUnknownOption(MobileSession);
@@ -175,10 +178,7 @@ export class Session extends Context.Service<Session, {
       yield* Deferred.await(isRestored);
       const { session } = yield* SubscriptionRef.get(state);
       if (session === null) return Option.none<Redacted.Redacted<string>>();
-      if (forceRefresh) return yield* refresh;
-      const now = yield* Clock.currentTimeMillis;
-      const expiresAt = session.accessTokenExpiresAt;
-      if (Option.isSome(expiresAt) && expiresAt.value <= now + Duration.toMillis(REFRESH_BUFFER)) return yield* refresh;
+      if (forceRefresh || expiresSoon(session, yield* Clock.currentTimeMillis)) return yield* refresh;
       return Option.some(session.accessToken);
     });
 
@@ -222,16 +222,25 @@ export class Session extends Context.Service<Session, {
       yield* signInAt(at).pipe(Effect.catch((error) => applyIn(at, (current) => ({ ...current, error: error.message }))));
     }).pipe(Effect.withSpan("Session.signIn"));
 
+    const revocableAccessToken = Effect.fnUntraced(function* (session: MobileSession) {
+      if (!expiresSoon(session, yield* Clock.currentTimeMillis)) return session.accessToken;
+      const refreshed = yield* authRequest(MobileSession, { action: "refresh", refreshToken: Redacted.value(session.refreshToken) }, {
+        timeout: REVOKE_TIMEOUT,
+      });
+      return refreshed.accessToken;
+    });
+
     const signOut = Effect.gen(function* () {
-      const accessToken = Option.fromNullishOr((yield* SubscriptionRef.get(state)).session?.accessToken);
+      const signedOut = (yield* SubscriptionRef.get(state)).session;
       const at = yield* startGeneration({ session: null, error: null });
       yield* persist(null, at).pipe(Effect.catch((error) => applyIn(at, (current) => ({ ...current, error: error.message }))));
-      if (Option.isNone(accessToken)) return;
+      if (signedOut === null) return;
 
-      const revokeError = yield* authRequest(Schema.Struct({ success: Schema.Boolean }), { action: "logout" }, {
-        accessToken: accessToken.value,
-        timeout: REVOKE_TIMEOUT,
-      }).pipe(
+      const revokeError = yield* revocableAccessToken(signedOut).pipe(
+        Effect.flatMap((accessToken) => authRequest(Schema.Struct({ success: Schema.Boolean }), { action: "logout" }, {
+          accessToken,
+          timeout: REVOKE_TIMEOUT,
+        })),
         Effect.as(null),
         Effect.catch((error) => Effect.succeed(
           `Signed out on this device, but the server session could not be revoked: ${error.message}`,
