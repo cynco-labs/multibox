@@ -9,11 +9,10 @@ import { readyThreadWorktree } from "@multibox/backend/convex/lib/threadWorktree
 import { Cause, Effect, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 
-import { withSessionBoat } from "#/lib/boat-credentials";
-import { withSessionSail } from "#/lib/sail-credentials";
 import { ConvexServer } from "#/lib/convex-server";
 import { redactGitDiagnostic } from "#/lib/git-diagnostics";
 import { GithubConnectionError } from "#/lib/github-api";
+import { withSessionSandboxes } from "#/lib/sandbox-credentials";
 import { type ServerServices, ServerRuntime } from "#/lib/server-runtime";
 import { WORKOS_ACCESS_TOKEN_HEADER } from "#/lib/workos-access-token";
 import { Unauthorized } from "#/lib/workos-session";
@@ -120,8 +119,7 @@ export function runRoute<E>(
   }
   const respond = (failure: unknown) => Effect.succeed(flatErrorResponse(toApiError(failure, fallback)));
   return ServerRuntime.runPromise(program.pipe(
-    withSessionBoat,
-    withSessionSail,
+    withSessionSandboxes,
     Effect.catchCause((cause) => Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : respond(Cause.squash(cause))),
     Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
     Effect.provideService(HttpServerRequest.ParsedSearchParams, HttpServerRequest.searchParamsFromURL(url)),

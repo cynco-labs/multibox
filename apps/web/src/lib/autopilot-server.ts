@@ -26,14 +26,13 @@ import {
   triggerPullRequestReview,
 } from "#/lib/autopilot-trigger";
 import { autopilotWakeText, observePullRequest, type PullRequestSnapshot } from "#/lib/autopilot-wake";
-import { withSessionBoat } from "#/lib/boat-credentials";
-import { withSessionSail } from "#/lib/sail-credentials";
 import { ConvexServer } from "#/lib/convex-server";
 import { GithubApi } from "#/lib/github-api";
 import { GithubApp, userRepositoryReadToken } from "#/lib/github-oauth-server";
 import type { MergedPullRequest } from "#/lib/github-webhook";
 import type { PullRequestReviewPayload } from "#/trigger/pr-review";
 import { summarizePullRequestChecks } from "#/lib/pull-request-ci";
+import { withSessionSandboxes } from "#/lib/sandbox-credentials";
 import { openSandboxRepo } from "#/lib/sandbox-git-server";
 import { runThreadGitWorkflow } from "#/lib/thread-git-workflow-server";
 import { prepareThreadMachine } from "#/lib/thread-machine-server";
@@ -74,8 +73,7 @@ const autopilotRequest = () => new Request("https://multibox.invalid/autopilot")
 
 const actingAs = <RS>(session: Layer.Layer<WorkOSSession, never, RS>) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(
-    withSessionBoat,
-    withSessionSail,
+    withSessionSandboxes,
     Effect.provide(Layer.fresh(ConvexServer.layer).pipe(Layer.provideMerge(session))),
     Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(autopilotRequest())),
   );
