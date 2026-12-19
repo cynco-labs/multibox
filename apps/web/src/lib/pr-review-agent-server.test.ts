@@ -132,7 +132,16 @@ describe("reviewOnFork", () => {
       return 0;
     };
     const parent = yield* Effect.promise(() => memorySession({ workDir: "/workspace" }));
-    const copy = yield* Effect.promise(() => memorySession({ handlers: { set: () => 0, git }, workDir: "/workspace" }));
+    const cleanup: string[] = [];
+    const copy = yield* Effect.promise(() => memorySession({
+      handlers: { set: () => 0, git },
+      scripts: (command) => {
+        if (!command.includes("flock 8")) return undefined;
+        cleanup.push(command);
+        return "";
+      },
+      workDir: "/workspace",
+    }));
     const fork: SandboxHandle = { ...copy.sandbox, id: "fork-1" };
     const deleted: string[] = [];
     const model = scriptedModel(
@@ -165,5 +174,7 @@ describe("reviewOnFork", () => {
     expect(promptText(model, 0)).toContain("+new line");
     expect(model.doStreamCalls[0]?.tools?.map((tool) => tool.name)).not.toContain("edit");
     expect(deleted).toEqual(["fork-1"]);
+    expect(cleanup.some((command) => command.includes(".multibox/env.json.staged-"))).toBe(true);
+    expect(cleanup.some((command) => command.includes("rm -rf") && command.includes("github"))).toBe(true);
   }));
 });
