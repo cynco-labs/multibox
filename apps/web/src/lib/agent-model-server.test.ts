@@ -367,3 +367,77 @@ describe("providerModel request compression", () => {
     expect(typeof captured[3]?.init?.body).toBe("string");
   });
 });
+
+describe("providerModel through AI Gateway", () => {
+  const captureRequests = () => {
+    const captured: CapturedRequest[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured.push({ input, init });
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith("/messages")) {
+        return Response.json({
+          id: "msg_gw",
+          type: "message",
+          role: "assistant",
+          model: "claude-sonnet-5",
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          content: [{ type: "text", text: "anthropic-ok" }],
+          usage: { input_tokens: 5, output_tokens: 2 },
+        });
+      }
+      return Response.json({
+        id: "resp_gw",
+        object: "response",
+        created_at: 1_700_000_000,
+        model: "gpt-5.6",
+        status: "completed",
+        output: [{ id: "msg_gw", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "openai-ok", annotations: [] }] }],
+        usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
+      });
+    });
+    return captured;
+  };
+  const urlOf = (request: CapturedRequest | undefined) => String(request?.input instanceof Request ? request.input.url : request?.input);
+  const headersOf = (request: CapturedRequest | undefined) => new Headers(request?.init?.headers);
+
+  it("sends Anthropic and OpenAI key calls to the gateway's provider endpoints, uncached, unretried and without payload logs", async () => {
+    const captured = captureRequests();
+    vi.stubEnv("AI_GATEWAY_URL", "https://gateway.ai.cloudflare.com/v1/account/multibox/");
+    vi.stubEnv("AI_GATEWAY_TOKEN", "gateway-token");
+
+    const anthropic = providerModel({ provider: "anthropic", model: "claude-sonnet-5" }, "sk-ant", "agent", "user_1");
+    expect((await generateText({ model: anthropic.model, prompt: "Hi" })).text).toBe("anthropic-ok");
+    const openai = providerModel({ provider: "openai", model: "gpt-5.6" }, "sk-openai", "utility", "user_1");
+    expect((await generateText({ model: openai.model, prompt: "Hi" })).text).toBe("openai-ok");
+
+    expect(urlOf(captured[0])).toBe("https://gateway.ai.cloudflare.com/v1/account/multibox/anthropic/v1/messages");
+    expect(urlOf(captured[1])).toBe("https://gateway.ai.cloudflare.com/v1/account/multibox/openai/responses");
+    const anthropicHeaders = headersOf(captured[0]);
+    expect(anthropicHeaders.get("x-api-key")).toBe("sk-ant");
+    expect(headersOf(captured[1]).get("authorization")).toBe("Bearer sk-openai");
+    for (const headers of [anthropicHeaders, headersOf(captured[1])]) {
+      expect(headers.get("cf-aig-authorization")).toBe("Bearer gateway-token");
+      expect(headers.get("cf-aig-skip-cache")).toBe("true");
+      expect(headers.get("cf-aig-max-attempts")).toBe("1");
+      expect(headers.get("cf-aig-collect-log-payload")).toBe("false");
+      expect(JSON.parse(headers.get("cf-aig-metadata") ?? "{}")).toEqual({ user: "user_1" });
+    }
+  });
+
+  it("calls the providers directly and sends no gateway headers when no gateway is configured", async () => {
+    const captured = captureRequests();
+    vi.stubEnv("AI_GATEWAY_URL", undefined);
+
+    const anthropic = providerModel({ provider: "anthropic", model: "claude-sonnet-5" }, "sk-ant", "agent", "user_1");
+    await generateText({ model: anthropic.model, prompt: "Hi" });
+    const openai = providerModel({ provider: "openai", model: "gpt-5.6" }, "sk-openai", "agent", "user_1");
+    await generateText({ model: openai.model, prompt: "Hi" });
+
+    expect(urlOf(captured[0])).toBe("https://api.anthropic.com/v1/messages");
+    expect(urlOf(captured[1])).toBe("https://api.openai.com/v1/responses");
+    for (const request of captured) {
+      expect([...headersOf(request).keys()].filter((name) => name.startsWith("cf-aig-"))).toEqual([]);
+    }
+  });
+});

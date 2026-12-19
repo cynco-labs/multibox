@@ -22,6 +22,8 @@ const optionalSecrets = [
   "CHATGPT_REDIRECT_URI",
   "CHATGPT_DEVICE_LOGIN",
   "MULTIBOX_ANTHROPIC_GZIP",
+  "AI_GATEWAY_URL",
+  "AI_GATEWAY_TOKEN",
 ];
 
 export default defineConfig(({ mode }) => {
