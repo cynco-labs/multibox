@@ -122,8 +122,8 @@ function aiGateway(userId: string | undefined): AIGateway | undefined {
 }
 
 function anthropicModel(selection: ModelSelection, apiKey: string, use: ModelUse, userId: string | undefined): HarnessModel {
-  const compress = process.env.MULTIBOX_ANTHROPIC_GZIP === "true";
   const gateway = aiGateway(userId);
+  const compress = !gateway && process.env.MULTIBOX_ANTHROPIC_GZIP === "true";
   const model = createAnthropic({
     apiKey,
     ...(gateway ? { baseURL: `${gateway.url}/anthropic/v1`, headers: gateway.headers } : {}),

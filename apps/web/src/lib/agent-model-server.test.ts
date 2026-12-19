@@ -401,13 +401,14 @@ describe("providerModel through AI Gateway", () => {
   const urlOf = (request: CapturedRequest | undefined) => String(request?.input instanceof Request ? request.input.url : request?.input);
   const headersOf = (request: CapturedRequest | undefined) => new Headers(request?.init?.headers);
 
-  it("sends Anthropic and OpenAI key calls to the gateway's provider endpoints, uncached, unretried and without payload logs", async () => {
+  it("sends Anthropic and OpenAI key calls to the gateway's provider endpoints, uncached, unretried, uncompressed and without payload logs", async () => {
     const captured = captureRequests();
     vi.stubEnv("AI_GATEWAY_URL", "https://gateway.ai.cloudflare.com/v1/account/multibox/");
     vi.stubEnv("AI_GATEWAY_TOKEN", "gateway-token");
+    vi.stubEnv("MULTIBOX_ANTHROPIC_GZIP", "true");
 
     const anthropic = providerModel({ provider: "anthropic", model: "claude-sonnet-5" }, "sk-ant", "agent", "user_1");
-    expect((await generateText({ model: anthropic.model, prompt: "Hi" })).text).toBe("anthropic-ok");
+    expect((await generateText({ model: anthropic.model, prompt: "Inspect every file. ".repeat(400) })).text).toBe("anthropic-ok");
     const openai = providerModel({ provider: "openai", model: "gpt-5.6" }, "sk-openai", "utility", "user_1");
     expect((await generateText({ model: openai.model, prompt: "Hi" })).text).toBe("openai-ok");
 
@@ -415,6 +416,8 @@ describe("providerModel through AI Gateway", () => {
     expect(urlOf(captured[1])).toBe("https://gateway.ai.cloudflare.com/v1/account/multibox/openai/responses");
     const anthropicHeaders = headersOf(captured[0]);
     expect(anthropicHeaders.get("x-api-key")).toBe("sk-ant");
+    expect(anthropicHeaders.has("content-encoding")).toBe(false);
+    expect(typeof captured[0]?.init?.body).toBe("string");
     expect(headersOf(captured[1]).get("authorization")).toBe("Bearer sk-openai");
     for (const headers of [anthropicHeaders, headersOf(captured[1])]) {
       expect(headers.get("cf-aig-authorization")).toBe("Bearer gateway-token");
