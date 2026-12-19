@@ -59,6 +59,16 @@ describe("Drive commits", () => {
     });
   });
 
+  it("refuses a save that writes one path twice, which would leave two rows for it", async () => {
+    const { ctx, rows } = context();
+    await expect(commit(ctx as never, {
+      authorId: "owner",
+      upserts: [upsert("notes.md", 10, "k1"), upsert("notes.md", 20, "k2")],
+      deletes: [],
+    })).rejects.toMatchObject({ data: { code: "DUPLICATE_DRIVE_PATH" } });
+    expect(rows("driveFiles")).toEqual([]);
+  });
+
   it("refuses changes past the 50 MB cap, marks the thread, and clears the mark after a save", async () => {
     const { ctx, rows } = context();
     await commit(ctx as never, { authorId: "owner", upserts: [upsert("big.bin", DRIVE_QUOTA_BYTES - 5, "k1", "personal")], deletes: [] });
