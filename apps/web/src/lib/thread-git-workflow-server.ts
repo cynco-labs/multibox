@@ -34,7 +34,7 @@ import {
   type GitWorkflowPhaseHandlers,
 } from "#/lib/git-workflow-runner";
 import { GithubApi, GithubConnectionError } from "#/lib/github-api";
-import { currentUserGithubToken, GithubAccount, GithubApp, safeErrorMessage } from "#/lib/github-oauth-server";
+import { currentUserGithubToken, GithubAccount, GithubApp, safeErrorMessage, userRepositoryReadToken } from "#/lib/github-oauth-server";
 import {
   commitStagedChanges,
   inspectRepo,
@@ -204,14 +204,12 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
       Effect.catchTag("GithubConnectionError", () => Effect.succeed(workosAuthor)),
     );
   }
-  return {
-    author,
-    token,
-    repositoryToken: yield* app.repositoryReadTokenForFullName(`${project.repoOwner}/${project.repoName}`),
-    pushToken: pushes
-      ? yield* app.repositoryTokenForFullName(thread.pullRequest?.imported?.headRepository ?? `${project.repoOwner}/${project.repoName}`)
-      : undefined,
-  } satisfies GitAccess;
+  const opensPullRequest = phasesForGitWorkflowAction(action).includes("pull_request");
+  const [repositoryToken, pushToken] = yield* Effect.all([
+    opensPullRequest ? app.repositoryReadToken(project.repoOwner, project.repoName) : Effect.undefined,
+    pushes ? app.repositoryWriteTokenForFullName(remote.repository) : Effect.undefined,
+  ], { concurrency: "unbounded" });
+  return { author, token, repositoryToken, pushToken } satisfies GitAccess;
 });
 
 export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* (options: {
@@ -489,7 +487,8 @@ export const pullThreadBranch = Effect.fn("pullThreadBranch")(function* (options
     currentUserGithubToken,
   ], { concurrency: "unbounded" });
   const remote = threadRemote(project, thread);
-  const githubToken = yield* GithubApp.use((app) => app.repositoryReadTokenForFullName(remote.repository));
+  const [owner = "", name = ""] = remote.repository.split("/");
+  const githubToken = yield* userRepositoryReadToken(owner, name);
   const repo = yield* openSandboxRepo({ ...options.sandbox, path: workspace.worktreePath });
   const result = yield* pullBranch(repo, { branch: workspace.featureBranch, githubToken, target: remote.target });
   yield* ConvexServer.use((convex) => convex.mutation(api.threads.invalidateGitStatus, { threadId: thread.threadId, reason: "pull_rebase" }));

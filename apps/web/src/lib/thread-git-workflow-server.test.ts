@@ -178,8 +178,8 @@ describe("runThreadGitWorkflow", () => {
         requireWriteAccess: () => Effect.fail(new GithubConnectionError({ message: "Your GitHub account cannot push to acme/widget." })),
       }),
       Layer.mock(GithubApp)({
-        repositoryTokenForFullName: (fullName) => Effect.sync(() => { minted.push(`write ${fullName}`); return Redacted.make("write"); }),
-        repositoryReadTokenForFullName: (fullName) => Effect.sync(() => { minted.push(`read ${fullName}`); return Redacted.make("read"); }),
+        repositoryWriteTokenForFullName: (fullName) => Effect.sync(() => { minted.push(`write ${fullName}`); return Redacted.make("write"); }),
+        repositoryReadToken: (owner, repo) => Effect.sync(() => { minted.push(`read ${owner}/${repo}`); return Redacted.make("read"); }),
       }),
     );
     return Effect.gen(function* () {

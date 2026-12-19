@@ -27,7 +27,7 @@ import { triggerAutopilotForPullRequest } from "#/lib/autopilot-trigger";
 import { triggerPilotWake } from "#/lib/pilot-trigger";
 import { ConvexServer } from "#/lib/convex-server";
 import { GithubApi } from "#/lib/github-api";
-import { currentUserGithubToken, GithubApp, safeErrorMessage } from "#/lib/github-oauth-server";
+import { currentUserGithubToken, safeErrorMessage, userRepositoryReadToken } from "#/lib/github-oauth-server";
 import { loadPullRequestChecksSummary } from "#/lib/pull-request-ci-server";
 import { openInspectedSandboxRepo } from "#/lib/sandbox-git-server";
 import { ThreadGitMutationConflictError } from "#/lib/thread-git-mutation-server";
@@ -174,7 +174,7 @@ const readThreadGit = Effect.fn("readThreadGit")(function* (params: ThreadParams
           discoveredPullRequest = { ...discoveredPullRequest, checks };
         }
       }
-      githubToken = yield* GithubApp.use((app) => app.repositoryReadToken(project.repoOwner, project.repoName));
+      githubToken = yield* userRepositoryReadToken(project.repoOwner, project.repoName);
     }));
     if (discovery._tag === "Failure" && discovery.failure._tag !== "GithubConnectionError" && discovery.failure._tag !== "Unauthorized") {
       yield* Effect.logWarning("Could not discover the thread pull request", safeErrorMessage(discovery.failure, "GitHub unavailable."));

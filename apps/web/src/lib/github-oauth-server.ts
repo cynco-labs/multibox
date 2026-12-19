@@ -5,6 +5,7 @@ import { SignJWT } from "jose";
 
 import { redactGitDiagnostic } from "#/lib/git-diagnostics";
 import {
+  GithubApi,
   GithubConnectionError,
   githubRequest,
   GithubRequestError,
@@ -51,7 +52,7 @@ const repoUrl = (owner: string, repo: string) =>
   `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
 
 const TOKEN_PERMISSIONS = {
-  contents: { contents: "write" },
+  contents_write: { contents: "write" },
   contents_read: { contents: "read" },
   pull_requests: { pull_requests: "read" },
   pull_request_reviews: { pull_requests: "write" },
@@ -62,10 +63,9 @@ type TokenScope = keyof typeof TOKEN_PERMISSIONS;
 export class GithubApp extends Context.Service<GithubApp, {
   readonly installUrl: Effect.Effect<string, GithubConnectionError | GithubRequestError>;
   installationStatus(owner: string, repo: string): Effect.Effect<GithubInstallationStatus, GithubConnectionError | GithubRequestError>;
-  repositoryToken(owner: string, repo: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
-  repositoryTokenForFullName(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
   repositoryReadToken(owner: string, repo: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
-  repositoryReadTokenForFullName(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
+  repositoryWriteToken(owner: string, repo: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
+  repositoryWriteTokenForFullName(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
   pullRequestReadToken(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
   pullRequestReviewToken(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
 }>()("@multibox/web/lib/github-oauth-server/GithubApp") {
@@ -196,7 +196,7 @@ export class GithubApp extends Context.Service<GithubApp, {
         HttpClientRequest.post(`https://api.github.com/app/installations/${installation.id}/access_tokens`).pipe(
           HttpClientRequest.bodyJsonUnsafe({
             repositories: [repo],
-            permissions: TOKEN_PERMISSIONS[scope as TokenScope] ?? TOKEN_PERMISSIONS.contents,
+            permissions: TOKEN_PERMISSIONS[scope as TokenScope] ?? TOKEN_PERMISSIONS.contents_read,
           }),
         ),
         AccessTokenBody,
@@ -228,10 +228,6 @@ export class GithubApp extends Context.Service<GithubApp, {
       return token;
     });
 
-    const repositoryToken = Effect.fn("GithubApp.repositoryToken")(function* (owner: string, repo: string) {
-      return yield* scopedToken("contents", owner, repo);
-    });
-
     const forFullName = (scope: TokenScope, fullName: string) => {
       const [owner, repo, ...extra] = fullName.split("/");
       return !owner || !repo || extra.length > 0 ? Effect.fail(invalidRepository()) : scopedToken(scope, owner, repo);
@@ -240,10 +236,9 @@ export class GithubApp extends Context.Service<GithubApp, {
     return GithubApp.of({
       installUrl,
       installationStatus,
-      repositoryToken,
-      repositoryTokenForFullName: (fullName) => forFullName("contents", fullName),
       repositoryReadToken: (owner, repo) => scopedToken("contents_read", owner, repo),
-      repositoryReadTokenForFullName: (fullName) => forFullName("contents_read", fullName),
+      repositoryWriteToken: (owner, repo) => scopedToken("contents_write", owner, repo),
+      repositoryWriteTokenForFullName: (fullName) => forFullName("contents_write", fullName),
       pullRequestReadToken: (fullName) => forFullName("pull_requests", fullName),
       pullRequestReviewToken: (fullName) => forFullName("pull_request_reviews", fullName),
     });
@@ -277,6 +272,23 @@ export class GithubAccount extends Context.Service<GithubAccount, {
 export const currentUserGithubToken = Effect.gen(function* () {
   const auth = yield* WorkOSSession.use((session) => session.requireAuth);
   return yield* GithubAccount.use((account) => account.oauthToken(auth.user.id));
+});
+
+const deniedByGithub = (userToken: Redacted.Redacted<string>, owner: string, repo: string) =>
+  GithubApi.use((github) => github.repository(userToken, owner, repo)).pipe(
+    Effect.as(false),
+    Effect.catch((error) => Effect.succeed(error._tag === "GithubApiError" && (error.status === 403 || error.status === 404))),
+  );
+
+export const userRepositoryReadToken = Effect.fn("userRepositoryReadToken")(function* (owner: string, repo: string) {
+  const userToken = Option.getOrUndefined(yield* Effect.option(currentUserGithubToken));
+  const [denied, appToken] = yield* Effect.all([
+    userToken ? deniedByGithub(userToken, owner, repo) : Effect.succeed(false),
+    Effect.result(GithubApp.use((app) => app.repositoryReadToken(owner, repo))),
+  ], { concurrency: "unbounded" });
+  if (denied) return yield* new GithubConnectionError({ message: `GitHub says you can no longer access ${owner}/${repo}.` });
+  if (appToken._tag === "Success") return appToken.success;
+  return userToken ?? (yield* appToken.failure);
 });
 
 export function safeErrorMessage(error: unknown, fallback = "Something went wrong.") {
