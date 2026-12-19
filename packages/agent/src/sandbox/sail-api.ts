@@ -1,4 +1,5 @@
 import { SandboxError as SdkError, type ErrorCode } from "@opencoredev/sandbox-sdk";
+import { readUpTo } from "@multibox/shared/read-up-to";
 import { Schema } from "effect";
 
 export const SAIL_SANDBOX_API = "https://sailbox-api.sailresearch.com/v1";
@@ -196,32 +197,7 @@ export function makeSailClient(options: SailClientOptions): SailClient {
       });
     },
     readFile: async (sandboxId, path) => new Uint8Array(await (await openFile(sandboxId, path)).arrayBuffer()),
-    readFileUpTo: async (sandboxId, path, maxBytes) => {
-      const response = await openFile(sandboxId, path);
-      if (Number(response.headers.get("content-length")) > maxBytes) {
-        await response.body?.cancel();
-        return undefined;
-      }
-      if (!response.body) return new Uint8Array();
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      for (let read = await reader.read(); !read.done; read = await reader.read()) {
-        size += read.value.byteLength;
-        if (size > maxBytes) {
-          await reader.cancel();
-          return undefined;
-        }
-        chunks.push(read.value);
-      }
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return bytes;
-    },
+    readFileUpTo: async (sandboxId, path, maxBytes) => readUpTo(await openFile(sandboxId, path), maxBytes),
     writeFile: async (sandboxId, path, data, mode) => {
       const url = `${filePath(sandboxId, path)}&create_parents=true${mode === undefined ? "" : `&mode=${mode & 0o777}`}`;
       await send(url, {
