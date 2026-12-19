@@ -10,6 +10,7 @@ import { deleteR2Objects } from "./r2";
 export const DRIVE_QUOTA_BYTES = 50 * 1024 * 1024;
 export const DRIVE_UPLOAD_LIMIT_BYTES = 32 * 1024 * 1024;
 export const DRIVE_HISTORY_MS = 24 * 60 * 60 * 1000;
+export const DRIVE_HISTORY_QUOTA_BYTES = 50 * 1024 * 1024;
 export const DRIVE_TEXT_LIMIT_BYTES = 1024 * 1024;
 export const DRIVE_FULL = "DRIVE_FULL";
 export const PERSONAL_DRIVE = "personal";
@@ -225,7 +226,35 @@ export const commitDriveChanges = Effect.fnUntraced(function* (options: {
     yield* dbWrite((db) => db.delete(file._id));
     yield* version(file.drive, file.path, "deleted", file.r2Key, file.sizeBytes);
   }
+  yield* trimDriveHistory(authorId, now);
   return { status: "saved" as const, usedBytes: usedBytes + delta, conflicts };
+});
+
+const trimDriveHistory = Effect.fnUntraced(function* (authorId: string, now: number) {
+  const versions = yield* dbRead((db) => db
+    .query("driveVersions")
+    .withIndex("by_author_created", (q) => q.eq("authorId", authorId).gte("createdAt", now - DRIVE_HISTORY_MS))
+    .order("desc")
+    .collect());
+  const sizes = new Map<string, number>();
+  for (const version of versions) if (!sizes.has(version.r2Key)) sizes.set(version.r2Key, version.sizeBytes);
+  const history = yield* Effect.filter([...sizes.keys()], (key) => Effect.map(
+    dbRead((db) => db.query("driveFiles").withIndex("by_r2_key", (q) => q.eq("r2Key", key)).first()),
+    (file) => file === null,
+  ), { concurrency: "unbounded" });
+  let keptBytes = 0;
+  const dropped: string[] = [];
+  for (const key of history) {
+    keptBytes += sizes.get(key) ?? 0;
+    if (keptBytes > DRIVE_HISTORY_QUOTA_BYTES) dropped.push(key);
+  }
+  if (dropped.length === 0) return;
+  const rows = (yield* Effect.forEach(dropped, (key) => dbRead((db) => db
+    .query("driveVersions")
+    .withIndex("by_r2_key", (q) => q.eq("r2Key", key))
+    .collect()), { concurrency: "unbounded" })).flat();
+  yield* Effect.forEach(rows, (row) => dbWrite((db) => db.delete(row._id)), { concurrency: "unbounded", discard: true });
+  yield* deleteR2Objects(dropped);
 });
 
 export const isDriveObjectReferenced = Effect.fnUntraced(function* (key: string) {
