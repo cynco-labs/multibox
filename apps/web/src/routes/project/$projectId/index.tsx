@@ -163,7 +163,7 @@ function ProjectOverviewPage() {
         agentModel: selectedModel?.modelId,
         agentReasoningEffort: selectedReasoningEffort,
       });
-      if (uploadedImages.length > 0) {
+      if (prompt || uploadedImages.length > 0) {
         writeThreadPromptHandoff(threadId, { text: prompt, files: uploadedImages });
       }
       const navigation = buildThreadStartNavigation({
