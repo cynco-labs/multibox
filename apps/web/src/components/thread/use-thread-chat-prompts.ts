@@ -20,6 +20,7 @@ import {
   consumeThreadPromptHandoff,
   readThreadPromptHandoff,
   releaseThreadPromptHandoff,
+  type ThreadPromptHandoff,
 } from "#/lib/thread-start-navigation";
 import { useLatestRef } from "#/lib/use-latest-ref";
 
@@ -37,15 +38,8 @@ function isInterruptSubmit(event: FormEvent<HTMLFormElement>) {
   return submitter instanceof HTMLElement && submitter.dataset.composerIntent === "interrupt";
 }
 
-function initialPromptMessage(
-  handoff: ReturnType<typeof readThreadPromptHandoff>,
-  fallbackPrompt: string,
-): string | PromptInputMessage {
-  return handoff
-    ? handoff.files.length > 0
-      ? { text: handoff.text, files: handoff.files }
-      : handoff.text
-    : fallbackPrompt;
+function initialPromptMessage(handoff: ThreadPromptHandoff): string | PromptInputMessage {
+  return handoff.files.length > 0 ? { text: handoff.text, files: handoff.files } : handoff.text;
 }
 
 export function useDiffPromptContexts() {
@@ -282,27 +276,30 @@ export function useInitialPromptAutoSubmit({
     }
 
     const handoff = readThreadPromptHandoff(threadId);
-    const fallbackPrompt = initialPrompt ?? "";
+    const linkedPrompt = initialPrompt ?? "";
 
-    if (!handoff && !fallbackPrompt) {
-      return;
-    }
-
-    if (messageCount > 0) {
-      hasAutoSubmittedInitialPromptRef.current = true;
+    if (!handoff && !linkedPrompt) {
       return;
     }
 
     hasAutoSubmittedInitialPromptRef.current = true;
-    if (!consumeThreadPromptHandoff(threadId, handoff, fallbackPrompt)) {
+    if (messageCount > 0) {
       return;
     }
 
-    const message = initialPromptMessage(handoff, fallbackPrompt);
+    if (!handoff) {
+      holdPrompt({ id: crypto.randomUUID(), text: linkedPrompt, files: [], contexts: [] });
+      return;
+    }
+    if (!consumeThreadPromptHandoff(threadId)) {
+      return;
+    }
+
+    const message = initialPromptMessage(handoff);
     submitMessage(message).catch((error: unknown) => {
-      if (handoff) reloadForStaleChunk(error);
+      reloadForStaleChunk(error);
       if (staleChunkReloadPending()) {
-        releaseThreadPromptHandoff(threadId, handoff, fallbackPrompt);
+        releaseThreadPromptHandoff(threadId, handoff);
         return;
       }
       const { text, files } = typeof message === "string" ? { text: message, files: [] } : message;
