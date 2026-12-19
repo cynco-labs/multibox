@@ -14,7 +14,7 @@ function convex() {
     calls.push({ name: getFunctionName(ref), args });
     return Effect.succeed(calls.at(-1)!.name === "boatAccounts:authorizationUrl" ? "https://boat.dev/api/boat/oauth2/authorize?x=1" : null);
   };
-  return { calls, layer: Layer.succeed(ConvexServer, { action } as unknown as ConvexServer["Service"]) };
+  return { calls, layer: Layer.succeed(ConvexServer, { actingAction: action } as unknown as ConvexServer["Service"]) };
 }
 
 const signedIn = (userId: string) => WorkOSSession.layerTest(Option.some({

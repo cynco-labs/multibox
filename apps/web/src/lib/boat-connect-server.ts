@@ -59,7 +59,7 @@ export const startBoatConnect = Effect.fn("startBoatConnect")(function* (request
     verifier: Base64Url.encode(crypto.getRandomValues(new Uint8Array(48))),
   };
   const codeChallenge = yield* sha256(pending.verifier);
-  const authorizationUrl = yield* ConvexServer.use((convex) => convex.action(api.boatAccounts.authorizationUrl, {
+  const authorizationUrl = yield* ConvexServer.use((convex) => convex.actingAction(api.boatAccounts.authorizationUrl, {
     redirectUri: callbackUrl(url),
     state: pending.state,
     codeChallenge,
@@ -88,7 +88,7 @@ export const finishBoatConnect = Effect.fn("finishBoatConnect")(function* (reque
   if (!code) {
     return yield* new ApiError({ status: 400, code: "BOAT_CONNECT_FAILED", message: "Boat did not return an authorization code." });
   }
-  yield* ConvexServer.use((convex) => convex.action(api.boatAccounts.connect, {
+  yield* ConvexServer.use((convex) => convex.actingAction(api.boatAccounts.connect, {
     code,
     codeVerifier: pending.value.verifier,
     redirectUri: callbackUrl(url),
