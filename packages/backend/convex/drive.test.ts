@@ -229,6 +229,52 @@ describe("agentCommit", () => {
   });
 });
 
+describe("a crew thread's grant to its Pilot's Drive", () => {
+  const crewContext = () => {
+    const mutations: Array<Record<string, unknown>> = [];
+    const ctx = {
+      runQuery: async (_ref: unknown, args: Record<string, unknown>) => "keys" in args
+        ? []
+        : { authorId: "owner", projectId: "p1", threadId: "t2", pilotThreadId: "pilot-1", pilotRole: "crew" },
+      runMutation: async (_ref: unknown, args: Record<string, unknown>) => {
+        mutations.push(args);
+        return { status: "saved", usedBytes: 0, conflicts: [] };
+      },
+    };
+    return { ctx, mutations };
+  };
+
+  it("cannot replace the Pilot's rules, notes, digest or skills", async () => {
+    const { ctx, mutations } = crewContext();
+    const result = await agentSave(ctx as never, {
+      threadId: "t2",
+      persistenceToken: "token",
+      upserts: ["AGENTS.md", "DIGEST.md", "skills/ship/SKILL.md"].map((path) => ({ scope: "pilot" as const, path, key: `drive/owner/${path}` })),
+      deletes: [],
+    });
+    expect(mutations[0]).toMatchObject({ upserts: [], deletes: [] });
+    expect(result).toMatchObject({ unstagedKeys: ["drive/owner/AGENTS.md", "drive/owner/DIGEST.md", "drive/owner/skills/ship/SKILL.md"] });
+  });
+
+  it("still deletes its own output, and leaves the Pilot's files alone", async () => {
+    const { ctx, mutations } = crewContext();
+    await agentSave(ctx as never, {
+      threadId: "t2",
+      persistenceToken: "token",
+      upserts: [],
+      deletes: [
+        { scope: "pilot", path: "reports/run.md", baseKey: "k1" },
+        { scope: "pilot", path: "CREW.md", baseKey: "k2" },
+        { scope: "project", path: "notes.md", baseKey: "k3" },
+      ],
+    });
+    expect(mutations[0]?.deletes).toEqual([
+      { drive: "pilot:pilot-1", path: "reports/run.md", baseKey: "k1" },
+      { drive: "project:p1", path: "notes.md", baseKey: "k3" },
+    ]);
+  });
+});
+
 describe("normalizeDrivePath", () => {
   it("keeps paths inside the drive", () => {
     expect(normalizeDrivePath("/skills//deploy/./SKILL.md")).toBe("skills/deploy/SKILL.md");

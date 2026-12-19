@@ -1,4 +1,4 @@
-import { digestNeedsYou, PILOT_DIGEST_FILE, type PilotRole } from "@multibox/shared/pilot";
+import { digestNeedsYou, isPilotCrewOutputPath, PILOT_DIGEST_FILE, type PilotRole } from "@multibox/shared/pilot";
 import { DRIVE_SCOPES, type DriveScope } from "@multibox/shared/drive";
 import { clampSkillDescription, mergeSkills, parseSkillFrontmatter, type Skill } from "@multibox/shared/skills";
 import { ConvexError, v } from "convex/values";
@@ -158,6 +158,9 @@ const discardStaged = Effect.fnUntraced(function* (keys: string[]) {
     discard: true,
   });
 });
+
+const grantDrive = (grant: AgentGrant) => (scope: DriveScope, path: string) =>
+  scope === "pilot" && grant.pilotRole === "crew" && !isPilotCrewOutputPath(path) ? undefined : scopeDrive(scope, grant);
 
 const agentGrant = Effect.fnUntraced(function* (args: { threadId: string; persistenceToken: string; assistantMessageId: string }) {
   const tokenHash = yield* hashAgentPersistenceToken(args.persistenceToken);
@@ -576,19 +579,22 @@ export const agentPrepareUploads = action({
     | { status: "ready"; uploads: Array<{ scope: DriveScope; path: string; key: string; url: string }> }
   > => runDefaultAction(ctx, Effect.gen(function* () {
     const grant = yield* agentGrant(args);
-    const drive = (scope: DriveScope) => scopeDrive(scope, grant);
-    const files = args.files.filter((file) => drive(file.scope) && normalizeDrivePath(file.path) === file.path);
+    const drive = grantDrive(grant);
+    const files = args.files.flatMap((file) => {
+      const target = drive(file.scope, file.path);
+      return target && normalizeDrivePath(file.path) === file.path ? [{ ...file, drive: target }] : [];
+    });
     const plan = yield* runMutation(internal.drive.planAgentChangesInternal, {
       authorId: grant.authorId,
       threadId: grant.threadId,
       upserts: files.map((file) => ({
-        drive: drive(file.scope)!,
+        drive: file.drive,
         path: file.path,
         sizeBytes: file.sizeBytes,
         baseKey: file.baseKey ?? null,
       })),
       deletes: args.deletes.flatMap((file) => {
-        const target = drive(file.scope);
+        const target = drive(file.scope, file.path);
         return target ? [{ drive: target, path: file.path, baseKey: file.baseKey }] : [];
       }),
     });
@@ -636,16 +642,16 @@ export const agentCommit = action({
     deletesApplied: boolean;
   }> => runDefaultAction(ctx, Effect.gen(function* () {
     const grant = yield* agentGrant(args);
-    const drive = (scope: DriveScope) => scopeDrive(scope, grant);
-    const requireScopeDrive = (scope: DriveScope) => {
-      const target = drive(scope);
+    const drive = grantDrive(grant);
+    const requireScopeDrive = (scope: DriveScope, path: string) => {
+      const target = drive(scope, path);
       return target ? Effect.succeed(target) : Effect.fail(new ClientError({ code: "UNAUTHORIZED" }));
     };
     const ownKeys = args.upserts.map((file) => file.key).filter((key) => isDriveObjectKeyFor(grant.authorId, key));
     const committed = yield* Effect.exit(Effect.gen(function* () {
       const staged = yield* Effect.forEach(args.upserts, (file) => Effect.exit(Effect.gen(function* () {
-        const target = yield* requireScopeDrive(file.scope);
         const path = yield* requireDrivePath(file.path);
+        const target = yield* requireScopeDrive(file.scope, path);
         return { ...yield* stagedUpsert(grant.authorId, target, path, file.key), baseKey: file.baseKey ?? null };
       })), { concurrency: "unbounded" });
       const deletesApplied = staged.every(Exit.isSuccess);
@@ -656,7 +662,7 @@ export const agentCommit = action({
         deletes: deletesApplied
           ? args.deletes.flatMap((file) => {
             const path = normalizeDrivePath(file.path);
-            const target = drive(file.scope);
+            const target = path && drive(file.scope, path);
             return path && target ? [{ drive: target, path, baseKey: file.baseKey }] : [];
           })
           : [],
