@@ -17,3 +17,4 @@ Each ADR keeps only what the code cannot say: why a subsystem works the way it d
 | [0011](0011-own-harness-outside-the-vm.md) | Multibox's own harness, outside the VM |
 | [0012](0012-subagents.md) | Subagents |
 | [0013](0013-web-on-cloudflare-workers.md) | Web app on Cloudflare Workers |
+| [0014](0014-rate-limits.md) | Rate limits |
