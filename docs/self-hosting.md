@@ -137,4 +137,20 @@ After that, `pnpm deploy:web` from the repository root deploys Convex, then buil
 
 The Worker is served on its `workers.dev` address until you add a custom domain to `worker.domains` in `apps/web/cloudflare.config.ts`. Its zone must be in the same Cloudflare account. Use that address wherever a URL above says `https://<your-app>`.
 
+### Continuous deployment
+
+`.github/workflows/deploy.yml` deploys every push to `main` once the `check` workflow passes on it, in the order above, then requests the site and checks that an API route refuses a request without a session. Run it by hand from the Actions tab to redeploy. It runs in the `production` GitHub environment, which only `main` can deploy to, and needs:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `CONVEX_DEPLOY_KEY` | `pnpm --filter @multibox/backend exec convex deployment token create github-actions-deploy --prod` |
+| Secret | `TRIGGER_ACCESS_TOKEN` | A Trigger.dev personal access token |
+| Secret | `CLOUDFLARE_API_TOKEN` | An account token with Workers Scripts Write, Account Settings Read and Workers Tail Read on the account, and Workers Routes Write, Zone Read and DNS Write on the app's zone |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | The account that holds the Worker |
+| Variable | `TRIGGER_PROJECT_REF` | The Trigger.dev project ref |
+| Variable | `VITE_CONVEX_URL` | The production Convex URL |
+| Variable | `WEB_URL` | The app's public URL |
+
+Worker secrets are not part of the workflow: they carry over between deploys, so set or change them with `cf workers secrets update` as above.
+
 For the mobile app, see its [README](../apps/mobile/README.md).
