@@ -1,0 +1,33 @@
+{
+  "cli": {
+    "version": ">= 28.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "node": "24.21.0",
+      "pnpm": "10.33.2",
+      "env": {
+        "EXPO_PUBLIC_CONVEX_URL": "https://focused-parakeet-93.convex.cloud",
+        "EXPO_PUBLIC_WEB_URL": "https://multibox.cynco.ai",
+        "EXPO_PUBLIC_ATTACHMENT_ORIGIN": "https://multibox-uploads.9c006d850453ab5c068f5688d138521b.r2.cloudflarestorage.com"
+      }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal"
+    },
+    "production": {
+      "extends": "base",
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
