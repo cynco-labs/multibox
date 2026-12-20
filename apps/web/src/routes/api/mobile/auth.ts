@@ -5,7 +5,7 @@ import { Effect, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 
 import { NO_STORE_HEADERS, runRoute } from "#/lib/api-route-server";
-import { WorkOSClient } from "#/lib/workos-client";
+import { WorkOSClient, type WorkOSError } from "#/lib/workos-client";
 import { WorkOSSession } from "#/lib/workos-session";
 
 const MobileAuthRequest = Schema.Union([
@@ -41,15 +41,15 @@ function sessionResponse(session: Awaited<ReturnType<WorkOS["userManagement"]["a
 
 const noStore = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE_HEADERS });
 
+const rejectedByWorkOS = ({ status }: WorkOSError) => status !== undefined && status >= 400 && status < 500 && status !== 429;
+
 const mobileAuth = Effect.gen(function* () {
   const body = yield* Effect.option(HttpServerRequest.schemaBodyJson(MobileAuthRequest));
   if (Option.isNone(body)) return noStore({ error: "Invalid mobile authentication request." }, 400);
   const input = body.value;
 
   const workos = yield* WorkOSClient;
-  const configured = yield* Effect.result(Effect.all([workos.apiKey, workos.clientId]));
-  if (configured._tag === "Failure") return noStore({ error: "Authentication is unavailable." }, 500);
-  const [, clientId] = configured.success;
+  const [, clientId] = yield* Effect.all([workos.apiKey, workos.clientId]);
 
   const respond = Effect.gen(function* () {
     switch (input.action) {
@@ -80,13 +80,21 @@ const mobileAuth = Effect.gen(function* () {
         }))));
     }
   });
+  const authenticationFailed = () => Effect.succeed(noStore({ error: "Authentication failed." }, 401));
   return yield* respond.pipe(
-    Effect.catch(() => Effect.succeed(noStore({ error: "Authentication failed." }, 401))),
+    Effect.catchTag("Unauthorized", authenticationFailed),
+    Effect.catchIf(rejectedByWorkOS, authenticationFailed),
   );
 });
 
 export const Route = createFileRoute("/api/mobile/auth")({
   server: {
-    handlers: { POST: ({ request }) => runRoute(request, mobileAuth) },
+    handlers: {
+      POST: ({ request }) => runRoute(request, mobileAuth, {
+        status: 502,
+        code: "AUTHENTICATION_UNAVAILABLE",
+        message: "Authentication is unavailable.",
+      }),
+    },
   },
 });

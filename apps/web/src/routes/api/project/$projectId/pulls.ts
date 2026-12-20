@@ -28,7 +28,7 @@ function pullRequestError(error: unknown, fallback: ApiFallback, conflictStatuse
     : error.status === 403
       ? "Your GitHub account does not have permission to read this pull request."
       : error.message;
-  return new ApiError({ status, code: "GITHUB_PULL_REQUEST_UNAVAILABLE", message });
+  return new ApiError({ status, code: "GITHUB_PULL_REQUEST_UNAVAILABLE", message, cause: error });
 }
 
 const readFailed = { status: 502, code: "PULL_REQUESTS_UNAVAILABLE", message: "Could not load pull requests." };

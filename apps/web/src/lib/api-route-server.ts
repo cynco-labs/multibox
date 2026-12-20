@@ -65,6 +65,7 @@ export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
   status: Schema.Number,
   code: Schema.String,
   message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
 }) {}
 
 export type ApiFallback = { status: number; code: string; message: string };
@@ -79,7 +80,7 @@ function classifiedApiError(error: unknown): ApiError | undefined {
 }
 
 export function toApiError(error: unknown, fallback: ApiFallback) {
-  return classifiedApiError(error) ?? new ApiError(fallback);
+  return classifiedApiError(error) ?? new ApiError({ ...fallback, cause: error });
 }
 
 export const orApiError = (fallback: ApiFallback) =>
@@ -117,10 +118,17 @@ export function runRoute<E>(
       })));
     }
   }
-  const respond = (failure: unknown) => Effect.succeed(flatErrorResponse(toApiError(failure, fallback)));
+  const logServerError = (response: Response, cause: Cause.Cause<unknown>) => response.status >= 500
+    ? Effect.logError(`${request.method} ${url.pathname} failed with ${response.status}`, cause)
+    : Effect.void;
+  const respond = (cause: Cause.Cause<unknown>) => {
+    const response = flatErrorResponse(toApiError(Cause.squash(cause), fallback));
+    return Effect.as(logServerError(response, cause), response);
+  };
   return ServerRuntime.runPromise(program.pipe(
     withSessionSandboxes,
-    Effect.catchCause((cause) => Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : respond(Cause.squash(cause))),
+    Effect.tap((response) => logServerError(response, Cause.empty)),
+    Effect.catchCause((cause) => Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : respond(cause)),
     Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
     Effect.provideService(HttpServerRequest.ParsedSearchParams, HttpServerRequest.searchParamsFromURL(url)),
     Effect.withSpan(`${request.method} ${url.pathname}`),

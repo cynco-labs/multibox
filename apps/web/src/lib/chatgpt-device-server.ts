@@ -44,7 +44,7 @@ export const deviceSignIn = Effect.fn("deviceSignIn")(function* (auth: WorkOSAut
     const now = yield* Clock.currentTimeMillis;
     const { deviceAuthId, userCode, verificationUrl, interval, expiresAt } = yield* Effect.tryPromise({
       try: () => requestDeviceCode(config, () => now),
-      catch: () => new ApiError({ status: 502, code: "DEVICE_UNAVAILABLE", message: "Could not get a sign-in code from OpenAI. Try again." }),
+      catch: (cause) => new ApiError({ status: 502, code: "DEVICE_UNAVAILABLE", message: "Could not get a sign-in code from OpenAI. Try again.", cause }),
     });
     const id = crypto.randomUUID();
     yield* challenges.update(key, (current) => Option.getOrUndefined(current)?.committing
@@ -74,7 +74,7 @@ export const deviceSignIn = Effect.fn("deviceSignIn")(function* (auth: WorkOSAut
   if (!attempt) return { connected: false };
   const poll = yield* Effect.tryPromise({
     try: () => pollDeviceCode(config, attempt),
-    catch: () => new ApiError({ status: 502, code: "POLL_FAILED", message: "Could not verify approval with OpenAI. Request a new code." }),
+    catch: (cause) => new ApiError({ status: 502, code: "POLL_FAILED", message: "Could not verify approval with OpenAI. Request a new code.", cause }),
   });
   if (poll.status === "pending") return { connected: false };
   const tokens = yield* Effect.tryPromise({ try: () => exchangeDeviceAuthorization(config, poll), catch: expired });
