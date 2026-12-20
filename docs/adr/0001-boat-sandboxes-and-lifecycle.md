@@ -4,7 +4,7 @@
 
 ## Decisions
 
-- Multibox runs on Boat alone, because one provider's semantics (desktop, Chrome, hosted ports, a persistent disk, forks, saved snapshots) beat a lowest-common-denominator driver. Daytona, E2B, Freestyle, and Instabox were removed.
+- Multibox runs on Boat, because one provider's semantics (desktop, Chrome, hosted ports, a persistent disk, forks, saved snapshots) beat a lowest-common-denominator driver. Daytona, E2B, Freestyle, and Instabox were removed. Sail Research runs a thread's machine when the user adds a Sail key ([ADR 0015](0015-sail-sandboxes.md)).
 - Multibox does not use `@boatdev/sdk`: it is a generated REST client and adds nothing over the Sandbox SDK's `api.request`.
 - `attachableBoat` (`packages/agent/src/sandbox/boat.ts`) attaches with a plain `GET /sandboxes/{id}`, because the Sandbox SDK only attaches to sandboxes whose name carries its own metadata, and Multibox creates, forks, and boots sandboxes through Boat's API.
 - Sandboxes are created and forked with `noEnv: true`, `visibility: "private"`, and `monitoring: false`. A Boat environment passes the account's GitHub, agent, and Boat credentials into the VM; an organization's default visibility can be shared; and the Sandbox SDK moves file contents and secrets through command output, which monitoring would keep.

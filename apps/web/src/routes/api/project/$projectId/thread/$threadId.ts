@@ -110,7 +110,7 @@ const readThreadGit = Effect.fn("readThreadGit")(function* (params: ThreadParams
   }
 
   return yield* Effect.gen(function* () {
-    const repo = yield* openInspectedSandboxRepo(started, workspace.worktreePath);
+    const repo = openInspectedSandboxRepo(started, workspace.worktreePath);
     if (diffFile) {
       return Response.json({ diff: yield* readThreadGitFileDiff(repo, diffFile) }, { headers: NO_STORE_HEADERS });
     }

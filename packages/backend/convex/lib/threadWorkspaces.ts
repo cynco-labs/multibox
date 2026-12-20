@@ -4,6 +4,7 @@ import {
   projectRepositoryPath,
   SANDBOX_HOME,
   Sandboxes,
+  sandboxSession,
   shellQuote,
   type SandboxError,
   writeSandboxEnvironment,
@@ -106,11 +107,10 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
         Effect.catchReason("SandboxError", "SandboxNotFound", () => Effect.succeed(null)),
       );
       if (!sandbox) return null;
-      return yield* Effect.gen(function* () {
-        const session = { sandbox, sdk: yield* sandbox.attach };
-        yield* writeSandboxEnvironment({ ...session, workDir: SANDBOX_HOME }, {});
-        return session;
-      }).pipe(Effect.onError(() => sandboxes.delete(sandbox.id).pipe(Effect.ignore)));
+      yield* writeSandboxEnvironment(sandboxSession(sandbox, SANDBOX_HOME), {}).pipe(
+        Effect.onError(() => sandboxes.delete(sandbox.id).pipe(Effect.ignore)),
+      );
+      return sandbox;
     });
 
     const createMachine = Effect.fnUntraced(function* (project: Doc<"projects">) {
@@ -123,12 +123,12 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
             Effect.andThen(create()),
           )))
         : yield* create();
-      return { sandbox, sdk: yield* sandbox.attach };
+      return sandbox;
     });
 
     const syncEnvironment = (key: ThreadKey, machine: ProjectSandbox) =>
       Effect.flatMap(connect(machine), (session) =>
-        environment.sync(key.authorId, { projectId: key.projectId, threadId: key.threadId }, { ...session, workDir: SANDBOX_HOME }));
+        environment.sync(key.authorId, { projectId: key.projectId, threadId: key.threadId }, session));
 
     const provision = Effect.fn("ThreadWorkspaces.provision")(function* (key: ThreadKey) {
       const { project, thread } = yield* worktreeContext(key);
@@ -168,7 +168,9 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
       if (!reservation.acquired) return { status: "provisioning" } satisfies ThreadMachineProvision;
 
       return yield* Effect.gen(function* () {
-        const session = reservation.sandboxId ? yield* connect({ sandboxId: reservation.sandboxId }) : (yield* forkMachine(key, thread)) ?? (yield* createMachine(project));
+        const session = reservation.sandboxId
+          ? yield* connect({ sandboxId: reservation.sandboxId })
+          : sandboxSession((yield* forkMachine(key, thread)) ?? (yield* createMachine(project)), SANDBOX_HOME);
         const machine = { sandboxId: reservation.sandboxId ?? session.sandbox.id };
         if (!reservation.sandboxId) {
           const discard = sandboxes.delete(machine.sandboxId).pipe(Effect.ignore);
@@ -181,7 +183,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
             )),
           );
         }
-        yield* environment.sync(key.authorId, { projectId: key.projectId, threadId: key.threadId }, { ...session, workDir: SANDBOX_HOME });
+        yield* environment.sync(key.authorId, { projectId: key.projectId, threadId: key.threadId }, session);
         return machine;
       }).pipe(
         Effect.map((machine): ThreadMachineProvision => ({ status: "claimed", attemptId, ...machine, worktreePath, baseBranch, featureBranch })),

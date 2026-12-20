@@ -117,7 +117,7 @@ export class RecordingUploads extends Context.Service<RecordingUploads, {
         projectId: args.projectId,
         threadId: args.threadId,
       });
-      const { sdk } = yield* sandboxes.connect({ sandboxId: project.sandboxId });
+      const { sdk } = yield* sandboxes.connect(project.sandboxId);
       const directory = artifactsDirectory(args.worktreePath, args.threadId);
       if (!(yield* sandboxCall(() => sdk.files.exists(directory)))) return [];
       const screenshots = selectScreenshots(yield* sandboxCall(() => sdk.files.list(directory)));

@@ -39,7 +39,7 @@ vi.mock("@multibox/agent/sandbox", async (importOriginal) => {
   const whenAwake = <A>(value: () => A) => Effect.suspend(() => mocks.awake
     ? Effect.succeed(value())
     : Effect.fail(new original.SandboxError({ reason: new original.SandboxRuntimeNotStartedError("stopped") })));
-  const sandbox = { id: "machine-1", keepAlive: Effect.void, attach: Effect.succeed({ run: mocks.run }) };
+  const sandbox = { id: "machine-1", keepAlive: Effect.void, sdk: { run: mocks.run } };
   return {
     ...original,
     SandboxLayer: Layer.mock(original.Sandboxes)({

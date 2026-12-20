@@ -15,14 +15,14 @@ export function fakeHandle(options: {
   name?: string;
   labels?: Record<string, string>;
   keepAlive?: Effect.Effect<void, SandboxError>;
-  attach?: Effect.Effect<SdkSandboxHandle, SandboxError>;
+  sdk?: Partial<SdkSandboxHandle>;
 } = {}): SandboxHandle {
   return {
     id: options.id ?? "sandbox-1",
     name: options.name,
     labels: options.labels ?? {},
     keepAlive: options.keepAlive ?? Effect.void,
-    attach: options.attach ?? unsupported("attach"),
+    sdk: (options.sdk ?? {}) as SdkSandboxHandle,
   };
 }
 
@@ -30,7 +30,8 @@ export function fakeSession(sdk: Partial<SdkSandboxHandle>, options: {
   workDir?: string;
   handle?: SandboxHandle;
 } = {}): SandboxSession {
-  return { sandbox: options.handle ?? fakeHandle(), sdk: sdk as SdkSandboxHandle, workDir: options.workDir ?? "/workspace/repo" };
+  const sandbox = options.handle ?? fakeHandle({ sdk });
+  return { sandbox, sdk: sdk as SdkSandboxHandle, workDir: options.workDir ?? "/workspace/repo" };
 }
 
 export function sandboxesWithSession(
@@ -51,6 +52,7 @@ export function sandboxesWithSession(
     delete: () => unsupported("delete"),
     connect: () => unsupported("connect"),
     session: () => resolve,
+    requireFeature: () => Effect.void,
     streamUrl: () => unsupported("streamUrl"),
     hostPort: () => unsupported("hostPort"),
     readFile: () => unsupported("readFile"),

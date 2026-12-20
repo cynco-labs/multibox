@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { getFunctionName } from "convex/server";
+import { sandboxSession } from "@multibox/agent/sandbox";
 import { Effect, Layer } from "effect";
 import { vi } from "vite-plus/test";
 
@@ -68,8 +69,7 @@ function setup(ctx: ReturnType<typeof storeCtx>, machines: Record<string, Record
     files.set(id, created);
     return created;
   };
-  const connect = vi.fn(({ sandboxId }: { sandboxId?: string }) => {
-    const id = sandboxId!;
+  const connect = vi.fn((id: string) => {
     const disk = machine(id);
     const sdk = {
       files: {
@@ -90,14 +90,14 @@ function setup(ctx: ReturnType<typeof storeCtx>, machines: Record<string, Record
         return { exitCode: 0, stdout: "", stderr: "", output: "", timedOut: false };
       },
     };
-    return Effect.succeed({ sandbox: fakeHandle({ id }), sdk: sdk as never });
+    return Effect.succeed(fakeHandle({ id, sdk: sdk as never }));
   });
   const sandboxes = fakeSandboxes({ overrides: { connect } });
   const layer = SandboxEnvironmentUpdates.layer.pipe(
     Layer.provide(sandboxes.layer),
     Layer.provideMerge(actionContext(ctx)),
   );
-  const session = (sandboxId: string) => connect({ sandboxId }).pipe(Effect.map((session) => ({ ...session, workDir: "/home/user" })));
+  const session = (sandboxId: string) => connect(sandboxId).pipe(Effect.map((sandbox) => sandboxSession(sandbox, "/home/user")));
   const values = (sandboxId: string) => JSON.parse(files.get(sandboxId)?.get(VALUES) ?? "{}") as Record<string, string>;
   const script = (sandboxId: string) => files.get(sandboxId)?.get(SCRIPT);
   return { layer, connect, writes, session, values, script };

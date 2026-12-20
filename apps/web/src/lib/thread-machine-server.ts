@@ -104,13 +104,13 @@ const prepareOwnedMachine = Effect.fnUntraced(function* (project: ProjectRecord,
 
   const claim = provisioned;
   const checkedOut = yield* Effect.gen(function* () {
-    const [latest, token, { sandbox }] = yield* Effect.all([
+    const [latest, token, sandbox] = yield* Effect.all([
       convex.query(api.threads.get, { threadId: thread.threadId }),
       projectRepositoryReadToken(project),
-      Sandboxes.use((sandboxes) => sandboxes.connect({ sandboxId: claim.sandboxId })),
+      Sandboxes.use((sandboxes) => sandboxes.connect(claim.sandboxId)),
     ], { concurrency: "unbounded" });
     yield* keepSandboxAwake(sandbox);
-    const repo = yield* openInspectedSandboxRepo(sandbox, claim.worktreePath);
+    const repo = openInspectedSandboxRepo(sandbox, claim.worktreePath);
     const target = { ...claim, featureBranch: latest?.featureBranch ?? claim.featureBranch };
     const checkedOut = yield* checkoutThreadBranch(repo, project, latest ?? thread, target, token);
     const complete = (featureBranch: string) => convex.mutation(api.threads.completeThreadMachineSetup, {

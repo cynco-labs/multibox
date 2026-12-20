@@ -1,28 +1,24 @@
 import { connectSandbox, SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
 import type { SandboxInfo } from "@opencoredev/sandbox-sdk/provider";
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 
 import type { SandboxBackend } from "./backend";
 import {
   SandboxError,
   SandboxFileNotFound,
   SandboxFileTooLarge,
-  SandboxNotFound,
   SandboxRefused,
   SandboxRuntimeNotStartedError,
 } from "./errors";
 import type { SandboxHandle, SandboxStatus } from "./handle";
 import { makeSailClient, type SailClient } from "./sail-api";
 import { SailCredentials, type SailKeySource } from "./sail-credentials";
-import { isGone, nativeSailId, Sailbox, sailboxInfo, sailProvider, type SailProvider } from "./sail-provider";
+import { isAwake, lookupSailbox, nativeSailId, sailboxInfo, sailProvider, type SailProvider } from "./sail-provider";
 import { bashProvider, sdkCall, sdkReason } from "./sdk-attach";
 
 const FILE_LIMIT_BYTES = 5 * 1024 * 1024;
 const FORK_CHECKPOINT_MS = 60 * 60_000;
-const AWAKE = new Set(["creating", "running", "resuming", "sleeping"]);
 const STARTED = new Set(["creating", "running", "resuming"]);
-
-const decodeSailbox = Schema.decodeUnknownEffect(Sailbox);
 
 export interface SailAccount {
   readonly client: SailClient;
@@ -90,18 +86,11 @@ export function sailBackend(api: SailApi["Service"]): SandboxBackend {
       name: undefined,
       labels: info.labels,
       keepAlive: Effect.void,
-      attach: Effect.succeed(box),
+      sdk: box,
     } satisfies SandboxHandle;
   });
 
-  const read = Effect.fnUntraced(function* (account: SailAccount, sandboxId: string) {
-    const response = yield* sailCall(sandboxId, () => account.client.json("GET", `/sailboxes/${encodeURIComponent(nativeSailId(sandboxId))}`, { sandboxId }));
-    const box = yield* decodeSailbox(response).pipe(Effect.mapError((cause) => sailError(sandboxId, cause)));
-    if (isGone(box.status)) {
-      return yield* new SandboxError({ sandboxId, reason: new SandboxNotFound({ message: "This Sail sandbox has ended." }) });
-    }
-    return box;
-  });
+  const read = (account: SailAccount, sandboxId: string) => sailCall(sandboxId, () => lookupSailbox(account.client, sandboxId));
 
   const createFrom = Effect.fnUntraced(function* (account: SailAccount, labels: Record<string, string>, from?: string) {
     const info = yield* sailCall(undefined, () => account.provider.create({ labels, ...(from && { from }) }));
@@ -122,10 +111,8 @@ export function sailBackend(api: SailApi["Service"]): SandboxBackend {
     return yield* handle(account, { ...sailboxInfo(box), state: "running" });
   });
 
-  const unavailable = (sandboxId: string, message: string) =>
-    Effect.fail(new SandboxError({ sandboxId, reason: new SandboxRefused({ message }) }));
-
   return {
+    label: "Sail",
     create: (options) => Effect.flatMap(api.account, (account) => createFrom(account, options.labels ?? {}, options.snapshot)),
     fork: (sandboxId, options = {}) => Effect.gen(function* () {
       const account = yield* api.account;
@@ -151,14 +138,12 @@ export function sailBackend(api: SailApi["Service"]): SandboxBackend {
     inspect: (sandboxId) => Effect.gen(function* () {
       const account = yield* api.account;
       const box = yield* read(account, sandboxId);
-      if (!AWAKE.has(box.status ?? "")) {
+      if (!isAwake(box.status)) {
         return yield* new SandboxError({ sandboxId, reason: new SandboxRuntimeNotStartedError(box.status) });
       }
       return yield* handle(account, sailboxInfo(box));
     }),
     delete: (sandboxId) => Effect.flatMap(api.account, (account) => sailCall(sandboxId, () => account.provider.destroy(sandboxId))),
-    streamUrl: (sandboxId) => unavailable(sandboxId, "Sail sandboxes don't have a live desktop or browser in Multibox yet."),
-    hostPort: (sandboxId) => unavailable(sandboxId, "Sail sandboxes can't share ports or open a terminal in Multibox yet."),
     readFile: (sandboxId, path) => Effect.gen(function* () {
       const account = yield* api.account;
       const bytes = yield* sailCall(sandboxId, () => account.client.readFileUpTo(nativeSailId(sandboxId), path, FILE_LIMIT_BYTES));

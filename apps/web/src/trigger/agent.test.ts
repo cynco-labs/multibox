@@ -257,7 +257,6 @@ const payload = (resume?: AgentTaskPayload["resume"]): AgentTaskPayload => ({
     projectId: "project-1",
     userMessageId: "user-2",
     sandboxId: "machine-1",
-    sandboxCacheKey: "cache",
     sandboxWorkDir: "/workspace",
     canStartSubagents: true,
     userId: "owner",

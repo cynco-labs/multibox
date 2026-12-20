@@ -6,8 +6,8 @@ import {
   SandboxError,
   Sandboxes,
   SandboxProviderFailure,
+  sandboxSession,
   shellQuote,
-  type SandboxConnection,
   type SandboxHandle,
 } from "@multibox/agent/sandbox";
 import { sandboxCommandOutput, sandboxCommandStdout } from "@multibox/backend/convex/lib/sandboxCommandOutput";
@@ -60,8 +60,9 @@ const providerCall = <A>(sandbox: SandboxHandle, operation: () => PromiseLike<A>
     }),
   });
 
-function connectedShell({ sandbox, sdk }: SandboxConnection): SandboxShell {
-  const session = { sandbox, sdk, workDir: "/" };
+function connectedShell(sandbox: SandboxHandle): SandboxShell {
+  const session = sandboxSession(sandbox, "/");
+  const { sdk } = sandbox;
   return {
     exec: (command, options) =>
       runSandboxCommand(session, command, options).pipe(
@@ -231,13 +232,11 @@ export interface SandboxRepoLocation {
 }
 
 export const openSandboxRepo = Effect.fn("openSandboxRepo")(function* (location: SandboxRepoLocation) {
-  const connection = yield* Sandboxes.use((sandboxes) => sandboxes.connect({ sandboxId: location.sandboxId }));
-  return sandboxRepo(location.path, connectedShell(connection));
+  const sandbox = yield* Sandboxes.use((sandboxes) => sandboxes.connect(location.sandboxId));
+  return sandboxRepo(location.path, connectedShell(sandbox));
 });
 
-export const openInspectedSandboxRepo = Effect.fn("openInspectedSandboxRepo")(function* (sandbox: SandboxHandle, path: string) {
-  return sandboxRepo(path, connectedShell({ sandbox, sdk: yield* sandbox.attach }));
-});
+export const openInspectedSandboxRepo = (sandbox: SandboxHandle, path: string) => sandboxRepo(path, connectedShell(sandbox));
 
 const currentBranch = (repo: SandboxRepo) =>
   Effect.map(repo.git("branch --show-current"), (result) => result.output.trim());

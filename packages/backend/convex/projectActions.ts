@@ -1,6 +1,6 @@
 "use node";
 
-import { SANDBOX_HOME, Sandboxes } from "@multibox/agent/sandbox";
+import { SANDBOX_HOME, Sandboxes, sandboxSession } from "@multibox/agent/sandbox";
 import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 
@@ -184,12 +184,11 @@ export const installSandboxEnvironment = action({
     const sandbox = yield* Sandboxes.use((sandboxes) => sandboxes.inspect(args.sandboxId)).pipe(
       reportAs("SANDBOX_ENVIRONMENT_INSTALL_FAILED", { all: true }),
     );
-    const sdk = yield* sandbox.attach.pipe(reportAs("SANDBOX_ENVIRONMENT_INSTALL_FAILED", { all: true }));
     if (sandbox.labels[MULTIBOX_PROJECT_LABEL] !== args.projectId) {
       return yield* new ClientError({ code: "INVALID_SANDBOX_BINDING", message: "The sandbox belongs to a different project." });
     }
     yield* SandboxEnvironmentUpdates.use((environment) =>
-      environment.sync(authorId, { projectId: args.projectId }, { sandbox, sdk, workDir: SANDBOX_HOME })).pipe(
+      environment.sync(authorId, { projectId: args.projectId }, sandboxSession(sandbox, SANDBOX_HOME))).pipe(
       reportAs("SANDBOX_ENVIRONMENT_INSTALL_FAILED"),
     );
     return null;

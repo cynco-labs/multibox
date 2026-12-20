@@ -7,7 +7,6 @@ export {
 } from "./boat-credentials";
 export { SailApi } from "./sail";
 export { SailCredentials, withSailCredentials, type SailKeySource } from "./sail-credentials";
-export { isSailId } from "./sail-provider";
 export {
   isProjectEnvName,
   readSandboxEnvironment,
@@ -26,14 +25,17 @@ export {
 } from "./errors";
 export { runSandboxCommand, type SandboxCommandResult, writeSandboxFile } from "./execute";
 export { installGithubCredentials, removeGithubCredentials } from "./github-credentials";
-export type {
-  SandboxHandle,
-  SandboxSession,
-  SdkSandboxHandle,
+export {
+  sandboxSession,
+  type CreateSandboxOptions,
+  type SandboxFeature,
+  type SandboxHandle,
+  type SandboxSession,
+  type SdkSandboxHandle,
 } from "./handle";
 export { keepSandboxAwake } from "./keep-awake";
 export { SandboxLayer } from "./layer";
-export { Sandboxes, type SandboxConnection } from "./sandboxes";
+export { Sandboxes } from "./sandboxes";
 export { COMMAND_TIMEOUT_EXIT_CODE, loadSandboxEnv, shellQuote, unloadSandboxEnv } from "./shell";
 export { runWorkspaceSetup } from "../workspace-setup";
 export { projectRepositoryPath, SANDBOX_HOME } from "./repo-path";

@@ -1,6 +1,6 @@
 # Multibox
 
-Multibox is a bring-your-own-key cloud coding agent platform with web and mobile clients. Multibox's own model loop runs each turn in a Trigger.dev worker and calls its tools in that thread's own Boat VM; Convex holds the live read model. The web app is a Cloudflare Worker, so server code must run on Workers ([ADR 0013](docs/adr/0013-web-on-cloudflare-workers.md)).
+Multibox is a bring-your-own-key cloud coding agent platform with web and mobile clients. Multibox's own model loop runs each turn in a Trigger.dev worker and calls its tools in that thread's own VM, on Boat or, with a Sail key, Sail ([ADR 0015](docs/adr/0015-sail-sandboxes.md)); Convex holds the live read model. The web app is a Cloudflare Worker, so server code must run on Workers ([ADR 0013](docs/adr/0013-web-on-cloudflare-workers.md)).
 
 Work is done when `pnpm check` (lint, types, comment ban, import boundaries) and `pnpm test` pass.
 

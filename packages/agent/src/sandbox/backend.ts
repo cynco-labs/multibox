@@ -5,7 +5,8 @@ import type { SandboxError } from "./errors";
 import type { CreateSandboxOptions, ForkSandboxOptions, SandboxHandle, SandboxStatus } from "./handle";
 
 export interface SandboxBackend {
-  create(options: Omit<CreateSandboxOptions, "sandboxId">): Effect.Effect<SandboxHandle, SandboxError>;
+  readonly label: string;
+  create(options: CreateSandboxOptions): Effect.Effect<SandboxHandle, SandboxError>;
   fork(sandboxId: string, options?: ForkSandboxOptions): Effect.Effect<SandboxHandle, SandboxError>;
   snapshot(sandboxId: string, name: string): Effect.Effect<string, SandboxError>;
   deleteSnapshot(ref: string): Effect.Effect<void, SandboxError>;
@@ -13,7 +14,7 @@ export interface SandboxBackend {
   status(sandboxId: string): Effect.Effect<SandboxStatus, SandboxError>;
   inspect(sandboxId: string): Effect.Effect<SandboxHandle, SandboxError>;
   delete(sandboxId: string): Effect.Effect<void, SandboxError>;
-  streamUrl(sandboxId: string, surface: SandboxStreamSurface): Effect.Effect<string, SandboxError>;
-  hostPort(sandboxId: string, port: number): Effect.Effect<string, SandboxError>;
   readFile(sandboxId: string, path: string): Effect.Effect<Uint8Array, SandboxError>;
+  readonly streamUrl?: (sandboxId: string, surface: SandboxStreamSurface) => Effect.Effect<string, SandboxError>;
+  readonly hostPort?: (sandboxId: string, port: number) => Effect.Effect<string, SandboxError>;
 }

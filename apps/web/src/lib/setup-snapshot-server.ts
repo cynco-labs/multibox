@@ -6,6 +6,7 @@ import {
   runWorkspaceSetup,
   SANDBOX_HOME,
   Sandboxes,
+  sandboxSession,
   shellQuote,
   writeSandboxEnvironment,
 } from "@multibox/agent/sandbox";
@@ -38,15 +39,15 @@ export const buildSetupSnapshot = Effect.fn("buildSetupSnapshot")(function* (req
 
   const built = yield* Effect.scoped(Effect.gen(function* () {
     const builder = yield* Effect.acquireRelease(
-      sandboxes.connect({ labels: multiboxSandboxLabels(project.projectId) }),
-      ({ sandbox }) => sandboxes.delete(sandbox.id).pipe(
+      sandboxes.create({ labels: multiboxSandboxLabels(project.projectId) }),
+      (sandbox) => sandboxes.delete(sandbox.id).pipe(
         Effect.catch((error) => Effect.logError("Could not delete the setup snapshot builder machine", error)),
       ),
     );
-    yield* keepSandboxAwake(builder.sandbox);
-    const sandboxId = builder.sandbox.id;
+    yield* keepSandboxAwake(builder);
+    const sandboxId = builder.id;
     const capturedAt = yield* Clock.currentTimeMillis;
-    const session = { ...builder, workDir: path };
+    const session = sandboxSession(builder, path);
     if ((project.sandboxEnvironmentRevision ?? 0) > 0) {
       yield* convex.action(api.projectActions.installSandboxEnvironment, { projectId: project.projectId, sandboxId });
     }

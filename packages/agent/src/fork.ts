@@ -4,7 +4,7 @@ import { writeSandboxEnvironment } from "./sandbox/environment";
 import type { SandboxError } from "./sandbox/errors";
 import { runSandboxCommand } from "./sandbox/execute";
 import { clearGithubCredentials } from "./sandbox/github-credentials";
-import type { SandboxSession } from "./sandbox/handle";
+import { sandboxSession, type SandboxSession } from "./sandbox/handle";
 import { Sandboxes } from "./sandbox/sandboxes";
 
 const OUTPUT_BYTES = 4_000;
@@ -33,8 +33,7 @@ export const forkWorkspace = Effect.fn("forkWorkspace")(function* (parent: Sandb
   const sandboxes = yield* Sandboxes;
   const machine = yield* sandboxes.fork(parent.sandbox.id).pipe(Effect.mapError(onMachine("Could not fork the parent machine")));
   return yield* Effect.gen(function* () {
-    const sdk = yield* machine.attach.pipe(Effect.mapError(onMachine("Could not connect to the forked machine")));
-    const session: SandboxSession = { sandbox: machine, sdk, workDir: parent.workDir };
+    const session = sandboxSession(machine, parent.workDir);
     const [head] = lines(yield* git(session, "Could not check out a clean workspace", RESET_COMMAND));
     if (!head) return yield* new ForkError({ message: "Could not read the workspace HEAD." });
     yield* writeSandboxEnvironment(session, {}).pipe(Effect.mapError(onMachine("Could not clear the forked machine's environment")));
