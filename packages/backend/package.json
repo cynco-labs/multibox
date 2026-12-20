@@ -9,7 +9,7 @@
     "dev": "convex dev",
     "dev:setup": "convex dev --configure --until-success",
     "deploy": "convex deploy",
-    "deploy:vercel": "convex deploy --cmd \"pnpm --filter web build\" --cmd-url-env-var-name VITE_CONVEX_URL",
+    "deploy:web": "convex deploy --cmd \"pnpm --filter web run deploy\" --cmd-url-env-var-name VITE_CONVEX_URL",
     "test": "vp test run"
   },
   "dependencies": {

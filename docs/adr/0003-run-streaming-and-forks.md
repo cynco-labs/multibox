@@ -4,7 +4,7 @@
 
 ## Decisions
 
-- Web and mobile read every chunk of a turn, including the first, from the indexed GET stream, so Vercel never holds a request open for the length of a turn (`apps/web/src/lib/trigger-chat-transport.ts`).
+- Web and mobile read every chunk of a turn, including the first, from the indexed GET stream, so the web server never holds a request open for the length of a turn (`apps/web/src/lib/trigger-chat-transport.ts`).
 - Mobile aborts its input stream in `Stream.ensuring`, because AI SDK's `readUIMessageStream` does not cancel its input on error (`apps/mobile/src/lib/agentStream.ts`).
 - A user's stop is never reported as a run failure, because Trigger.dev marks a canceled run as both completed and failed and may call `onFailure` on abort (`apps/web/src/trigger/agent.ts`).
 - The agent task runs with `maxAttempts: 1`, because a retry would replay chunks the client already received.

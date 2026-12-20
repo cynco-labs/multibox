@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "turbo run dev trigger:dev",
     "build": "turbo build",
-    "deploy:vercel": "pnpm --filter @multibox/backend run deploy:vercel",
+    "deploy:web": "pnpm --filter @multibox/backend run deploy:web",
     "check-types": "turbo check-types",
     "check": "vp check && pnpm --filter @multibox/backend check-types",
     "test": "pnpm -r --if-present test",

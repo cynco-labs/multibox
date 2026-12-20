@@ -4,10 +4,10 @@ dist
 dist-ssr
 *.local
 .env
-.nitro
+.cloudflare
+.dev.vars*
 .tanstack
 .wrangler
-.output
 .vinxi
 __unconfig*
 todos.json
