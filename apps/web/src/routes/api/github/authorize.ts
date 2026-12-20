@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Effect } from "effect";
 
-import { runRoute } from "#/lib/api-route-server";
+import { runRoute, withRouteLimit } from "#/lib/api-route-server";
 import { startGithubAppUserAuthorization } from "#/lib/github-app-user-server";
 import { getSafeAbsoluteRedirectUrl } from "#/lib/safe-redirect";
 import { WorkOSSession } from "#/lib/workos-session";
@@ -16,7 +16,7 @@ const authorize = Effect.fn("authorizeGithubAppUser")(function* (request: Reques
 export const Route = createFileRoute("/api/github/authorize")({
   server: {
     handlers: {
-      GET: ({ request }) => runRoute(request, authorize(request), {
+      GET: ({ request }) => runRoute(request, authorize(request).pipe(withRouteLimit("githubApi")), {
         status: 400,
         code: "GITHUB_AUTHORIZE_FAILED",
         message: "Could not start GitHub authorization.",

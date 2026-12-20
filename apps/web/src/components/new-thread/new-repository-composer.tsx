@@ -22,6 +22,7 @@ import type { GithubOAuthBranch, GithubRepositoryChoice } from "#/lib/github-api
 import { useGithubBranches, useGithubInstallation, type GithubAppInstallation } from "#/lib/github-branches";
 import { useModelProviders } from "#/lib/model-providers";
 import { handOffThreadStart } from "#/lib/thread-start-navigation";
+import { userErrorMessage } from "#/lib/user-error-message";
 
 const EMPTY_BRANCHES: GithubOAuthBranch[] = [];
 
@@ -193,7 +194,7 @@ function composerReadiness({
 }
 
 function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : undefined;
+  return error ? userErrorMessage(error, "Something went wrong.") : undefined;
 }
 
 function ComposerToolbar({

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
-import { cachedJsonResponse, runRoute } from "#/lib/api-route-server";
+import { cachedJsonResponse, runRoute, withRouteLimit } from "#/lib/api-route-server";
 import { GithubApi } from "#/lib/github-api";
 import { currentUserGithubToken } from "#/lib/github-oauth-server";
 
@@ -14,7 +14,7 @@ const listBranches = Effect.fn("listBranches")(function* (owner: string, repo: s
 export const Route = createFileRoute("/api/github/repositories/$owner/$repo/branches")({
   server: {
     handlers: {
-      GET: ({ request, params }) => runRoute(request, listBranches(params.owner, params.repo), {
+      GET: ({ request, params }) => runRoute(request, listBranches(params.owner, params.repo).pipe(withRouteLimit("githubApi")), {
         status: 502,
         code: "GITHUB_BRANCHES_UNAVAILABLE",
         message: "Could not load GitHub branches.",

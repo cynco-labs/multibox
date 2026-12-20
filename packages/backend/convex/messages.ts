@@ -44,6 +44,7 @@ import { partsSharedWithForks } from "./lib/threadFork";
 import { requireThreadMachineAvailable } from "./lib/threadMachine";
 import { agentRunMetricValidator, type AgentRunMetric } from "./lib/modelScorecard";
 import { r2, type R2Error, R2Storage, safeObjectKeySegment, SIGNED_URL_TTL_SECONDS, uploadedImageKey } from "./lib/r2";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { runDefaultAction } from "./lib/runtime";
 
 const ASSISTANT_PARTS_CONTENT_TYPE = "application/json; charset=utf-8";
@@ -661,6 +662,7 @@ export const createTurn = mutation({
         });
       }
     }
+    yield* consumeRateLimit("agentTurn", authorId);
     yield* dbWrite((db) => db.insert("messages", {
       threadId: args.threadId,
       projectId: args.projectId,

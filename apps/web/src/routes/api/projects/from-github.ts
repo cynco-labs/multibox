@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { api } from "@multibox/backend/convex/_generated/api";
 import { Effect, Schema } from "effect";
 
-import { ApiError, decodeBody, runRoute } from "#/lib/api-route-server";
+import { ApiError, decodeBody, runRoute, withRouteLimit } from "#/lib/api-route-server";
 import { ConvexServer } from "#/lib/convex-server";
 import { GithubApi } from "#/lib/github-api";
 import { currentUserGithubToken, GithubApp } from "#/lib/github-oauth-server";
@@ -54,7 +54,7 @@ const createProject = Effect.gen(function* () {
 export const Route = createFileRoute("/api/projects/from-github")({
   server: {
     handlers: {
-      POST: ({ request }) => runRoute(request, createProject, {
+      POST: ({ request }) => runRoute(request, createProject.pipe(withRouteLimit("githubApi")), {
         status: 500,
         code: "PROJECT_CREATE_FAILED",
         message: "Could not create the project.",

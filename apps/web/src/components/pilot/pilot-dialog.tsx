@@ -21,6 +21,7 @@ import { type FormEvent, useState } from "react";
 import { AgentModelPicker } from "#/components/agent-model-picker";
 import { PILOT_FACE_ART, PilotFace, PilotMascot } from "#/components/pilot/pilot-face";
 import { useModelProviders } from "#/lib/model-providers";
+import { userErrorMessage } from "#/lib/user-error-message";
 
 export type PilotDialogTarget =
   | { kind: "create"; projectId: string | undefined }
@@ -92,7 +93,7 @@ export function PilotDialog({
         onDone({ projectId: selectedProjectId, threadId });
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the Pilot.");
+      setError(userErrorMessage(cause, "Could not save the Pilot."));
     } finally {
       setSaving(false);
     }

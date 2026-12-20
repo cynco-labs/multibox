@@ -1,3 +1,4 @@
+import { RATE_LIMITED } from "@multibox/shared/rate-limit";
 import { ConvexError } from "convex/values";
 import { Effect, Schema } from "effect";
 
@@ -18,6 +19,16 @@ export class ClientError extends Schema.TaggedError<ClientError>()("ClientError"
   }
 }
 
+export class RateLimited extends Schema.TaggedError<RateLimited>()("RateLimited", {
+  limit: Schema.String,
+  message: Schema.String,
+  retryAfterMs: Schema.Number,
+}) {
+  toConvexError() {
+    return new ConvexError({ code: RATE_LIMITED, limit: this.limit, message: this.message, retryAfterMs: this.retryAfterMs });
+  }
+}
+
 export class ConvexFailure extends Schema.TaggedError<ConvexFailure>()("ConvexFailure", {
   message: Schema.String,
   cause: Schema.Defect(),
@@ -28,11 +39,11 @@ export class ConvexFailure extends Schema.TaggedError<ConvexFailure>()("ConvexFa
 }
 
 function isClientFacing(error: unknown) {
-  return error instanceof ClientError || (error instanceof ConvexFailure && error.cause instanceof ConvexError);
+  return error instanceof ClientError || error instanceof RateLimited || (error instanceof ConvexFailure && error.cause instanceof ConvexError);
 }
 
 export function toThrown(error: unknown): unknown {
-  if (error instanceof ClientError) return error.toConvexError();
+  if (error instanceof ClientError || error instanceof RateLimited) return error.toConvexError();
   if (error instanceof ConvexFailure) return error.cause;
   return error;
 }

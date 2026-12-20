@@ -44,6 +44,7 @@ import { ThreadStorage } from "../storage/ThreadStorage";
 import { formatReasoningEffort } from "@multibox/backend/convex/lib/agentModels";
 import type { RootStackParamList } from "../types";
 import { promptFilePart, type PromptFilePart } from "@multibox/shared/prompt-file-part";
+import { rateLimitedMessage } from "@multibox/shared/rate-limit";
 import { formatRelativeTime } from "@multibox/shared/relative-time";
 import { isThreadSettled } from "@multibox/shared/thread-settled";
 import { DEFAULT_THREAD_TITLE, projectCheckedOutBranch } from "@multibox/backend/convex/lib/threadWorktree";
@@ -109,7 +110,7 @@ type ThreadMenuTarget = {
 };
 
 function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof Error ? cause.message : fallback;
+  return rateLimitedMessage(cause) ?? (cause instanceof Error ? cause.message : fallback);
 }
 
 function threadMatches(thread: ProjectThread, threadFilter: ThreadFilter, query: string) {

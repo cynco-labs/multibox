@@ -6,6 +6,7 @@ import { assistantPieceObjectKeys, partsOwnerOf } from "./assistantPieces";
 import { findOwnedThread, requireOwnedThread } from "./auth";
 import { ClientError } from "./errors";
 import { dbRead, dbWrite } from "./functions";
+import { consumeRateLimit } from "./rateLimits";
 import { hasOwnMachine } from "./subagent";
 import { threadMachineTarget } from "./threadMachine";
 import { awaitsForkedMachine, createThreadFeatureBranch, readyThreadWorktree } from "./threadWorktree";
@@ -43,6 +44,7 @@ export const forkThread = Effect.fnUntraced(function* (args: { threadId: string;
     return yield* new ClientError({ code: "AGENT_RUN_ACTIVE", message: "Wait for this reply to finish before you fork it." });
   }
 
+  yield* consumeRateLimit("threadCreate", authorId);
   const [messages, environment] = yield* Effect.all([
     dbRead((db) => db
       .query("messages")

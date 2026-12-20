@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect, Option } from "effect";
 
-import { runRoute } from "#/lib/api-route-server";
+import { runRoute, withRouteLimit } from "#/lib/api-route-server";
 import { disconnectGithubAppUser, githubAppUserStatus } from "#/lib/github-app-user-server";
 import { GithubApp } from "#/lib/github-oauth-server";
 import { WorkOSSession } from "#/lib/workos-session";
@@ -19,12 +19,12 @@ const status = Effect.gen(function* () {
 export const Route = createFileRoute("/api/github/account")({
   server: {
     handlers: {
-      GET: ({ request }) => runRoute(request, status.pipe(Effect.map((body) => Response.json(body))), {
+      GET: ({ request }) => runRoute(request, status.pipe(Effect.map((body) => Response.json(body)), withRouteLimit("githubApi")), {
         status: 500,
         code: "GITHUB_ACCOUNT_STATUS_FAILED",
         message: "Could not load your GitHub authorization.",
       }),
-      DELETE: ({ request }) => runRoute(request, userId.pipe(Effect.flatMap(disconnectGithubAppUser), Effect.as(Response.json({ connected: false }))), {
+      DELETE: ({ request }) => runRoute(request, userId.pipe(Effect.flatMap(disconnectGithubAppUser), Effect.as(Response.json({ connected: false })), withRouteLimit("githubApi")), {
         status: 500,
         code: "GITHUB_ACCOUNT_DISCONNECT_FAILED",
         message: "Could not remove your GitHub authorization.",

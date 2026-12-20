@@ -11,6 +11,7 @@ import { currentIdentity, currentUserId, dbRead, dbWrite, runMutationHandler, ru
 import { projectListRow, projectRecord } from "./lib/projectListRow";
 import { MARK_OPENED_THROTTLE_MS, mostRecentProject, shouldSkipMarkOpened } from "./lib/projectRecency";
 import { isValidModelId, projectSettingsValidator, storedModelSelection } from "./lib/projectSettings";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { nextSandboxEnvironmentRevision } from "./lib/sandboxEnvironment";
 import {
   sandboxEnvironmentVariableValidator,
@@ -86,6 +87,7 @@ export const ensureForGithubSelection = mutation({
       return { projectId: existing.projectId };
     }
 
+    yield* consumeRateLimit("projectCreate", authorId);
     const projectId = crypto.randomUUID();
     yield* dbWrite((db) => db.insert("projects", {
       projectId,

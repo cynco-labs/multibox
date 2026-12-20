@@ -37,6 +37,7 @@ import { pilotDrive, deleteDriveData } from "./lib/drive";
 import { boundedError, ClientError } from "./lib/errors";
 import { currentIdentity, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler, withMutationCtx } from "./lib/functions";
 import { insertNewThread } from "./lib/newThread";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { githubPullRequestChecksSummaryValidator, gitStatusInvalidationReasonValidator, threadGitStatusValidator } from "./lib/gitStatus";
 import {
   gitMutationActionValidator,
@@ -101,7 +102,9 @@ export const create = mutation({
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const authorId = yield* currentUserId;
     const { projectId, ...thread } = args;
-    return yield* insertNewThread(authorId, yield* requireOwnedProject(projectId, authorId), thread);
+    const project = yield* requireOwnedProject(projectId, authorId);
+    yield* consumeRateLimit("threadCreate", authorId);
+    return yield* insertNewThread(authorId, project, thread);
   })),
 });
 
@@ -162,6 +165,7 @@ export const createSideThread = mutation({
       }
     }
 
+    yield* consumeRateLimit("threadCreate", parent.authorId);
     const now = yield* Clock.currentTimeMillis;
     const threadId = crypto.randomUUID();
     yield* dbWrite((db) => db.insert("threads", {
@@ -273,6 +277,7 @@ export const createFromGithubPullRequest = mutation({
       )
       .first());
     if (existing) return { threadId: existing.threadId, reused: true };
+    yield* consumeRateLimit("threadCreate", authorId);
 
     const agentSettings = project.agentSettings ?? DEFAULT_PROJECT_SETTINGS;
     const projectModel = storedModelSelection(agentSettings.model);

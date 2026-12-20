@@ -14,6 +14,7 @@ import {
   runRoute,
   searchParams,
   toApiError,
+  withRouteLimit,
 } from "#/lib/api-route-server";
 import { ConvexServer } from "#/lib/convex-server";
 import { summarizePullRequestChecks } from "#/lib/pull-request-ci";
@@ -176,9 +177,9 @@ const mergePullRequest = Effect.fn("mergePullRequest")(function* (projectId: str
 export const Route = createFileRoute("/api/project/$projectId/pulls")({
   server: {
     handlers: {
-      GET: ({ request, params }) => runRoute(request, readPullRequests(params.projectId), readFailed),
-      POST: ({ request, params }) => runRoute(request, openPullRequest(params.projectId), openFailed),
-      PUT: ({ request, params }) => runRoute(request, mergePullRequest(params.projectId), mergeFailed),
+      GET: ({ request, params }) => runRoute(request, readPullRequests(params.projectId).pipe(withRouteLimit("githubApi")), readFailed),
+      POST: ({ request, params }) => runRoute(request, openPullRequest(params.projectId).pipe(withRouteLimit("githubApi")), openFailed),
+      PUT: ({ request, params }) => runRoute(request, mergePullRequest(params.projectId).pipe(withRouteLimit("githubApi")), mergeFailed),
     },
   },
 });

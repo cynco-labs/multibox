@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { api } from "@multibox/backend/convex/_generated/api";
 import { Effect, Option } from "effect";
 
 import { ApiError, runRoute } from "#/lib/api-route-server";
@@ -8,6 +9,8 @@ import {
   triggerAutopilotForPullRequest,
   triggerMergedSandboxCleanup,
 } from "#/lib/autopilot-trigger";
+import { asServer } from "#/lib/autopilot-server";
+import { ConvexServer } from "#/lib/convex-server";
 import { githubWebhookTargets, readWebhookBody, verifyGithubWebhookSignature } from "#/lib/github-webhook";
 import { triggerCall } from "#/lib/trigger-agent-run-server";
 import { optionalEnv } from "#/lib/workos-client";
@@ -30,7 +33,10 @@ const receive = Effect.fn("githubWebhook")(function* (request: Request) {
   if (!deliveryId || !event) {
     return yield* new ApiError({ status: 400, code: "INVALID_DELIVERY", message: "Missing GitHub delivery headers." });
   }
-  const { pullRequests, commits, baseBranches, merged } = githubWebhookTargets(event, body);
+  const { source, pullRequests, commits, baseBranches, merged } = githubWebhookTargets(event, body);
+  if (source && (pullRequests.length > 0 || commits.length > 0 || baseBranches.length > 0 || merged)) {
+    yield* ConvexServer.use((convex) => convex.mutation(api.rateLimits.consumeWebhook, { source })).pipe(asServer);
+  }
   yield* Effect.all([
     ...pullRequests.map((target) => triggerCall(() => triggerAutopilotForPullRequest(target, deliveryId))),
     ...commits.map((commit) => triggerCall(() => triggerAutopilotForCommit(commit, deliveryId))),

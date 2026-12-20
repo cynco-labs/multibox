@@ -45,6 +45,7 @@ import type { GithubOAuthBranch } from "#/lib/github-api";
 import { useGithubBranches } from "#/lib/github-branches";
 import { useModelProviders } from "#/lib/model-providers";
 import { handOffThreadStart } from "#/lib/thread-start-navigation";
+import { userErrorMessage } from "#/lib/user-error-message";
 import { OpenGithubPullRequestDialog } from "#/components/github/open-pull-request-dialog";
 import { revokeObjectUrl } from "#/components/ai-elements/prompt-input";
 import { AgentModelPicker } from "#/components/agent-model-picker";
@@ -176,7 +177,7 @@ function ProjectOverviewPage() {
       navigate(navigation);
       if (initialPrompt === undefined) clearPromptImages();
     } catch (threadError) {
-      setError(threadError instanceof Error ? threadError.message : "Could not create a thread.");
+      setError(userErrorMessage(threadError, "Could not create a thread."));
       setIsCreatingThread(false);
       setStartingPrompt(undefined);
       setStartingWithAttachments(false);
@@ -446,7 +447,7 @@ function usePromptImages() {
           return part;
         })
         .catch((uploadError) => {
-          const message = uploadError instanceof Error ? uploadError.message : "Upload failed.";
+          const message = userErrorMessage(uploadError, "Upload failed.");
           setPromptImages((currentImages) => currentImages.map((image) => (
             image.id === id
               ? {

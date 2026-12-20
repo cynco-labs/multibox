@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
-import { runRoute } from "#/lib/api-route-server";
+import { runRoute, withRouteLimit } from "#/lib/api-route-server";
 import { GithubApi } from "#/lib/github-api";
 import { currentUserGithubToken, GithubApp } from "#/lib/github-oauth-server";
 
@@ -17,7 +17,7 @@ const installationStatus = Effect.fn("installationStatus")(function* (owner: str
 export const Route = createFileRoute("/api/github/repositories/$owner/$repo/installation")({
   server: {
     handlers: {
-      GET: ({ request, params }) => runRoute(request, installationStatus(params.owner, params.repo), {
+      GET: ({ request, params }) => runRoute(request, installationStatus(params.owner, params.repo).pipe(withRouteLimit("githubApi")), {
         status: 502,
         code: "GITHUB_INSTALLATION_UNAVAILABLE",
         message: "Could not check the Multibox GitHub App's access.",

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect, Schema } from "effect";
 
-import { ApiError, decodeBody, NO_STORE_HEADERS, runRoute } from "#/lib/api-route-server";
+import { ApiError, decodeBody, NO_STORE_HEADERS, runRoute, withRouteLimit } from "#/lib/api-route-server";
 import { harnessKeyHints, readHarnessKeys, removeHarnessKey, saveHarnessKey } from "#/lib/harness-keys-server";
 import { WorkOSSession } from "#/lib/workos-session";
 
@@ -28,12 +28,12 @@ const removeKey = Effect.gen(function* () {
 export const Route = createFileRoute("/api/harness/keys")({
   server: {
     handlers: {
-      PUT: ({ request }) => runRoute(request, saveKey, {
+      PUT: ({ request }) => runRoute(request, saveKey.pipe(withRouteLimit("harnessConnect")), {
         status: 500,
         code: "HARNESS_KEY_SAVE_FAILED",
         message: "Could not save the key.",
       }),
-      DELETE: ({ request }) => runRoute(request, removeKey, {
+      DELETE: ({ request }) => runRoute(request, removeKey.pipe(withRouteLimit("harnessConnect")), {
         status: 500,
         code: "HARNESS_KEY_REMOVE_FAILED",
         message: "Could not remove the key.",

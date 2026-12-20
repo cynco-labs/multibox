@@ -37,7 +37,10 @@ export default defineConfig(({ mode }) => {
       compatibilityDate: "2026-12-19",
       compatibilityFlags: ["nodejs_compat"],
       observability: { enabled: true },
-      env: Object.fromEntries(declared.map((name) => [name, bindings.secret()])),
+      env: {
+        ...Object.fromEntries(declared.map((name) => [name, bindings.secret()])),
+        MOBILE_AUTH_RATE_LIMITER: bindings.rateLimit({ namespace: "1001", simple: { limit: 120, period: 60 } }),
+      },
     },
   };
 });

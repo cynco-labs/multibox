@@ -13,9 +13,10 @@
     "test": "vp test run"
   },
   "dependencies": {
+    "@convex-dev/r2": "^0.10.1",
+    "@convex-dev/rate-limiter": "^0.5.0",
     "@multibox/agent": "workspace:*",
     "@multibox/shared": "workspace:*",
-    "@convex-dev/r2": "^0.10.1",
     "ai": "^7.0.183",
     "convex": "catalog:",
     "effect": "catalog:"
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "^24.3.0",
+    "convex-test": "^0.0.76",
     "typescript": "catalog:",
     "vite-plus": "catalog:"
   }

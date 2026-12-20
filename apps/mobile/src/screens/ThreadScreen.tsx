@@ -1,6 +1,7 @@
 import { api } from "@multibox/backend/convex/_generated/api";
 import { DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
 import { promptFilePart, type PromptFilePart } from "@multibox/shared/prompt-file-part";
+import { rateLimitedMessage } from "@multibox/shared/rate-limit";
 import type { RunStreamError } from "@multibox/shared/run-stream";
 import { activeRun } from "@multibox/shared/thread-run";
 import { useUploadFile } from "@convex-dev/r2/react";
@@ -797,7 +798,7 @@ export function ThreadScreen({ navigation, route }: Props) {
       timedRunIdRef.current = null;
       setActiveRunStartedAt(undefined);
       setOptimisticMessage(null);
-      setSendError(error instanceof Error ? error.message : "Could not send the message.");
+      setSendError(rateLimitedMessage(error) ?? (error instanceof Error ? error.message : "Could not send the message."));
       setPrompt((current) => current.trim() ? current : text);
       setPendingImages((current) => current.length > 0 ? current : attachedImages);
       setHandoffFiles((current) => current.length > 0 ? current : initialFiles);

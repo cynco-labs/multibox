@@ -226,4 +226,20 @@ describe("TriggerChatTransport", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("shows the server's reason when the agent cannot start", async () => {
+    const message = "Too many agent turns in a short time. Try again in 2 minutes.";
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ code: "RATE_LIMITED", error: message }, { status: 429, headers: { "Retry-After": "90" } }))
+      .mockResolvedValueOnce(new Response("upstream down", { status: 502 }));
+    const transport = new TriggerChatTransport({ api: "http://localhost/api/agent", fetch: fetchMock });
+    const send = () => transport.sendMessages({
+      chatId: "chat_limited",
+      messages: [{ id: "message_limited", role: "user", parts: [{ type: "text", text: "hi" }] }],
+      trigger: "submit-message",
+    });
+
+    await expect(collect(await send())).rejects.toThrow(message);
+    await expect(collect(await send())).rejects.toThrow("Failed to start agent: 502 upstream down");
+  });
 });

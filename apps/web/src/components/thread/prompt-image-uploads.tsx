@@ -12,6 +12,7 @@ import {
 } from "#/components/ai-elements/prompt-input";
 import { attachmentTooLarge, fileSizeOf, isPromptAttachment, isVideo, r2KeyOf, withR2Key } from "@multibox/shared/prompt-file-part";
 import { VideoAttachmentCard, videoDetail } from "#/components/thread/video-attachment";
+import { userErrorMessage } from "#/lib/user-error-message";
 
 export type PromptAttachmentFile = PromptInputMessage["files"][number];
 
@@ -269,7 +270,7 @@ export function PromptImageAttachments({
         } catch (error) {
           setImageUploadState(id, {
             status: "error",
-            error: error instanceof Error ? error.message : "Upload failed.",
+            error: userErrorMessage(error, "Upload failed."),
           });
         }
       })();

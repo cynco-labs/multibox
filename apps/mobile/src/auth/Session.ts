@@ -147,7 +147,9 @@ export class Session extends Context.Service<Session, {
           onFailure: Effect.fnUntraced(function* (error) {
             const rejected = error.reason._tag === "ErrorResponse" && [400, 401, 403].includes(error.reason.status);
             if (!rejected) {
-              yield* applyIn(at, (current) => ({ ...current, error: "Could not reach the server. Check your connection." }));
+              const limited = error.reason._tag === "ErrorResponse" && error.reason.status === 429;
+              const message = limited ? error.reason.message : "Could not reach the server. Check your connection.";
+              yield* applyIn(at, (current) => ({ ...current, error: message }));
               return Option.none();
             }
             if ((yield* generation) !== at) return Option.none();

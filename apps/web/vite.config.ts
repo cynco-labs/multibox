@@ -12,7 +12,12 @@ const react = () => [viteReact(), babel({ presets: [reactCompilerPreset()] })];
 const config = defineConfig({
   resolve: {
     tsconfigPaths: true,
-    alias: process.env.VITEST === "true" ? [{ find: /^vitest$/, replacement: "vite-plus/test" }] : [],
+    alias: process.env.VITEST === "true"
+      ? [
+          { find: /^vitest$/, replacement: "vite-plus/test" },
+          { find: /^cloudflare:workers$/, replacement: new URL("./src/lib/cloudflare-workers.fake.ts", import.meta.url).pathname },
+        ]
+      : [],
   },
   server: {
     watch: {

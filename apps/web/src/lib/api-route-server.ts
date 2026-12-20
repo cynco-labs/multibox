@@ -6,10 +6,11 @@ import { api } from "@multibox/backend/convex/_generated/api";
 import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
 import { threadMachineTarget } from "@multibox/backend/convex/lib/threadMachine";
 import { readyThreadWorktree } from "@multibox/backend/convex/lib/threadWorktree";
-import { Cause, Effect, Schema } from "effect";
+import { RATE_LIMITED, rateLimitedData, retryAfterSeconds } from "@multibox/shared/rate-limit";
+import { Cause, Effect, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 
-import { ConvexServer } from "#/lib/convex-server";
+import { ConvexCallError, ConvexServer } from "#/lib/convex-server";
 import { redactGitDiagnostic } from "#/lib/git-diagnostics";
 import { GithubConnectionError } from "#/lib/github-api";
 import { withSessionSandboxes } from "#/lib/sandbox-credentials";
@@ -66,12 +67,25 @@ export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
   code: Schema.String,
   message: Schema.String,
   cause: Schema.optional(Schema.Defect()),
+  retryAfter: Schema.optional(Schema.Number),
 }) {}
 
 export type ApiFallback = { status: number; code: string; message: string };
 
+export function rateLimitedApiError(error: unknown): ApiError | undefined {
+  if (!(error instanceof ConvexCallError)) return undefined;
+  return Option.getOrUndefined(Option.map(rateLimitedData(error.cause), (data) => new ApiError({
+    status: 429,
+    code: RATE_LIMITED,
+    message: data.message,
+    retryAfter: retryAfterSeconds(data.retryAfterMs),
+  })));
+}
+
 function classifiedApiError(error: unknown): ApiError | undefined {
   if (error instanceof ApiError) return error;
+  const rateLimited = rateLimitedApiError(error);
+  if (rateLimited) return rateLimited;
   if (error instanceof Unauthorized) return new ApiError({ status: 401, code: "UNAUTHORIZED", message: error.message });
   if (error instanceof GithubConnectionError) {
     return new ApiError({ status: 401, code: "GITHUB_NOT_CONNECTED", message: redactGitDiagnostic(error.message) });
@@ -87,9 +101,21 @@ export const orApiError = (fallback: ApiFallback) =>
   <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, ApiError, R> =>
     Effect.mapError(self, (error) => toApiError(error, fallback));
 
-export function flatErrorResponse(error: ApiError) {
-  return Response.json({ code: error.code, error: error.message }, { status: error.status, headers: NO_STORE_HEADERS });
+export function errorHeaders(error: ApiError): Record<string, string> {
+  return error.retryAfter === undefined ? NO_STORE_HEADERS : { ...NO_STORE_HEADERS, "Retry-After": String(error.retryAfter) };
 }
+
+export function flatErrorResponse(error: ApiError) {
+  return Response.json({ code: error.code, error: error.message }, { status: error.status, headers: errorHeaders(error) });
+}
+
+export type RouteLimit = "githubApi" | "harnessConnect";
+
+export const consumeRouteLimit = (name: RouteLimit) =>
+  ConvexServer.use((convex) => convex.mutation(api.rateLimits.consumeRoute, { name }));
+
+export const withRouteLimit = (name: RouteLimit) =>
+  <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.andThen(consumeRouteLimit(name), self);
 
 export const decodeBody = <A, RD>(schema: Schema.ConstraintDecoder<A, RD>, invalid: ApiError) =>
   HttpServerRequest.schemaBodyJson(schema).pipe(Effect.mapError(() => invalid));

@@ -1,5 +1,6 @@
 import { formatRunDuration } from "@multibox/shared/assistant-message-metadata";
 import { isVideo } from "@multibox/shared/prompt-file-part";
+import { rateLimitedMessage } from "@multibox/shared/rate-limit";
 import {
   Dialog,
   DialogContent,
@@ -97,11 +98,13 @@ export function UserMessageCopyButton({ text }: { text: string }) {
 
 export function ForkReplyButton({ onFork }: { onFork: () => Promise<unknown> }) {
   const [state, setState] = useState<"idle" | "forking" | "failed">("idle");
+  const [failure, setFailure] = useState<string>();
 
   const fork = () => {
     setState("forking");
     onFork().catch((error) => {
       console.error("Could not fork the thread", error);
+      setFailure(rateLimitedMessage(error));
       setState("failed");
     });
   };
@@ -123,7 +126,7 @@ export function ForkReplyButton({ onFork }: { onFork: () => Promise<unknown> }) 
           <GitFork className="size-3.5" aria-hidden="true" />
         </MessageAction>
       </MessageActions>
-      {state === "failed" ? <span role="alert" className="font-normal">Could not fork this thread. Try again.</span> : null}
+      {state === "failed" ? <span role="alert" className="font-normal">{failure ?? "Could not fork this thread. Try again."}</span> : null}
     </MessageFooter>
   );
 }

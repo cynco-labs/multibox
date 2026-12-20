@@ -1,6 +1,8 @@
 import { getFunctionName } from "convex/server";
 import { Effect } from "effect";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
 
 import { hashAgentPersistenceToken } from "./lib/agentPersistence";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
