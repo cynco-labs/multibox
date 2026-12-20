@@ -7,11 +7,11 @@ import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow"
 import { machineOwnerId } from "@multibox/backend/convex/lib/subagent";
 import { setupSnapshotStale, THREAD_MACHINE_CONTEXT, threadMachineTarget } from "@multibox/backend/convex/lib/threadMachine";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
-import { Cause, Clock, Duration, Effect, Fiber, Option } from "effect";
+import { Cause, Clock, Duration, Effect, Fiber } from "effect";
 
 import { ApiError, loadThread, orApiError, resolveThreadWorkspace, threadSandbox } from "#/lib/api-route-server";
 import { ConvexServer } from "#/lib/convex-server";
-import { currentUserGithubToken, GithubApp, safeErrorMessage } from "#/lib/github-oauth-server";
+import { projectRepositoryReadToken, safeErrorMessage } from "#/lib/github-oauth-server";
 import { openInspectedSandboxRepo, openSandboxRepo, SandboxGitCommandError } from "#/lib/sandbox-git-server";
 import { checkoutThreadBranch, renameCheckedOutBranch } from "#/lib/thread-checkout-server";
 import { SETUP_SNAPSHOT_TASK_ID } from "#/lib/trigger-agent-contract";
@@ -26,11 +26,6 @@ type Claim = Extract<
 const provisionThreadMachine = (projectId: string, threadId: string) =>
   ConvexServer.use((convex) => convex.action(api.projectActions.provisionThreadMachine, { projectId, threadId }));
 
-const repositoryToken = (fullName: string) =>
-  Effect.option(GithubApp.use((app) => app.repositoryTokenForFullName(fullName)).pipe(
-    Effect.catch(() => currentUserGithubToken),
-  )).pipe(Effect.map(Option.getOrUndefined));
-
 const BASE_CHECK_BUDGET = Duration.seconds(30);
 const BASE_FETCH_COMMAND_SECONDS = 20;
 
@@ -40,7 +35,7 @@ const fetchLatestBase = Effect.fnUntraced(function* (
   workspace: { worktreePath: string; baseBranch: string },
 ) {
   const repo = yield* openSandboxRepo({ sandboxId, path: workspace.worktreePath });
-  const token = yield* repositoryToken(project.repoFullName);
+  const token = yield* projectRepositoryReadToken(project);
   const { baseBranch } = workspace;
   const refspec = shellQuote(`+refs/heads/${baseBranch}:refs/remotes/origin/${baseBranch}`);
   const fetched = yield* repo.withGitAuth(token, (env) => repo.run(
@@ -111,7 +106,7 @@ const prepareOwnedMachine = Effect.fnUntraced(function* (project: ProjectRecord,
   const checkedOut = yield* Effect.gen(function* () {
     const [latest, token, { sandbox }] = yield* Effect.all([
       convex.query(api.threads.get, { threadId: thread.threadId }),
-      repositoryToken(project.repoFullName),
+      projectRepositoryReadToken(project),
       Sandboxes.use((sandboxes) => sandboxes.connect({ sandboxId: claim.sandboxId })),
     ], { concurrency: "unbounded" });
     yield* keepSandboxAwake(sandbox);

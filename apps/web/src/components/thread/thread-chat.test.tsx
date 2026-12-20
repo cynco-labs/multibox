@@ -214,6 +214,7 @@ describe("ThreadChat follow-ups while the agent runs", () => {
   });
 
   it("keeps a new thread's first prompt when its send fails", async () => {
+    window.sessionStorage.setItem("thread-prompt-handoff:thread-first-prompt", JSON.stringify({ text: "Build the thing", files: [] }));
     mocks.chat.sendMessage = vi.fn().mockRejectedValueOnce(new Error("Failed to fetch dynamically imported module"));
     await act(async () => render(<ThreadChat {...props} threadId="thread-first-prompt" initialPrompt="Build the thing" />));
 

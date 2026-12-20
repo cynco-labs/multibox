@@ -1,4 +1,5 @@
 import { SandboxError as SdkError, type ErrorCode } from "@opencoredev/sandbox-sdk";
+import { readUpTo } from "@multibox/shared/read-up-to";
 import { Schema } from "effect";
 
 export const SAIL_SANDBOX_API = "https://sailbox-api.sailresearch.com/v1";
@@ -49,6 +50,7 @@ export interface SailClient {
   readonly exec: (sandboxId: string, request: SailExecRequest, onEvent: (event: ExecEvent) => void) => Promise<void>;
   readonly cancel: (sandboxId: string, execId: string) => Promise<void>;
   readonly readFile: (sandboxId: string, path: string) => Promise<Uint8Array>;
+  readonly readFileUpTo: (sandboxId: string, path: string, maxBytes: number) => Promise<Uint8Array | undefined>;
   readonly writeFile: (sandboxId: string, path: string, data: Uint8Array, mode?: number) => Promise<void>;
 }
 
@@ -144,6 +146,11 @@ export function makeSailClient(options: SailClientOptions): SailClient {
   const filePath = (sandboxId: string, path: string) =>
     `${sandboxApi}/sailboxes/${encodeURIComponent(sandboxId)}/files?path=${encodeURIComponent(path)}`;
 
+  const openFile = (sandboxId: string, path: string) => send(filePath(sandboxId, path), {
+    headers: headers(),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  }, sandboxId);
+
   return {
     json: (method, path, request) => requestJson(sandboxApi, method, path, request),
     appId,
@@ -189,13 +196,8 @@ export function makeSailClient(options: SailClientOptions): SailClient {
         sandboxId,
       });
     },
-    readFile: async (sandboxId, path) => {
-      const response = await send(filePath(sandboxId, path), {
-        headers: headers(),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      }, sandboxId);
-      return new Uint8Array(await response.arrayBuffer());
-    },
+    readFile: async (sandboxId, path) => new Uint8Array(await (await openFile(sandboxId, path)).arrayBuffer()),
+    readFileUpTo: async (sandboxId, path, maxBytes) => readUpTo(await openFile(sandboxId, path), maxBytes),
     writeFile: async (sandboxId, path, data, mode) => {
       const url = `${filePath(sandboxId, path)}&create_parents=true${mode === undefined ? "" : `&mode=${mode & 0o777}`}`;
       await send(url, {

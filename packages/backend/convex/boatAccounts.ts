@@ -10,6 +10,7 @@ import { BOAT_REQUIRED_SCOPES, BoatOAuth } from "./lib/boatOAuth";
 import { ClientError, reportAs } from "./lib/errors";
 import { currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
 import { runDefaultAction } from "./lib/runtime";
+import { serverActingUser } from "./lib/serverIdentity";
 
 const tokensValidator = v.object({
   accessToken: v.string(),
@@ -107,7 +108,7 @@ export const authorizationUrl = action({
   args: { redirectUri: v.string(), state: v.string(), codeChallenge: v.string() },
   returns: v.string(),
   handler: (ctx, args): Promise<string> => runDefaultAction(ctx, Effect.gen(function* () {
-    yield* currentUserId;
+    yield* serverActingUser;
     return yield* BoatOAuth.use((oauth) => oauth.authorizationUrl(args));
   }).pipe(reportBoat)),
 });
@@ -115,7 +116,7 @@ export const authorizationUrl = action({
 export const connect = action({
   args: { code: v.string(), codeVerifier: v.string(), redirectUri: v.string() },
   returns: v.null(),
-  handler: (ctx, args): Promise<null> => runDefaultAction(ctx, currentUserId.pipe(
+  handler: (ctx, args): Promise<null> => runDefaultAction(ctx, serverActingUser.pipe(
     Effect.flatMap((authorId) => connectAccount(authorId, args)),
     reportBoat,
   )),

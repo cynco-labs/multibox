@@ -89,6 +89,8 @@ function harness(path: string, options: {
   completed?: boolean;
   renamedDuringCheckout?: string;
   signedIn?: boolean;
+  repositoryAccess?: "revoked";
+  repositoryId?: number;
   pullRequestHead?: { repositoryFullName: string; branch: string; branchAvailable: boolean } | "gone";
 } = {}) {
   const convexCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -160,11 +162,14 @@ function harness(path: string, options: {
       connect: () => Effect.succeed({ sandbox, sdk }),
     }),
     fakeWorkOSLayer,
-    Layer.mock(GithubApp)({ repositoryTokenForFullName: () => Effect.fail(new GithubConnectionError({ message: "App not installed" })) }),
+    Layer.mock(GithubApp)({ repositoryReadToken: () => Effect.fail(new GithubConnectionError({ message: "App not installed" })) }),
     Layer.mock(GithubAccount)({
       oauthToken: () => options.signedIn ? Effect.succeed(Redacted.make("user-token")) : Effect.fail(new GithubConnectionError({ message: "No OAuth token" })),
     }),
     Layer.mock(GithubApi)({
+      repository: () => options.repositoryAccess === "revoked"
+        ? Effect.fail(new GithubApiError({ status: 404, message: "Not Found" }))
+        : Effect.succeed({ id: options.repositoryId ?? 7 } as never),
       resolvePullRequest: (_token: unknown, owner: string, repo: string, number: number) => {
         resolved.push(`${owner}/${repo}#${number}`);
         return options.pullRequestHead === "gone"
@@ -279,6 +284,36 @@ describe("prepareThreadMachine", () => {
       expect(readFileSync(join(repo.path, ".git/seen"), "utf8")).toContain("askpass=none");
       expect(vi.mocked(tasks.trigger).mock.calls[0]?.[2]?.idempotencyKey).toContain(git(repo.seed, "rev-parse HEAD:.multibox/setup.sh"));
     }).pipe(Effect.provide(ready.layer));
+  });
+
+  it.effect("gives the machine no GitHub credentials once GitHub says the user lost access to the repository", () => {
+    const repo = remote();
+    git(repo.root, `clone -q --single-branch --branch main ${repo.origin} widget`);
+    const allowed = harness(repo.path, { signedIn: true });
+    const revoked = harness(repo.path, { signedIn: true, repositoryAccess: "revoked" });
+    return Effect.gen(function* () {
+      yield* prepareThreadMachine(project(repo.origin), pending).pipe(Effect.provide(allowed.layer));
+      yield* prepareThreadMachine(project(repo.origin), pending).pipe(Effect.provide(revoked.layer));
+      expect(allowed.commands[0]).toMatch(/multibox-git-auth-/);
+      expect(revoked.commands[0]).not.toMatch(/multibox-git-auth-/);
+    });
+  });
+
+  it.effect("refuses to check out a repository whose name now belongs to a different GitHub repository", () => {
+    const repo = remote();
+    const same = harness(repo.path, { signedIn: true, repositoryId: 7 });
+    const replacedPath = join(repo.root, "replaced");
+    const replaced = harness(replacedPath, { signedIn: true, repositoryId: 99 });
+    return Effect.gen(function* () {
+      yield* prepareThreadMachine(project(repo.origin, { githubRepositoryId: 7 }), pending).pipe(Effect.provide(same.layer));
+      expect(git(repo.path, "branch --show-current")).toBe("multibox/fix");
+
+      yield* Effect.flip(prepareThreadMachine(project(repo.origin, { githubRepositoryId: 7 }), pending).pipe(Effect.provide(replaced.layer)));
+      expect(replaced.convexCalls.find(({ name }) => name === "threads:failThreadMachineSetup")?.args.error)
+        .toMatch(/no longer the GitHub repository this project was created from/);
+      expect(replaced.commands).toEqual([]);
+      expect(existsSync(replacedPath)).toBe(false);
+    });
   });
 
   it.effect("renames the branch when its generated name arrives during the checkout", () => {

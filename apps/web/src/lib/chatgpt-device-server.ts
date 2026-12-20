@@ -83,7 +83,14 @@ export const deviceSignIn = Effect.fn("deviceSignIn")(function* (auth: WorkOSAut
   yield* Effect.gen(function* () {
     if (!tokens.idToken || !tokens.expiresAt) return yield* expired();
     const { jwks_uri } = yield* discover;
-    const subject = yield* verifyChatGPTIdentity(tokens.idToken, jwks_uri, config.clientId);
+    const { subject, verifiedEmail } = yield* verifyChatGPTIdentity(tokens.idToken, jwks_uri, config.clientId);
+    if (!auth.user.emailVerified || verifiedEmail?.toLowerCase() !== auth.user.email.toLowerCase()) {
+      return yield* new ApiError({
+        status: 403,
+        code: "EMAIL_MISMATCH",
+        message: "The ChatGPT account that approved this code does not have your verified Multibox email address. Sign in to ChatGPT with that email and request a new code.",
+      });
+    }
     const codexAccountId = deriveAccountId(tokens.idToken);
     if (!codexAccountId) return yield* expired();
     yield* challenges.update(key, (current) => {

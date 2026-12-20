@@ -12,7 +12,7 @@ vi.mock("./lib/r2", async (importOriginal) => {
 });
 
 import { agentCommit, commitInternal, planAgentChangesInternal, files, history, purgeExpiredVersionsInternal, remove, restore } from "./drive";
-import { DRIVE_HISTORY_MS, DRIVE_QUOTA_BYTES, normalizeDrivePath } from "./lib/drive";
+import { DRIVE_HISTORY_MS, DRIVE_HISTORY_QUOTA_BYTES, DRIVE_QUOTA_BYTES, normalizeDrivePath } from "./lib/drive";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 
 const commit = handlerOf(commitInternal);
@@ -57,6 +57,16 @@ describe("Drive commits", () => {
       path: "notes.md",
       thread: { threadId: "t1", title: "Write notes" },
     });
+  });
+
+  it("refuses a save that writes one path twice, which would leave two rows for it", async () => {
+    const { ctx, rows } = context();
+    await expect(commit(ctx as never, {
+      authorId: "owner",
+      upserts: [upsert("notes.md", 10, "k1"), upsert("notes.md", 20, "k2")],
+      deletes: [],
+    })).rejects.toMatchObject({ data: { code: "DUPLICATE_DRIVE_PATH" } });
+    expect(rows("driveFiles")).toEqual([]);
   });
 
   it("refuses changes past the 50 MB cap, marks the thread, and clears the mark after a save", async () => {
@@ -182,6 +192,18 @@ describe("Drive commits", () => {
 });
 
 describe("Drive history", () => {
+  it("keeps the newest 50 MB of earlier versions and drops older ones with their objects", async () => {
+    const { ctx, rows } = context();
+    const third = DRIVE_HISTORY_QUOTA_BYTES * 0.4;
+    deleted.length = 0;
+    for (const key of ["k1", "k2", "k3", "k4"]) {
+      await commit(ctx as never, { authorId: "owner", upserts: [upsert("big.bin", third, key, "personal")], deletes: [] });
+    }
+    expect(new Set(rows("driveVersions").map((row) => row.r2Key))).toEqual(new Set(["k2", "k3", "k4"]));
+    expect(deleted).toEqual(["k1"]);
+    expect(await listHistory(ctx as never, { drive: "personal" })).toHaveLength(3);
+  });
+
   it("purges versions after 24 hours and deletes objects nothing references", async () => {
     const old = Date.now() - DRIVE_HISTORY_MS - 1;
     const { ctx, rows } = context({
@@ -216,6 +238,78 @@ describe("agentCommit", () => {
     });
     expect(calls[1]).toEqual({ keys: [] });
     expect(result).toMatchObject({ unstagedKeys: ["messages/someone-else"], deletesApplied: false });
+  });
+});
+
+describe("staged uploads", () => {
+  it("refuses an uploaded object larger than 32 MB, whatever size the upload asked for", async () => {
+    const mutations: Array<Record<string, unknown>> = [];
+    const ctx = {
+      runQuery: async (_ref: unknown, args: Record<string, unknown>) => {
+        if ("persistenceToken" in args || "tokenHash" in args) return { authorId: "owner", projectId: "p1", threadId: "t1" };
+        if ("keys" in args) return [];
+        return { key: args.key, size: 33 * 1024 * 1024 };
+      },
+      runAction: async () => null,
+      runMutation: async (_ref: unknown, args: Record<string, unknown>) => {
+        mutations.push(args);
+        return { status: "saved", usedBytes: 0, conflicts: [] };
+      },
+    };
+    const result = await agentSave(ctx as never, {
+      threadId: "t1",
+      persistenceToken: "token",
+      upserts: [{ scope: "project", path: "huge.bin", key: "drive/owner/huge" }],
+      deletes: [],
+    });
+    expect(mutations[0]).toMatchObject({ upserts: [] });
+    expect(result).toMatchObject({ unstagedKeys: ["drive/owner/huge"] });
+  });
+});
+
+describe("a crew thread's grant to its Pilot's Drive", () => {
+  const crewContext = () => {
+    const mutations: Array<Record<string, unknown>> = [];
+    const ctx = {
+      runQuery: async (_ref: unknown, args: Record<string, unknown>) => "keys" in args
+        ? []
+        : { authorId: "owner", projectId: "p1", threadId: "t2", pilotThreadId: "pilot-1", pilotRole: "crew" },
+      runMutation: async (_ref: unknown, args: Record<string, unknown>) => {
+        mutations.push(args);
+        return { status: "saved", usedBytes: 0, conflicts: [] };
+      },
+    };
+    return { ctx, mutations };
+  };
+
+  it("cannot replace the Pilot's rules, notes, digest or skills", async () => {
+    const { ctx, mutations } = crewContext();
+    const result = await agentSave(ctx as never, {
+      threadId: "t2",
+      persistenceToken: "token",
+      upserts: ["AGENTS.md", "DIGEST.md", "skills/ship/SKILL.md"].map((path) => ({ scope: "pilot" as const, path, key: `drive/owner/${path}` })),
+      deletes: [],
+    });
+    expect(mutations[0]).toMatchObject({ upserts: [], deletes: [] });
+    expect(result).toMatchObject({ unstagedKeys: ["drive/owner/AGENTS.md", "drive/owner/DIGEST.md", "drive/owner/skills/ship/SKILL.md"] });
+  });
+
+  it("still deletes its own output, and leaves the Pilot's files alone", async () => {
+    const { ctx, mutations } = crewContext();
+    await agentSave(ctx as never, {
+      threadId: "t2",
+      persistenceToken: "token",
+      upserts: [],
+      deletes: [
+        { scope: "pilot", path: "reports/run.md", baseKey: "k1" },
+        { scope: "pilot", path: "CREW.md", baseKey: "k2" },
+        { scope: "project", path: "notes.md", baseKey: "k3" },
+      ],
+    });
+    expect(mutations[0]?.deletes).toEqual([
+      { drive: "pilot:pilot-1", path: "reports/run.md", baseKey: "k1" },
+      { drive: "project:p1", path: "notes.md", baseKey: "k3" },
+    ]);
   });
 });
 

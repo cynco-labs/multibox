@@ -7,19 +7,22 @@ type ThreadStartNavigationOptions = {
   projectId: string;
   threadId: string;
   prompt?: string;
+  files?: FileUIPart[];
   provider?: AgentProvider;
   model?: string;
   reasoningEffort?: ReasoningEffort;
 };
 
-export function buildThreadStartNavigation({
+export function handOffThreadStart({
   projectId,
   threadId,
   prompt,
+  files = [],
   provider,
   model,
   reasoningEffort,
 }: ThreadStartNavigationOptions) {
+  if (prompt?.trim() || files.length > 0) writeThreadPromptHandoff(threadId, { text: prompt ?? "", files });
   const route = {
     to: "/project/$projectId/thread/$threadId" as const,
     params: { projectId, threadId },
@@ -84,30 +87,19 @@ export function readThreadPromptHandoff(threadId: string): ThreadPromptHandoff |
   return text.trim() || files.length > 0 ? { text, files } : null;
 }
 
-export function consumeThreadPromptHandoff(
-  threadId: string,
-  handoff: ThreadPromptHandoff | null,
-  fallbackPrompt: string,
-): boolean {
+export function consumeThreadPromptHandoff(threadId: string): boolean {
   const key = threadPromptHandoffKey(threadId);
-  const submittedKey = handoff ? `${key}:submitted` : `${key}:${fallbackPrompt}`;
+  const submittedKey = `${key}:submitted`;
   if (window.sessionStorage.getItem(submittedKey) === "submitted") {
     return false;
   }
 
   window.sessionStorage.setItem(submittedKey, "submitted");
-  if (handoff) {
-    window.sessionStorage.removeItem(key);
-  }
+  window.sessionStorage.removeItem(key);
   return true;
 }
 
-export function releaseThreadPromptHandoff(
-  threadId: string,
-  handoff: ThreadPromptHandoff | null,
-  fallbackPrompt: string,
-) {
-  const key = threadPromptHandoffKey(threadId);
-  window.sessionStorage.removeItem(handoff ? `${key}:submitted` : `${key}:${fallbackPrompt}`);
-  if (handoff) writeThreadPromptHandoff(threadId, handoff);
+export function releaseThreadPromptHandoff(threadId: string, handoff: ThreadPromptHandoff) {
+  window.sessionStorage.removeItem(`${threadPromptHandoffKey(threadId)}:submitted`);
+  writeThreadPromptHandoff(threadId, handoff);
 }

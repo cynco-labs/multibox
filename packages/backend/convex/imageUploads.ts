@@ -2,10 +2,13 @@ import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 
 import type { DataModel } from "./_generated/dataModel";
-import { query } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 import { ClientError } from "./lib/errors";
 import { convexPromise, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
 import { r2, SIGNED_URL_TTL_SECONDS } from "./lib/r2";
+import { recordIssuedUploads } from "./lib/uploads";
+
+const ISSUED_UPLOAD_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const ownedUploadUrl = Effect.fnUntraced(function* (authorId: string, key: string) {
   const upload = yield* dbRead((db) => db.query("uploadedImages").withIndex("by_key", (q) => q.eq("key", key)).unique());
@@ -15,10 +18,24 @@ const ownedUploadUrl = Effect.fnUntraced(function* (authorId: string, key: strin
   return yield* convexPromise(() => r2.getUrl(key, { expiresIn: SIGNED_URL_TTL_SECONDS }));
 });
 
-export const { generateUploadUrl, syncMetadata } = r2.clientApi<DataModel>({
+export const generateUploadUrl = mutation({
+  args: {},
+  returns: v.object({ key: v.string(), url: v.string() }),
+  handler: (ctx) => runMutationHandler(ctx, Effect.gen(function* () {
+    const authorId = yield* currentUserId;
+    const key = crypto.randomUUID();
+    yield* recordIssuedUploads(authorId, "image", [key]);
+    return yield* convexPromise(() => r2.generateUploadUrl(key));
+  })),
+});
+
+export const { syncMetadata } = r2.clientApi<DataModel>({
   checkUpload: (ctx) => runQueryHandler(ctx, Effect.asVoid(currentUserId)),
   onUpload: (ctx, bucket, key) => runMutationHandler(ctx, Effect.gen(function* () {
     const authorId = yield* currentUserId;
+    if (!ISSUED_UPLOAD_KEY.test(key)) {
+      return yield* new ClientError({ code: "UNAUTHORIZED" });
+    }
     const now = yield* Clock.currentTimeMillis;
     const existing = yield* dbRead((db) => db.query("uploadedImages").withIndex("by_key", (q) => q.eq("key", key)).unique());
 

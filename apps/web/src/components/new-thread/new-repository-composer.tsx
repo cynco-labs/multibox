@@ -21,7 +21,7 @@ import { fetchJson } from "#/lib/fetch-json";
 import type { GithubOAuthBranch, GithubRepositoryChoice } from "#/lib/github-api";
 import { useGithubBranches, useGithubInstallation, type GithubAppInstallation } from "#/lib/github-branches";
 import { useModelProviders } from "#/lib/model-providers";
-import { buildThreadStartNavigation } from "#/lib/thread-start-navigation";
+import { handOffThreadStart } from "#/lib/thread-start-navigation";
 
 const EMPTY_BRANCHES: GithubOAuthBranch[] = [];
 
@@ -73,7 +73,7 @@ export function NewRepositoryComposer() {
         agentModel: selectedModel?.modelId,
         agentReasoningEffort: reasoningEffort,
       });
-      return buildThreadStartNavigation({
+      return handOffThreadStart({
         projectId,
         threadId,
         prompt: text,

@@ -1,7 +1,9 @@
 import { Effect, Schema } from "effect";
 
+import { writeSandboxEnvironment } from "./sandbox/environment";
 import type { SandboxError } from "./sandbox/errors";
 import { runSandboxCommand } from "./sandbox/execute";
+import { clearGithubCredentials } from "./sandbox/github-credentials";
 import type { SandboxSession } from "./sandbox/handle";
 import { Sandboxes } from "./sandbox/sandboxes";
 
@@ -35,6 +37,8 @@ export const forkWorkspace = Effect.fn("forkWorkspace")(function* (parent: Sandb
     const session: SandboxSession = { sandbox: machine, sdk, workDir: parent.workDir };
     const [head] = lines(yield* git(session, "Could not check out a clean workspace", RESET_COMMAND));
     if (!head) return yield* new ForkError({ message: "Could not read the workspace HEAD." });
+    yield* writeSandboxEnvironment(session, {}).pipe(Effect.mapError(onMachine("Could not clear the forked machine's environment")));
+    yield* clearGithubCredentials(session).pipe(Effect.mapError(onMachine("Could not sign the forked machine out of GitHub")));
     return { session, head };
   }).pipe(Effect.onError(() => sandboxes.delete(machine.id).pipe(Effect.ignore)));
 });

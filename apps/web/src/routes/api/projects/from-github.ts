@@ -36,9 +36,9 @@ const createProject = Effect.gen(function* () {
   if (!verifiedBranch || verifiedBranch.name !== branch) {
     return yield* new ApiError({ status: 404, code: "BRANCH_NOT_FOUND", message: "That branch no longer exists on GitHub." });
   }
-  yield* GithubApp.use((app) => app.repositoryToken(verifiedRepo.owner, verifiedRepo.name));
+  yield* GithubApp.use((app) => app.repositoryWriteToken(verifiedRepo.owner, verifiedRepo.name));
 
-  const project = yield* ConvexServer.use((convex) => convex.mutation(api.projects.ensureForGithubSelection, {
+  const project = yield* ConvexServer.use((convex) => convex.actingMutation(api.projects.ensureForGithubSelection, {
     githubRepositoryId: verifiedRepo.id,
     githubUrl: verifiedRepo.htmlUrl,
     cloneUrl: verifiedRepo.cloneUrl,

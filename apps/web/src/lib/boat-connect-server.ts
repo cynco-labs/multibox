@@ -23,16 +23,20 @@ const encodePending = Schema.encodeSync(PendingConnect);
 
 const callbackUrl = (url: URL) => `${url.origin}/api/boat/callback`;
 
+const secure = (url: URL) => url.protocol === "https:";
+const cookieName = (url: URL) => secure(url) ? `__Host-${COOKIE}` : COOKIE;
+
 function cookie(url: URL, value: string, maxAge: number) {
-  const secure = url.protocol === "https:" ? "; Secure" : "";
-  return `${COOKIE}=${value}; Path=/api/boat; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+  const scope = secure(url) ? "Path=/" : "Path=/api/boat";
+  return `${cookieName(url)}=${value}; ${scope}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure(url) ? "; Secure" : ""}`;
 }
 
 function readPending(request: Request) {
+  const name = cookieName(new URL(request.url));
   const raw = request.headers.get("cookie")?.split(";")
     .map((part) => part.trim())
-    .find((part) => part.startsWith(`${COOKIE}=`))
-    ?.slice(COOKIE.length + 1);
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
   if (!raw) return Option.none();
   return Option.flatMap(Result.getSuccess(Base64Url.decodeString(raw)), decodePending);
 }
@@ -55,7 +59,7 @@ export const startBoatConnect = Effect.fn("startBoatConnect")(function* (request
     verifier: Base64Url.encode(crypto.getRandomValues(new Uint8Array(48))),
   };
   const codeChallenge = yield* sha256(pending.verifier);
-  const authorizationUrl = yield* ConvexServer.use((convex) => convex.action(api.boatAccounts.authorizationUrl, {
+  const authorizationUrl = yield* ConvexServer.use((convex) => convex.actingAction(api.boatAccounts.authorizationUrl, {
     redirectUri: callbackUrl(url),
     state: pending.state,
     codeChallenge,
@@ -84,7 +88,7 @@ export const finishBoatConnect = Effect.fn("finishBoatConnect")(function* (reque
   if (!code) {
     return yield* new ApiError({ status: 400, code: "BOAT_CONNECT_FAILED", message: "Boat did not return an authorization code." });
   }
-  yield* ConvexServer.use((convex) => convex.action(api.boatAccounts.connect, {
+  yield* ConvexServer.use((convex) => convex.actingAction(api.boatAccounts.connect, {
     code,
     codeVerifier: pending.value.verifier,
     redirectUri: callbackUrl(url),

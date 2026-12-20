@@ -14,7 +14,7 @@ function convex() {
     calls.push({ name: getFunctionName(ref), args });
     return Effect.succeed(calls.at(-1)!.name === "boatAccounts:authorizationUrl" ? "https://boat.dev/api/boat/oauth2/authorize?x=1" : null);
   };
-  return { calls, layer: Layer.succeed(ConvexServer, { action } as unknown as ConvexServer["Service"]) };
+  return { calls, layer: Layer.succeed(ConvexServer, { actingAction: action } as unknown as ConvexServer["Service"]) };
 }
 
 const signedIn = (userId: string) => WorkOSSession.layerTest(Option.some({
@@ -52,7 +52,7 @@ describe("Boat connect", () => {
     const { response, pending, calls } = await start();
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("https://boat.dev/api/boat/oauth2/authorize?x=1");
-    expect(response.headers.get("set-cookie")).toMatch(/Path=\/api\/boat; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
+    expect(response.headers.get("set-cookie")).toMatch(/^__Host-multibox-boat-oauth=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
 
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pending.verifier));
     expect(calls).toEqual([{
@@ -101,5 +101,13 @@ describe("Boat connect", () => {
       expect(result.failure).toMatchObject({ status: 400, code: "BOAT_CONNECT_EXPIRED" });
       expect(calls).toEqual([]);
     }
+  });
+
+  it("ignores a sign-in cookie without the __Host- prefix, which a sibling subdomain could have planted", async () => {
+    const { pending, cookie } = await start();
+    const { result, calls } = await finish(`code=code-1&state=${pending.state}`, cookie.replace(/^__Host-/, ""));
+    if (result._tag !== "Failure") throw new Error("expected a failure");
+    expect(result.failure).toMatchObject({ status: 400, code: "BOAT_CONNECT_EXPIRED" });
+    expect(calls).toEqual([]);
   });
 });

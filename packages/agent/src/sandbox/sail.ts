@@ -161,8 +161,8 @@ export function sailBackend(api: SailApi["Service"]): SandboxBackend {
     hostPort: (sandboxId) => unavailable(sandboxId, "Sail sandboxes can't share ports or open a terminal in Multibox yet."),
     readFile: (sandboxId, path) => Effect.gen(function* () {
       const account = yield* api.account;
-      const bytes = yield* sailCall(sandboxId, () => account.client.readFile(nativeSailId(sandboxId), path));
-      if (bytes.byteLength > FILE_LIMIT_BYTES) {
+      const bytes = yield* sailCall(sandboxId, () => account.client.readFileUpTo(nativeSailId(sandboxId), path, FILE_LIMIT_BYTES));
+      if (bytes === undefined) {
         return yield* new SandboxError({ sandboxId, reason: new SandboxFileTooLarge({ message: "This file is over 5 MB." }) });
       }
       return bytes;

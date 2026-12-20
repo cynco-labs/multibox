@@ -4,6 +4,7 @@ import { Deferred, Effect, Fiber, Layer, Option } from "effect";
 import { vi } from "vite-plus/test";
 
 import {
+  authorizationUrl,
   claimConnectCodeInternal,
   claimRefreshInternal,
   connect,
@@ -17,6 +18,7 @@ import { freshBoatToken } from "./lib/boatAccount";
 import { BoatOAuth, BoatOAuthError, type BoatTokens } from "./lib/boatOAuth";
 import { actionContext, fakeActionCtx, fakeBoatOAuth, fakeHttpClient } from "./lib/effect.test-helper";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
+import { MULTIBOX_SERVER_ISSUER } from "./lib/serverIdentity";
 
 const mutations: Record<string, (ctx: unknown, args: never) => unknown> = {
   "boatAccounts:claimRefreshInternal": handlerOf(claimRefreshInternal),
@@ -36,6 +38,10 @@ function boatStore(tokens?: Record<string, unknown> | null) {
   });
   const ctx = fakeActionCtx((name, args) => mutations[name]!({ db }, args as never), "owner");
   return { db, ctx, context: actionContext(ctx), account: () => rows("boatAccounts")[0] };
+}
+
+function actingForOwner(store: ReturnType<typeof boatStore>) {
+  return { ...store.ctx, auth: { getUserIdentity: async () => ({ issuer: MULTIBOX_SERVER_ISSUER, subject: "owner" }) } };
 }
 
 const rotated: BoatTokens = { accessToken: "boat_new", refreshToken: "boatrt_new", expiresAt: Date.now() + 3_600_000, scope: "exec" };
@@ -179,10 +185,25 @@ describe("Boat connect", () => {
         : new Response(null, { status: 200 });
     }));
     const store = boatStore();
-    const run = handlerOf(connect)(store.ctx, { code: "c", codeVerifier: "v", redirectUri: "https://multibox.com/api/boat/callback" });
+    const run = handlerOf(connect)(actingForOwner(store), { code: "c", codeVerifier: "v", redirectUri: "https://multibox.com/api/boat/callback" });
     await expect(run).rejects.toMatchObject({ data: { code: "BOAT_SCOPES_MISSING" } });
     await expect(run).rejects.toThrow(/sandbox\.create/);
     assert.deepStrictEqual(requests, ["https://boat.dev/api/boat/oauth2/token", "https://boat.dev/api/boat/oauth2/revoke"]);
+    assert.isUndefined(store.account());
+  });
+
+  it("takes the callback address only from the web server, so a browser cannot send a victim's code elsewhere", async () => {
+    vi.stubEnv("BOAT_OAUTH_CLIENT_ID", "boatapp_1");
+    const fetchMock = vi.fn(async () => Response.json({ access_token: "boat_a", refresh_token: "boatrt_a", expires_in: 3600 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const store = boatStore();
+    const redirectUri = "https://attacker.example/steal";
+    for (const identity of [{ subject: "attacker" }, { issuer: "https://api.workos.com/user_management/client", subject: "attacker" }, null]) {
+      const ctx = { ...store.ctx, auth: { getUserIdentity: async () => identity } };
+      await expect(handlerOf(authorizationUrl)(ctx, { redirectUri, state: "s", codeChallenge: "c" })).rejects.toThrow();
+      await expect(handlerOf(connect)(ctx, { code: "victim-code", codeVerifier: "v", redirectUri })).rejects.toThrow();
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
     assert.isUndefined(store.account());
   });
 });
@@ -205,7 +226,8 @@ describe("Boat connect codes", () => {
     }));
     const store = boatStore();
     const args = { code: "c", codeVerifier: "v", redirectUri: "https://multibox.com/api/boat/callback" };
-    const results = await Promise.allSettled([handlerOf(connect)(store.ctx, args), handlerOf(connect)(store.ctx, args)]);
+    const ctx = actingForOwner(store);
+    const results = await Promise.allSettled([handlerOf(connect)(ctx, args), handlerOf(connect)(ctx, args)]);
     expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { data: { code: "BOAT_CONNECT_USED" } } });
     assert.strictEqual(requests.filter((url) => url.endsWith("/token")).length, 1);

@@ -64,14 +64,18 @@ const restoreHelpers = [
   `rm -f ${shellQuote(HELPER_BACKUP_FILE)}`,
 ].join("\n");
 
-export const removeGithubCredentialsScript = (holder: string) => locked([
-  `rm -f ${shellQuote(holderFile(holder))}`,
-  `find ${shellQuote(HOLDERS_DIR)} -type f -mmin +${STALE_HOLDER_MINUTES} -delete 2>/dev/null`,
-  `if [ -n "$(ls -A ${shellQuote(HOLDERS_DIR)} 2>/dev/null)" ]; then exit 0; fi`,
+const signOut = [
   restoreHelpers,
   `if ${ours}; then rm -f ${shellQuote(GH_HOSTS_FILE)}; fi`,
   `if [ -e ${shellQuote(GH_BACKUP_FILE)} ] && [ ! -e ${shellQuote(GH_HOSTS_FILE)} ]; then mv -f ${shellQuote(GH_BACKUP_FILE)} ${shellQuote(GH_HOSTS_FILE)}; fi`,
   `rm -rf ${shellQuote(GITHUB_DIR)}`,
+];
+
+export const removeGithubCredentialsScript = (holder: string) => locked([
+  `rm -f ${shellQuote(holderFile(holder))}`,
+  `find ${shellQuote(HOLDERS_DIR)} -type f -mmin +${STALE_HOLDER_MINUTES} -delete 2>/dev/null`,
+  `if [ -n "$(ls -A ${shellQuote(HOLDERS_DIR)} 2>/dev/null)" ]; then exit 0; fi`,
+  ...signOut,
 ]);
 
 const failed = (session: SandboxSession, message: string) =>
@@ -119,6 +123,11 @@ export const installGithubCredentials = Effect.fnUntraced(function* (
     yield* run(`rm -rf ${shellQuote(staged)}`).pipe(Effect.ignore);
     return yield* failed(session, "Could not sign the sandbox in to GitHub.");
   }
+});
+
+export const clearGithubCredentials = Effect.fnUntraced(function* (session: SandboxSession) {
+  const cleared = yield* runSandboxCommand(session, locked([`rm -rf ${shellQuote(HOLDERS_DIR)}`, ...signOut]), { cwd: SANDBOX_HOME });
+  if (cleared.exitCode !== 0) return yield* failed(session, "Could not remove the sandbox's GitHub credentials.");
 });
 
 export const removeGithubCredentials = Effect.fnUntraced(function* (session: SandboxSession, holder: string) {

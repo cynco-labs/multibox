@@ -106,4 +106,22 @@ describe("Multibox GitHub App installation access", () => {
       });
     }).pipe(Effect.provide(githubLayer(fetchMock)));
   });
+
+  it.effect("gives a fetch or clone a token that can only read contents, and a push a separate one that can write", () => {
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ id: 42 }))
+      .mockResolvedValueOnce(Response.json({ token: "read-token" }))
+      .mockResolvedValueOnce(Response.json({ id: 42 }))
+      .mockResolvedValueOnce(Response.json({ token: "write-token" }));
+    return Effect.gen(function* () {
+      const read = yield* GithubApp.use((app) => app.repositoryReadToken("acme", "widget"));
+      const write = yield* GithubApp.use((app) => app.repositoryWriteTokenForFullName("acme/widget"));
+      expect([Redacted.value(read), Redacted.value(write)]).toEqual(["read-token", "write-token"]);
+      const bodies = yield* Effect.promise(() => Promise.all([1, 3].map((call) => new Response(fetchMock.mock.calls[call]?.[1]?.body).json())));
+      expect(bodies).toEqual([
+        { repositories: ["widget"], permissions: { contents: "read" } },
+        { repositories: ["widget"], permissions: { contents: "write" } },
+      ]);
+    }).pipe(Effect.provide(githubLayer(fetchMock)));
+  });
 });

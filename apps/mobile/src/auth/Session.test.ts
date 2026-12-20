@@ -3,7 +3,7 @@ import { Deferred, Effect, Fiber, Layer, Option, Redacted } from "effect";
 import { vi } from "vite-plus/test";
 
 import type { FakeHandler, FakeRequest } from "../testing/fakeWeb";
-import { authState, awaitAuthState, layerBrowser, layerTestSession, restored, sessionJson, TestKeychain } from "../testing/session";
+import { authState, awaitAuthState, jwt, layerBrowser, layerTestSession, restored, sessionJson, TestKeychain } from "../testing/session";
 import { AuthBrowser } from "./AuthBrowser";
 import { Session, SESSION_KEY } from "./Session";
 
@@ -304,6 +304,32 @@ describe("Session sign-in and sign-out", () => {
       );
       assert.isUndefined(keychain.storedSession());
       assert.strictEqual(revokes[0]?.headers.authorization, "Bearer access-token-a");
+    }).pipe(Effect.provide(layerTestSession({ keychain, handler })));
+  });
+
+  it.effect("refreshes an expired access token so sign-out still revokes the server session", () => {
+    const keychain = new TestKeychain();
+    signedInAs(keychain, sessionJson("a", jwt(0)));
+    const requests: FakeRequest[] = [];
+    const handler: FakeHandler = (request) => {
+      requests.push(request);
+      return Effect.succeed(action(request) === "refresh"
+        ? Response.json(refreshedA)
+        : request.headers.authorization === "Bearer access-token-a-refreshed"
+          ? Response.json({ success: true })
+          : Response.json({ error: "Unauthorized" }, { status: 401 }));
+    };
+    return Effect.gen(function* () {
+      const session = yield* Session;
+      yield* restored;
+      yield* session.signOut;
+
+      assert.deepStrictEqual(requests.map(action), ["refresh", "logout"]);
+      assert.strictEqual((requests[0]?.body as { refreshToken?: string } | undefined)?.refreshToken, "refresh-token-a");
+      const state = yield* authState;
+      assert.isNull(state.session);
+      assert.isNull(state.error);
+      assert.isUndefined(keychain.storedSession());
     }).pipe(Effect.provide(layerTestSession({ keychain, handler })));
   });
 });

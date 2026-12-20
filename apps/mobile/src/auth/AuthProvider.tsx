@@ -2,6 +2,7 @@ import { Effect, Option, Redacted, Stream } from "effect";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useAppRuntime } from "../runtime";
+import { ThreadStorage } from "../storage/ThreadStorage";
 import { Session, type AuthState } from "./Session";
 
 type AuthContextValue = {
@@ -30,7 +31,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [runtime]);
 
   const signIn = useCallback(() => runtime.runPromise(Session.use((session) => session.signIn)), [runtime]);
-  const signOut = useCallback(() => runtime.runPromise(Session.use((session) => session.signOut)), [runtime]);
+  const signOut = useCallback(() => runtime.runPromise(Effect.all([
+    Session.use((session) => session.signOut),
+    ThreadStorage.use((storage) => storage.clearAll).pipe(
+      Effect.catch((error) => Effect.logWarning("Could not remove thread drafts at sign-out", error)),
+    ),
+  ], { concurrency: "unbounded", discard: true })), [runtime]);
   const getAccessToken = useCallback(
     (forceRefresh = false) =>
       runtime.runPromise(Session.use((session) => session.accessToken(forceRefresh)).pipe(

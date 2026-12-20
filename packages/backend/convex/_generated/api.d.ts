@@ -62,6 +62,7 @@ import type * as lib_threadListRow from "../lib/threadListRow.js";
 import type * as lib_threadMachine from "../lib/threadMachine.js";
 import type * as lib_threadWorkspaces from "../lib/threadWorkspaces.js";
 import type * as lib_threadWorktree from "../lib/threadWorktree.js";
+import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_userPreferences from "../lib/userPreferences.js";
 import type * as lib_userSettings from "../lib/userSettings.js";
 import type * as lib_wallpapers from "../lib/wallpapers.js";
@@ -75,6 +76,7 @@ import type * as sailAccounts from "../sailAccounts.js";
 import type * as subagents from "../subagents.js";
 import type * as threadMachineActions from "../threadMachineActions.js";
 import type * as threads from "../threads.js";
+import type * as uploads from "../uploads.js";
 import type * as userSettings from "../userSettings.js";
 import type * as wallpapers from "../wallpapers.js";
 
@@ -139,6 +141,7 @@ declare const fullApi: ApiFromModules<{
   "lib/threadMachine": typeof lib_threadMachine;
   "lib/threadWorkspaces": typeof lib_threadWorkspaces;
   "lib/threadWorktree": typeof lib_threadWorktree;
+  "lib/uploads": typeof lib_uploads;
   "lib/userPreferences": typeof lib_userPreferences;
   "lib/userSettings": typeof lib_userSettings;
   "lib/wallpapers": typeof lib_wallpapers;
@@ -152,6 +155,7 @@ declare const fullApi: ApiFromModules<{
   subagents: typeof subagents;
   threadMachineActions: typeof threadMachineActions;
   threads: typeof threads;
+  uploads: typeof uploads;
   userSettings: typeof userSettings;
   wallpapers: typeof wallpapers;
 }>;

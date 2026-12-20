@@ -1,3 +1,4 @@
+import { readUpTo } from "@multibox/shared/read-up-to";
 import { Option, Schema } from "effect";
 
 export interface GithubWebhookTarget {
@@ -20,6 +21,13 @@ function hexBytes(hex: string) {
   const bytes = new Uint8Array(32);
   for (let index = 0; index < 32; index += 1) bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
   return bytes;
+}
+
+export const MAX_WEBHOOK_BODY_BYTES = 25 * 1_024 * 1_024;
+
+export async function readWebhookBody(request: Pick<Request, "headers" | "body">, maxBytes = MAX_WEBHOOK_BODY_BYTES) {
+  const bytes = await readUpTo(request, maxBytes);
+  return bytes && new TextDecoder().decode(bytes);
 }
 
 export async function verifyGithubWebhookSignature(secret: string, body: string, header: string | null) {

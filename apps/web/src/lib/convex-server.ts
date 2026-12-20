@@ -5,6 +5,7 @@ import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { HttpServerRequest } from "effect/http";
 
+import { signServerToken } from "#/lib/server-token";
 import { optionalEnv, type WorkOSError } from "#/lib/workos-client";
 import { type Unauthorized, WorkOSSession } from "#/lib/workos-session";
 
@@ -25,7 +26,9 @@ type ConvexCall<Kind extends "query" | "mutation" | "action"> = <Ref extends Fun
 export class ConvexServer extends Context.Service<ConvexServer, {
   readonly query: ConvexCall<"query">;
   readonly mutation: ConvexCall<"mutation">;
+  readonly actingMutation: ConvexCall<"mutation">;
   readonly action: ConvexCall<"action">;
+  readonly actingAction: ConvexCall<"action">;
 }>()("@multibox/web/lib/convex-server/ConvexServer") {
   static readonly layer = Layer.effect(ConvexServer, Effect.gen(function* () {
     const session = yield* WorkOSSession;
@@ -35,9 +38,18 @@ export class ConvexServer extends Context.Service<ConvexServer, {
       onSome: Effect.succeed,
     });
 
-    const call = <A>(name: string, run: (options: { token: string; url: string }) => Promise<A>) =>
+    const actingToken = Effect.gen(function* () {
+      const auth = yield* session.requireAuth;
+      return yield* signServerToken(auth.user.id, auth.organizationId);
+    });
+
+    const call = <A>(
+      name: string,
+      run: (options: { token: string; url: string }) => Promise<A>,
+      accessToken: typeof session.accessToken = session.accessToken,
+    ) =>
       Effect.gen(function* () {
-        const token = Redacted.value(yield* session.accessToken);
+        const token = Redacted.value(yield* accessToken);
         const options = { token, url: yield* url };
         return yield* Effect.tryPromise({ try: () => run(options), catch: (cause) => ConvexCallError.fromCause(cause) });
       }).pipe(Effect.withSpan(`ConvexServer.${name}`));
@@ -45,7 +57,9 @@ export class ConvexServer extends Context.Service<ConvexServer, {
     return ConvexServer.of({
       query: (ref, args) => call("query", (options) => fetchQuery(ref, args, options)),
       mutation: (ref, args) => call("mutation", (options) => fetchMutation(ref, args, options)),
+      actingMutation: (ref, args) => call("actingMutation", (options) => fetchMutation(ref, args, options), actingToken),
       action: (ref, args) => call("action", (options) => fetchAction(ref, args, options)),
+      actingAction: (ref, args) => call("actingAction", (options) => fetchAction(ref, args, options), actingToken),
     });
   }));
 }

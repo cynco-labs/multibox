@@ -1,6 +1,7 @@
 import type { TurnMachine } from "@multibox/agent";
 import { isVideo } from "@multibox/shared/prompt-file-part";
 import { DRIVE_INSTRUCTIONS_FILE, DRIVE_SANDBOX_DIR, driveSandboxDir, formatDriveBytes } from "@multibox/shared/drive";
+import { PILOT_CREW_OUTPUT_FOLDERS } from "@multibox/shared/pilot";
 
 export interface WorkspaceContext {
   readonly workDir: string;
@@ -40,7 +41,9 @@ function driveLines(machine: WorkspaceContext["machine"]) {
   const scopes = [
     `${driveSandboxDir(root, "personal")} (the user's, in every project)`,
     `${driveSandboxDir(root, "project")} (this project's)`,
-    ...(pilotRole ? [`${driveSandboxDir(root, "pilot")} (shared by the Pilot and its crew)`] : []),
+    ...(pilotRole === "crew"
+      ? [`${driveSandboxDir(root, "pilot")} (the Pilot's; you can save only under ${PILOT_CREW_OUTPUT_FOLDERS.map((folder) => `${folder}/`).join(", ")})`]
+      : pilotRole ? [`${driveSandboxDir(root, "pilot")} (shared by the Pilot and its crew)`] : []),
   ];
   return [
     `Multibox Drive keeps files outside Git across threads: ${scopes.join(", ")}. Each drive's ${DRIVE_INSTRUCTIONS_FILE} holds instructions for its scope and its skills live at skills/<name>/SKILL.md. Edit files there when the user asks to save something to Drive; changes save when this turn ends. Never commit ${DRIVE_SANDBOX_DIR}.`,

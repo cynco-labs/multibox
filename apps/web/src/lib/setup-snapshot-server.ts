@@ -11,11 +11,11 @@ import {
 } from "@multibox/agent/sandbox";
 import { api } from "@multibox/backend/convex/_generated/api";
 import { multiboxSandboxLabels } from "@multibox/backend/convex/lib/sandboxIdentity";
-import { Clock, Effect, Option } from "effect";
+import { Clock, Effect } from "effect";
 
 import { asServer } from "#/lib/autopilot-server";
 import { ConvexServer } from "#/lib/convex-server";
-import { currentUserGithubToken, GithubApp } from "#/lib/github-oauth-server";
+import { projectRepositoryReadToken } from "#/lib/github-oauth-server";
 import { openSandboxRepo } from "#/lib/sandbox-git-server";
 import { setupScriptHash } from "#/lib/thread-checkout-server";
 
@@ -34,9 +34,7 @@ export const buildSetupSnapshot = Effect.fn("buildSetupSnapshot")(function* (req
 
   const path = projectRepositoryPath(project);
   const parent = path.slice(0, path.lastIndexOf("/")) || SANDBOX_HOME;
-  const token = Option.getOrUndefined(yield* Effect.option(
-    GithubApp.use((app) => app.repositoryTokenForFullName(project.repoFullName)).pipe(Effect.catch(() => currentUserGithubToken)),
-  ));
+  const token = yield* projectRepositoryReadToken(project);
 
   const built = yield* Effect.scoped(Effect.gen(function* () {
     const builder = yield* Effect.acquireRelease(

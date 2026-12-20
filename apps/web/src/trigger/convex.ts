@@ -5,8 +5,7 @@ import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex
 import { ConvexError } from "convex/values";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 
-import { actingWithBoat } from "#/lib/boat-credentials";
-import { actingWithSail } from "#/lib/sail-credentials";
+import { actingWithBoat, actingWithSail } from "#/lib/sandbox-credentials";
 import { optionalEnv } from "#/lib/workos-client";
 
 export class PersistenceGrantInvalid extends Schema.TaggedError<PersistenceGrantInvalid>()("PersistenceGrantInvalid", {}) {
