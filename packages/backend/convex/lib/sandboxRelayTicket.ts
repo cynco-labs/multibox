@@ -5,7 +5,7 @@ import { ClientError } from "./errors";
 export const SANDBOX_RELAY_PATH = "/api/sandbox-relay";
 export const SANDBOX_DESKTOP_PATH = "/sandbox-desktop";
 export const RELAY_TICKET_TTL_MS = 60_000;
-export const DESKTOP_VNC_PORT = 5_900;
+export const DESKTOP_VNC_PORT = 5_999;
 
 export const RelayGrant = Schema.Struct({
   sandboxId: Schema.String,

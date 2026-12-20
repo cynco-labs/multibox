@@ -10,6 +10,7 @@ import { useAppearance, useCodeText } from "#/lib/appearance";
 import { usePalette } from "#/lib/palette";
 import { relaySocketUrl } from "#/lib/sandbox-relay";
 import { reloadForStaleChunk } from "#/lib/stale-chunk-reload";
+import { userErrorMessage } from "#/lib/user-error-message";
 import { useLatestRef } from "#/lib/use-latest-ref";
 
 import { SandboxPausedPrompt } from "./sandbox-paused-prompt";
@@ -112,7 +113,7 @@ export function SandboxTerminalView({ projectId, threadId, active, agentRunning 
         reloadForStaleChunk(cause);
         clearTimeout(requestTimer);
         setConnection(undefined);
-        setError(cause instanceof Error ? cause.message : "Could not open the terminal.");
+        setError(userErrorMessage(cause, "Could not open the terminal."));
         setLoading(false);
       });
 

@@ -30,42 +30,55 @@ const TTYD_SHA256 = {
 
 const DESKTOP_DISPLAY = ":99";
 const DESKTOP_START_TIMEOUT_SECONDS = 300;
-const DESKTOP_PACKAGES = "xvfb x11vnc openbox xterm procps fonts-dejavu-core";
+const DESKTOP_PACKAGES = "xvfb x11vnc openbox xterm fonts-dejavu-core";
+
+const DESKTOP_STATE = "/tmp/.multibox";
+const DESKTOP_DISPLAY_NUMBER = DESKTOP_DISPLAY.slice(1);
 
 export const desktopCommand = `set -eu
 missing() {
-  for tool in Xvfb x11vnc openbox xterm pgrep; do command -v "$tool" >/dev/null 2>&1 || return 0; done
+  for tool in Xvfb x11vnc openbox xterm; do command -v "$tool" >/dev/null 2>&1 || return 0; done
   return 1
 }
-mkdir -p /tmp/.multibox
-exec 9>/tmp/.multibox/desktop.lock
+running() {
+  [ -f ${DESKTOP_STATE}/$1.pid ] && kill -0 "$(cat ${DESKTOP_STATE}/$1.pid)" 2>/dev/null
+}
+launch() {
+  name=$1
+  shift
+  setsid "$@" </dev/null >${DESKTOP_STATE}/$name.log 2>&1 9>&- &
+  echo $! >${DESKTOP_STATE}/$name.pid
+}
+mkdir -p ${DESKTOP_STATE}
+exec 9>${DESKTOP_STATE}/desktop.lock
 flock 9
 if missing; then
   export DEBIAN_FRONTEND=noninteractive
-  if ! { apt-get update -qq && apt-get install -y -qq --no-install-recommends ${DESKTOP_PACKAGES}; } >/tmp/.multibox/desktop-install.log 2>&1; then
+  if ! { apt-get update -qq && apt-get install -y -qq --no-install-recommends ${DESKTOP_PACKAGES}; } >${DESKTOP_STATE}/desktop-install.log 2>&1; then
     echo "Could not install the desktop packages:" >&2
-    tail -n 20 /tmp/.multibox/desktop-install.log >&2
+    tail -n 20 ${DESKTOP_STATE}/desktop-install.log >&2
     exit 1
   fi
 fi
 export DISPLAY=${DESKTOP_DISPLAY} HOME=${SANDBOX_HOME}
-if ! pgrep -x Xvfb >/dev/null; then
-  setsid Xvfb ${DESKTOP_DISPLAY} -screen 0 1920x1080x24 -nolisten tcp </dev/null >/tmp/.multibox/xvfb.log 2>&1 9>&- &
-  for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X${DESKTOP_DISPLAY.slice(1)} ] && break; sleep 0.1; done
+if ! running xvfb; then
+  rm -f /tmp/.X${DESKTOP_DISPLAY_NUMBER}-lock /tmp/.X11-unix/X${DESKTOP_DISPLAY_NUMBER}
+  launch xvfb Xvfb ${DESKTOP_DISPLAY} -screen 0 1920x1080x24 -nolisten tcp
+  for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X${DESKTOP_DISPLAY_NUMBER} ] && break; sleep 0.1; done
 fi
-if ! pgrep -x openbox >/dev/null; then
-  setsid openbox </dev/null >/tmp/.multibox/openbox.log 2>&1 9>&- &
-  (cd ${SANDBOX_HOME} && setsid xterm </dev/null >/dev/null 2>&1 9>&- &)
+if ! running openbox; then
+  launch openbox openbox
+  (cd ${SANDBOX_HOME} && launch xterm xterm)
 fi
-if ! pgrep -x x11vnc >/dev/null; then
-  setsid x11vnc -display ${DESKTOP_DISPLAY} -localhost -rfbport ${DESKTOP_VNC_PORT} -forever -shared -nopw -quiet </dev/null >/tmp/.multibox/x11vnc.log 2>&1 9>&- &
+if ! running x11vnc; then
+  launch x11vnc x11vnc -display ${DESKTOP_DISPLAY} -localhost -rfbport ${DESKTOP_VNC_PORT} -forever -shared -nopw -quiet
 fi
 for _ in $(seq 1 100); do
   if bash -c 'exec 3<>/dev/tcp/127.0.0.1/${DESKTOP_VNC_PORT}' 2>/dev/null; then exit 0; fi
   sleep 0.1
 done
 echo "The desktop did not start." >&2
-tail -n 20 /tmp/.multibox/xvfb.log /tmp/.multibox/x11vnc.log >&2 || true
+tail -n 20 ${DESKTOP_STATE}/xvfb.log ${DESKTOP_STATE}/x11vnc.log >&2 || true
 exit 1`;
 
 export interface DesktopPreview {
