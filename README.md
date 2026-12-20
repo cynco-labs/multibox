@@ -6,7 +6,7 @@ Multibox is a cloud coding agent for web and mobile. Each thread gets its own cl
 
 [multibox.cynco.ai](https://multibox.cynco.ai)
 
-![A Multibox thread with the agent's summary, its diff and the pull request it opened](apps/web/public/images/landing/app-thread.webp)
+![A Multibox thread with the agent's summary, its diff and the pull request it opened](docs/images/multibox-thread.webp)
 
 ## What it does
 
