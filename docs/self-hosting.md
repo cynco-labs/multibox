@@ -102,7 +102,7 @@ R2 stores uploaded images and screenshots. Create a bucket and an API token with
 
 ### Trigger.dev
 
-Create a project and set `TRIGGER_PROJECT_REF` in `apps/web/.env`. The Trigger.dev CLI fails without it.
+Create a project and set `TRIGGER_PROJECT_REF` to its ref in `apps/web/.env` and in the Trigger.dev production environment. `trigger.config.ts` throws without it, and deployed workers load that file too, so a deploy fails at indexing if the production environment lacks it.
 
 ## Deploy
 
