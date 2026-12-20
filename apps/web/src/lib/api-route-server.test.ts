@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -17,7 +17,7 @@ import { Effect } from "effect";
 import { Route as MobileAuthRoute } from "#/routes/api/mobile/auth";
 import { Route as HarnessStatusRoute } from "#/routes/api/harness/status";
 import { Route as ThreadRoute } from "#/routes/api/project/$projectId/thread/$threadId";
-import { cachedJsonResponse, loadThread, PRIVATE_REVALIDATE_CACHE_CONTROL, runRoute } from "./api-route-server";
+import { ApiError, cachedJsonResponse, loadThread, orApiError, PRIVATE_REVALIDATE_CACHE_CONTROL, runRoute } from "./api-route-server";
 
 beforeAll(() => vi.stubEnv("VITE_CONVEX_URL", "https://multibox-test.convex.cloud"));
 afterAll(() => vi.unstubAllEnvs());
@@ -132,5 +132,51 @@ describe("API request boundaries", () => {
     );
     expect(changed.status).toBe(200);
     expect(changed.headers.get("etag")).not.toBe(etag);
+  });
+});
+
+describe("server error logs", () => {
+  const url = "https://multibox.test/api/harness/keys";
+  const errorLogs = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.map((args) => args.map(String).join(" ")).filter((line) => line.includes("ERROR"));
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("logs a failure answered with a 5xx with its method, path and cause", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const response = await runRoute(new Request(url, { method: "POST" }), Effect.fail(new Error("private provider detail")), {
+      status: 502, code: "PROVIDER_FAILED", message: "Provider unavailable.",
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ code: "PROVIDER_FAILED", error: "Provider unavailable." });
+    const [line, ...rest] = errorLogs(log);
+    expect(rest).toEqual([]);
+    expect(line).toContain("POST /api/harness/keys failed with 502");
+    expect(line).toContain("private provider detail");
+  });
+
+  it("keeps the original error when a route maps it to a 5xx itself, and logs a 5xx a route returns", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const mapped = await runRoute(new Request(url), Effect.fail(new Error("disk full")).pipe(
+      orApiError({ status: 502, code: "READ_FAILED", message: "Could not read." }),
+    ));
+    expect(mapped.status).toBe(502);
+    expect(errorLogs(log)[0]).toContain("disk full");
+
+    const returned = await runRoute(new Request(url), Effect.succeed(new Response(null, { status: 503 })));
+    expect(returned.status).toBe(503);
+    expect(errorLogs(log)[1]).toContain("GET /api/harness/keys failed with 503");
+  });
+
+  it("logs nothing for expected 4xx answers", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const answers = await Promise.all([
+      runRoute(new Request(url), Effect.fail(new ApiError({ status: 404, code: "PROJECT_NOT_FOUND", message: "Project not found." }))),
+      runRoute(new Request("https://multibox.test/api/project/project-1/thread/thread-1"),
+        Effect.as(loadThread({ projectId: "project-1", threadId: "thread-1" }), Response.json({}))),
+      runRoute(new Request(url), Effect.succeed(Response.json({ error: "Invalid." }, { status: 400 }))),
+    ]);
+    expect(answers.map(({ status }) => status)).toEqual([404, 401, 400]);
+    expect(errorLogs(log)).toEqual([]);
   });
 });
