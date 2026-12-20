@@ -1,5 +1,4 @@
 import { api } from "@multibox/backend/convex/_generated/api";
-import { API_KEY_BACKENDS } from "@multibox/shared/sandbox-backends";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@multibox/ui/components/dialog";
 import {
   DropdownMenu,
@@ -49,7 +48,7 @@ import { DEFAULT_SETTINGS_TAB, type SettingsTab } from "./settings-tab";
 import { SettingsHarnessKeys } from "./settings-harness-keys";
 import { SettingsProject } from "./settings-project";
 import { SettingsProjects } from "./settings-projects";
-import { ApiKeyAccountSettings, DefaultSandboxSettings, SandboxAccountSettings, SandboxCleanupSettings } from "./settings-sandboxes";
+import { SandboxCleanupSettings, SandboxProviderSettings } from "./settings-sandboxes";
 import { SettingsSelect } from "./settings-select";
 
 interface SettingsTabDefinition {
@@ -416,39 +415,16 @@ function SandboxSettings() {
   const keyStatus = useQuery(api.sandboxKeys.status, {});
   const saveKey = useAction(api.sandboxKeys.save);
   const removeKey = useMutation(api.sandboxKeys.remove);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-
-  const run = async (change: () => Promise<unknown>, failure: string) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await change();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : failure);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="flex flex-col gap-8">
-      <SandboxAccountSettings
-        status={boatStatus}
-        busy={busy}
-        error={error}
-        onDisconnect={() => void run(() => disconnectBoat({}), "Could not disconnect Boat.")}
+      <SandboxProviderSettings
+        boat={boatStatus}
+        keys={keyStatus}
+        onDisconnectBoat={() => disconnectBoat({})}
+        onSaveKey={(backend, apiKey) => saveKey({ backend, apiKey })}
+        onRemoveKey={(backend) => removeKey({ backend })}
       />
-      <DefaultSandboxSettings keys={keyStatus} />
-      {API_KEY_BACKENDS.map((backend) => (
-        <ApiKeyAccountSettings
-          key={backend}
-          backend={backend}
-          status={keyStatus?.[backend]}
-          onSave={(apiKey) => saveKey({ backend, apiKey })}
-          onRemove={() => removeKey({ backend })}
-        />
-      ))}
       <SandboxCleanupSettings />
     </div>
   );

@@ -6,19 +6,20 @@ import {
   type SandboxBackendName,
 } from "@multibox/shared/sandbox-backends";
 import { Popover, PopoverContent, PopoverTrigger } from "@multibox/ui/components/popover";
-import { Check, ChevronDown, Sailboat } from "@multibox/ui/components/icons";
+import { Check, ChevronDown } from "@multibox/ui/components/icons";
 import { cn } from "@multibox/ui/lib/utils";
 import { useConvexAuth, useQuery } from "convex/react";
 import { useState } from "react";
 
+import { SandboxProviderTile } from "#/components/icons/sandbox-provider-logo";
 import { ghostPickerClassName } from "#/components/new-thread/new-thread-canvas";
 import { useUserPreferences } from "#/lib/user-preferences";
 
 const DESCRIPTIONS: Record<SandboxBackendName, string> = {
-  boat: "Live desktop, browser, terminal and previews.",
-  sail: "Runs on your Sail account. No desktop or previews.",
-  boxcompute: "Runs on your BoxCompute account. No desktop, previews or forks.",
-  bruny: "Runs on your Bruny account. No desktop, previews or forks.",
+  boat: "Desktop, browser, terminal and previews",
+  sail: "Forks and snapshots, no desktop",
+  boxcompute: "Persistent disk, no desktop or forks",
+  bruny: "Pauses when idle, no desktop or forks",
 };
 
 export function useSandboxBackendChoice() {
@@ -46,7 +47,7 @@ export function EnvironmentPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger type="button" aria-label={`Sandbox: ${name}`} className={ghostPickerClassName}>
-        <Sailboat className="size-3.5 shrink-0 opacity-80" aria-hidden="true" />
+        <SandboxProviderTile backend={backend} size="xs" />
         <span className="truncate">{name}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
       </PopoverTrigger>
@@ -63,19 +64,21 @@ export function EnvironmentPicker({
                 setOpen(false);
               }}
               className={cn(
-                "flex items-start gap-2 rounded-md px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]",
+                "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]",
+                option === backend && "bg-foreground/[0.04]",
               )}
             >
+              <SandboxProviderTile backend={option} size="md" />
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] text-foreground">{SANDBOX_BACKEND_LABELS[option]}</span>
                 <span className="block text-[11px] text-muted-foreground">{DESCRIPTIONS[option]}</span>
               </span>
-              {option === backend ? <Check className="mt-0.5 size-3.5 shrink-0 text-foreground/80" aria-hidden="true" /> : null}
+              {option === backend ? <Check className="size-3.5 shrink-0 text-foreground/80" aria-hidden="true" /> : null}
             </button>
           ))}
         </div>
-        <p className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted-foreground">
-          Every thread boots its own machine when you send a prompt. Add API keys for other providers in Settings, Sandboxes.
+        <p className="mt-1 border-t border-border/60 px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground">
+          Each thread boots its own machine. Connect more providers in Settings, Sandboxes.
         </p>
       </PopoverContent>
     </Popover>

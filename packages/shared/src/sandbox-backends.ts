@@ -35,3 +35,7 @@ export const nativeSandboxId = (backend: ApiKeyBackend, id: string) =>
   id.startsWith(ID_PREFIXES[backend]) ? id.slice(ID_PREFIXES[backend].length) : id;
 
 export const isApiKeyBackend = (backend: SandboxBackendName): backend is ApiKeyBackend => backend !== "boat";
+
+export function threadSandboxBackend(thread: { sandboxBackend?: SandboxBackendName; sandboxId?: string }) {
+  return thread.sandboxBackend ?? (thread.sandboxId ? sandboxBackendOf(thread.sandboxId) : undefined);
+}
