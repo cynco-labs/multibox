@@ -37,7 +37,7 @@
     "test": "vp test run"
   },
   "dependencies": {
-    "ai": "^7.0.183",
+    "ai": "^7.0.189",
     "diff": "^9.0.0",
     "effect": "catalog:"
   },
