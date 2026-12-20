@@ -28,6 +28,7 @@ import {
 import { useState } from "react";
 
 import { WorkOSUserButton } from "#/components/auth/workos-user-button";
+import { DeleteAccountRow } from "#/components/settings/settings-delete-account";
 import { SettingsGithub } from "#/components/settings/settings-github";
 import { SettingsRow, SettingsSection } from "#/components/settings/settings-section";
 import { SIDEBAR_PAGE_DISPLAY } from "#/lib/sidebar-pages";
@@ -65,7 +66,7 @@ const SETTINGS_TABS = [
     label: "General",
     group: "Account",
     description: "Interface, input, and your account.",
-    keywords: "interface sidebar pages scroll input enter keyboard queue interrupt newline account sign out profile",
+    keywords: "interface sidebar pages scroll input enter keyboard queue interrupt newline account sign out profile delete account",
     icon: Sliders,
   },
   {
@@ -265,6 +266,7 @@ function GeneralSettings() {
             Sign out
           </button>
         </SettingsRow>
+        <DeleteAccountRow />
       </SettingsSection>
     </div>
   );

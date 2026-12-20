@@ -48,6 +48,14 @@ export const consumeRateLimit = Effect.fnUntraced(function* (name: RateLimitName
   if (!status.ok) return yield* rateLimited(name, status.retryAfter);
 });
 
+const isRateLimitName = (name: string): name is RateLimitName => name in RATE_LIMITS;
+
+export const USER_RATE_LIMITS = Object.keys(RATE_LIMITS).filter(isRateLimitName).filter((name) => name !== "githubWebhook");
+
+export const resetUserRateLimits = Effect.fnUntraced(function* (key: string) {
+  yield* Effect.forEach(USER_RATE_LIMITS, (name) => withMutationCtx((ctx) => rateLimiter.reset(ctx, name, { key })), { discard: true });
+});
+
 export const checkRateLimit = Effect.fnUntraced(function* (name: RateLimitName, key: string) {
   const status = yield* withQueryCtx((ctx) => rateLimiter.check(ctx, name, { key }));
   if (!status.ok) return yield* rateLimited(name, status.retryAfter);

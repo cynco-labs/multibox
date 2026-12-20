@@ -40,9 +40,13 @@ export class TriggerError extends Schema.TaggedError<TriggerError>()("TriggerErr
 export const triggerCall = <A>(evaluate: (signal: AbortSignal) => PromiseLike<A>) =>
   Effect.tryPromise({ try: evaluate, catch: (cause) => TriggerError.fromCause(cause) });
 
+const ACTIVE_RUN_STATUSES = ["PENDING_VERSION", "DELAYED", "QUEUED", "DEQUEUED", "EXECUTING", "WAITING"] as const;
+const MAX_LISTED_RUNS = 100;
+
 export class TriggerRuns extends Context.Service<TriggerRuns, {
   retrieve(runId: string): Effect.Effect<Option.Option<TriggerAgentRun>, TriggerError>;
   cancel(runId: string): Effect.Effect<void, TriggerError>;
+  listActive(tag: string): Effect.Effect<ReadonlyArray<string>, TriggerError>;
 }>()("@multibox/web/lib/trigger-agent-run-server/TriggerRuns") {
   static readonly layer = Layer.succeed(TriggerRuns, TriggerRuns.of({
     retrieve: (runId) => triggerCall(() => runs.retrieve(runId)).pipe(
@@ -55,6 +59,14 @@ export class TriggerRuns extends Context.Service<TriggerRuns, {
       Effect.catchIf((error) => error.notFound, () => Effect.void),
       Effect.withSpan("TriggerRuns.cancel"),
     ),
+    listActive: (tag) => triggerCall(async () => {
+      const runIds: string[] = [];
+      for await (const run of runs.list({ tag, status: [...ACTIVE_RUN_STATUSES], taskIdentifier: AGENT_TASK_ID })) {
+        runIds.push(run.id);
+        if (runIds.length >= MAX_LISTED_RUNS) break;
+      }
+      return runIds;
+    }).pipe(Effect.withSpan("TriggerRuns.listActive")),
   }));
 }
 

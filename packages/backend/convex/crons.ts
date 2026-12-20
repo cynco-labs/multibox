@@ -12,4 +12,6 @@ crons.interval("remove uploads that were never kept or grew past their limit", {
 
 crons.daily("delete run outcomes older than 7 days", { hourUTC: 3 }, internal.runOutcomes.pruneInternal);
 
+crons.interval("resume account deletions that stopped", { minutes: 10 }, internal.accountDeletion.resumeStalledInternal);
+
 export default crons;

@@ -190,6 +190,7 @@ describe("GitHub App user OAuth calls", () => {
   const requests: Array<{ url: string; method: string; body: string }> = [];
   const reply = (url: string) => {
     if (url.endsWith("/login/oauth/access_token")) return Response.json({ error: "bad_refresh_token", error_description: "The refresh token passed is incorrect or expired." });
+    if (url.endsWith("/applications/Iv1.client/grant")) return new Response(null, { status: 204 });
     if (url.endsWith("/applications/Iv1.client/token")) {
       return new Response(null, { status: requests.filter((request) => request.url === url).length > 1 ? 422 : 204 });
     }
@@ -212,9 +213,15 @@ describe("GitHub App user OAuth calls", () => {
     const rejected = yield* Effect.flip(oauth.refresh("ghr_spent"));
     assert.strictEqual(rejected._tag, "GithubRefreshRejected");
 
-    yield* oauth.revoke("ghu_old");
+    yield* oauth.revoke("ghu_old", "token");
     assert.deepInclude(requests[1], { url: "https://api.github.com/applications/Iv1.client/token", method: "DELETE", body: JSON.stringify({ access_token: "ghu_old" }) });
-    const refused = yield* Effect.flip(oauth.revoke("ghu_old"));
+    const refused = yield* Effect.flip(oauth.revoke("ghu_old", "token"));
     assert.strictEqual(refused._tag, "GithubConnectionError");
+  }).pipe(Effect.provide(oauthLayer)));
+
+  it.effect("revokes the whole grant when the account is deleted", () => Effect.gen(function* () {
+    const oauth = yield* GithubAppUserOAuth;
+    yield* oauth.revoke("ghu_last", "grant");
+    assert.deepInclude(requests.at(-1), { url: "https://api.github.com/applications/Iv1.client/grant", method: "DELETE", body: JSON.stringify({ access_token: "ghu_last" }) });
   }).pipe(Effect.provide(oauthLayer)));
 });

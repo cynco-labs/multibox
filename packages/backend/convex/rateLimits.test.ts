@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { api, internal } from "./_generated/api";
 import { runMutationHandler } from "./lib/functions";
-import { consumeRateLimit, RATE_LIMITS } from "./lib/rateLimits";
+import { consumeRateLimit, RATE_LIMITS, resetUserRateLimits } from "./lib/rateLimits";
 import { MULTIBOX_SERVER_ISSUER, MULTIBOX_SERVER_SUBJECT } from "./lib/serverIdentity";
 import schema from "./schema";
 
@@ -154,5 +154,21 @@ describe("route limits", () => {
     await t.run((ctx) => runMutationHandler(ctx, consumeRateLimit("agentTurn", "owner", RATE_LIMITS.agentTurn.capacity)));
     await expect(owner.query(api.rateLimits.checkAgentTurn, {})).rejects.toMatchObject(limited("agentTurn"));
     await t.withIdentity({ subject: "other" }).query(api.rateLimits.checkAgentTurn, {});
+  });
+});
+
+describe("resetting a user's limits", () => {
+  it("restores the user's full allowance and leaves other users' counts alone", async () => {
+    const t = setup();
+    const owner = t.withIdentity({ subject: "owner" });
+    const other = t.withIdentity({ subject: "other" });
+    const spend = (key: string) => t.run((ctx) => runMutationHandler(ctx, consumeRateLimit("agentTurn", key, RATE_LIMITS.agentTurn.capacity)));
+    await spend("owner");
+    await spend("other");
+
+    await t.run((ctx) => runMutationHandler(ctx, resetUserRateLimits("owner")));
+
+    await owner.query(api.rateLimits.checkAgentTurn, {});
+    await expect(other.query(api.rateLimits.checkAgentTurn, {})).rejects.toMatchObject(limited("agentTurn"));
   });
 });

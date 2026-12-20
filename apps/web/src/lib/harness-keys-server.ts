@@ -57,6 +57,8 @@ export const selectOpenAISource = (userId: string, source: "key" | "chatgpt") =>
 const KEY_PREFIXES: Record<AgentProvider, string> = { anthropic: "sk-ant-", openai: "sk-" };
 const MAX_KEY_LENGTH = 512;
 
+export const forgetHarnessKeys = (userId: string) => store.remove(userId);
+
 export const readHarnessKeys = (userId: string) =>
   Effect.map(store.get(userId), Option.getOrElse((): HarnessKeys => ({})));
 

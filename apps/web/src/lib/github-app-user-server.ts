@@ -52,11 +52,13 @@ const grants = vaultStore("github-app-user", GithubAppUserGrant);
 const authorizeStates = vaultStore("github-app-user-state", Schema.Struct({ userId: Schema.String, returnTo: Schema.String }));
 const AUTHORIZE_STATE_TTL = Duration.minutes(10);
 
+export type GithubRevocation = "token" | "grant";
+
 export class GithubAppUserOAuth extends Context.Service<GithubAppUserOAuth, {
   authorizeUrl(state: string, redirectUri: string): Effect.Effect<string, GithubConnectionError>;
   exchangeCode(code: string, redirectUri: string): Effect.Effect<GithubUserTokenPair, GithubConnectionError | GithubRequestError>;
   refresh(refreshToken: string): Effect.Effect<GithubUserTokenPair, GithubConnectionError | GithubRequestError | GithubRefreshRejected>;
-  revoke(accessToken: string): Effect.Effect<void, GithubConnectionError | GithubRequestError>;
+  revoke(accessToken: string, scope: GithubRevocation): Effect.Effect<void, GithubConnectionError | GithubRequestError>;
 }>()("@multibox/web/lib/github-app-user-server/GithubAppUserOAuth") {
   static readonly layer = Layer.effect(GithubAppUserOAuth, Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
@@ -115,17 +117,17 @@ export class GithubAppUserOAuth extends Context.Service<GithubAppUserOAuth, {
           ? new GithubRefreshRejected({ message: error.message })
           : new GithubConnectionError({ message: error.message }))),
       ),
-      revoke: Effect.fn("GithubAppUserOAuth.revoke")(function* (accessToken) {
+      revoke: Effect.fn("GithubAppUserOAuth.revoke")(function* (accessToken, scope) {
         const { clientId, clientSecret } = yield* credentials;
         const response = yield* client.execute(
-          HttpClientRequest.delete(`https://api.github.com/applications/${encodeURIComponent(clientId)}/token`).pipe(
+          HttpClientRequest.delete(`https://api.github.com/applications/${encodeURIComponent(clientId)}/${scope}`).pipe(
             HttpClientRequest.acceptJson,
             HttpClientRequest.basicAuth(clientId, Redacted.value(clientSecret)),
             HttpClientRequest.bodyJsonUnsafe({ access_token: accessToken }),
           ),
         ).pipe(Effect.catchTag("HttpClientError", (cause) => Effect.fail(new GithubRequestError({ message: cause.message, cause }))));
         if (response.status !== 204) {
-          return yield* new GithubConnectionError({ message: `GitHub did not revoke the token (HTTP ${response.status}).` });
+          return yield* new GithubConnectionError({ message: `GitHub did not revoke the ${scope} (HTTP ${response.status}).` });
         }
       }),
     });
@@ -260,7 +262,9 @@ const keepUnderClaim = Effect.fnUntraced(function* (userId: string, claimId: str
 const forgetClaimed = (userId: string, claimId: string) =>
   grants.removeIf(userId, (stored) => stored.refreshClaim?.id === claimId);
 
-export const disconnectGithubAppUser = Effect.fn("disconnectGithubAppUser")(function* (userId: string) {
+export const forgetGithubAppUser = (userId: string) => grants.remove(userId);
+
+export const disconnectGithubAppUser = Effect.fn("disconnectGithubAppUser")(function* (userId: string, scope: GithubRevocation = "token") {
   const acquired = yield* acquireClaim(userId, () => true);
   if (!acquired.claimed) {
     yield* grants.removeIf(userId, (stored) => stored.reconnect === true);
@@ -283,7 +287,7 @@ export const disconnectGithubAppUser = Effect.fn("disconnectGithubAppUser")(func
     grant = { ...grant, ...refreshed.value };
   }
   const revoking = yield* keepUnderClaim(userId, claimId, grant).pipe(Effect.onError(() => release(grant)));
-  yield* GithubAppUserOAuth.use((oauth) => oauth.revoke(revoking.accessToken)).pipe(
+  yield* GithubAppUserOAuth.use((oauth) => oauth.revoke(revoking.accessToken, scope)).pipe(
     Effect.timeoutOrElse({ duration: REFRESH_TIMEOUT, orElse: () => Effect.fail(busy()) }),
     Effect.onError(() => release(revoking)),
   );

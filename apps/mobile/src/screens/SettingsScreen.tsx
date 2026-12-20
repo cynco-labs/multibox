@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthProvider";
 import { AnthropicIcon } from "../components/AnthropicIcon";
 import { BoatIcon } from "../components/BoatIcon";
+import { DeleteAccount } from "../components/DeleteAccount";
 import { GitHubIcon } from "../components/GitHubIcon";
 import { OpenAIIcon } from "../components/OpenAIIcon";
 import { SheetSectionTitle } from "../components/SheetList";
@@ -49,6 +50,7 @@ export function SettingsScreen({ navigation }: Props) {
         styles.content,
         { backgroundColor: theme.screen, paddingBottom: Math.max(insets.bottom, 12) + 28 },
       ]}
+      keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       <ProfileCard />
@@ -72,6 +74,8 @@ export function SettingsScreen({ navigation }: Props) {
         <LogOut color={theme.danger} size={18} />
         <Text style={[styles.signOutText, { color: theme.danger }]}>Sign out</Text>
       </Pressable>
+
+      <DeleteAccount />
     </ScrollView>
   );
 }

@@ -1,6 +1,7 @@
 import { Effect, Option, Redacted, Stream } from "effect";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { deleteAccount as deleteWebAccount } from "../api/account";
 import { useAppRuntime } from "../runtime";
 import { ThreadStorage } from "../storage/ThreadStorage";
 import { Session, type AuthState } from "./Session";
@@ -11,12 +12,17 @@ type AuthContextValue = {
   authError: string | null;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: (confirmation: string) => Promise<void>;
   getAccessToken: (forceRefresh?: boolean) => Promise<string | null>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const initialState: AuthState = { loading: true, session: null, error: null };
+
+const clearThreadDrafts = ThreadStorage.use((storage) => storage.clearAll).pipe(
+  Effect.catch((error) => Effect.logWarning("Could not remove thread drafts at sign-out", error)),
+);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const runtime = useAppRuntime();
@@ -33,10 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(() => runtime.runPromise(Session.use((session) => session.signIn)), [runtime]);
   const signOut = useCallback(() => runtime.runPromise(Effect.all([
     Session.use((session) => session.signOut),
-    ThreadStorage.use((storage) => storage.clearAll).pipe(
-      Effect.catch((error) => Effect.logWarning("Could not remove thread drafts at sign-out", error)),
-    ),
+    clearThreadDrafts,
   ], { concurrency: "unbounded", discard: true })), [runtime]);
+  const deleteAccount = useCallback(
+    (confirmation: string) => runtime.runPromise(deleteWebAccount(confirmation).pipe(Effect.andThen(clearThreadDrafts))),
+    [runtime],
+  );
   const getAccessToken = useCallback(
     (forceRefresh = false) =>
       runtime.runPromise(Session.use((session) => session.accessToken(forceRefresh)).pipe(
@@ -46,8 +54,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ session: state.session, isLoading: state.loading, authError: state.error, signIn, signOut, getAccessToken }),
-    [getAccessToken, signIn, signOut, state],
+    () => ({ session: state.session, isLoading: state.loading, authError: state.error, signIn, signOut, deleteAccount, getAccessToken }),
+    [deleteAccount, getAccessToken, signIn, signOut, state],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

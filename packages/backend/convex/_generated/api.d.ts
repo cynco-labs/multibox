@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as accountDeletion from "../accountDeletion.js";
+import type * as accountDeletionActions from "../accountDeletionActions.js";
 import type * as agentMetrics from "../agentMetrics.js";
 import type * as autopilot from "../autopilot.js";
 import type * as boatAccounts from "../boatAccounts.js";
@@ -15,6 +17,7 @@ import type * as crons from "../crons.js";
 import type * as drive from "../drive.js";
 import type * as http from "../http.js";
 import type * as imageUploads from "../imageUploads.js";
+import type * as lib_accountDeletion from "../lib/accountDeletion.js";
 import type * as lib_action from "../lib/action.js";
 import type * as lib_agentMetrics from "../lib/agentMetrics.js";
 import type * as lib_agentModels from "../lib/agentModels.js";
@@ -91,6 +94,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accountDeletion: typeof accountDeletion;
+  accountDeletionActions: typeof accountDeletionActions;
   agentMetrics: typeof agentMetrics;
   autopilot: typeof autopilot;
   boatAccounts: typeof boatAccounts;
@@ -98,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   drive: typeof drive;
   http: typeof http;
   imageUploads: typeof imageUploads;
+  "lib/accountDeletion": typeof lib_accountDeletion;
   "lib/action": typeof lib_action;
   "lib/agentMetrics": typeof lib_agentMetrics;
   "lib/agentModels": typeof lib_agentModels;

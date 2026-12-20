@@ -79,5 +79,11 @@ export function vaultStore<A, I>(scope: string, schema: Schema.Codec<A, I>) {
   const take = (key: string, matches: (value: A) => boolean = () => true) => read(key, matches);
   const removeIf = (key: string, matches: (value: A) => boolean) => Effect.map(read(key, matches), Option.isSome);
 
-  return { get, set, update, removeIf, take };
+  const remove = Effect.fnUntraced(function* (key: string) {
+    const object = yield* readObject(vaultObjectName(scope, key));
+    if (!object) return;
+    yield* WorkOSClient.use((client) => client.vault((vault) => vault.deleteObject({ id: object.id, versionCheck: object.versionCheck })));
+  }, Effect.catchIf(isMissing, () => Effect.void), Effect.retry({ times: VAULT_CONFLICT_ATTEMPTS - 1, while: isConflict }));
+
+  return { get, set, update, removeIf, take, remove };
 }

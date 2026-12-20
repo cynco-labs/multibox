@@ -15,6 +15,7 @@ const runsLayer = (run: Partial<TriggerAgentRun> | null, retrieved: Array<string
       return Option.fromNullOr(run as TriggerAgentRun | null);
     }),
     cancel: () => Effect.void,
+    listActive: () => Effect.succeed([]),
   }));
 
 describe("Trigger agent stream settlement", () => {

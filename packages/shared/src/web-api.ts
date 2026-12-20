@@ -2,6 +2,11 @@ import { Predicate } from "effect";
 
 export const MOBILE_AUTH_REDIRECT_URI = "multibox://auth/callback";
 
+export const ACCOUNT_API = "/api/account";
+export const ACCOUNT_DELETION_PHRASE = "delete my account";
+
+export const confirmsAccountDeletion = (typed: string) => typed.trim().toLowerCase() === ACCOUNT_DELETION_PHRASE;
+
 export function projectApi(projectId: string, suffix = "") {
   return `/api/project/${encodeURIComponent(projectId)}${suffix}`;
 }

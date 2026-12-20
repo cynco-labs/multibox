@@ -15,6 +15,7 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as GithubConnectRouteImport } from './routes/github-connect'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SignUpRouteImport } from './routes/sign-up'
+import { Route as ApiAccountRouteImport } from './routes/api/account'
 import { Route as ProjectProjectIdRouteRouteImport } from './routes/project/$projectId/route'
 import { Route as SettingsSectionRouteImport } from './routes/settings.$section'
 import { Route as ApiAuthSignInRouteImport } from './routes/api/auth/sign-in'
@@ -70,6 +71,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const SignUpRoute = SignUpRouteImport.update({
   id: '/sign-up',
   path: '/sign-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAccountRoute = ApiAccountRouteImport.update({
+  id: '/api/account',
+  path: '/api/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectProjectIdRouteRoute = ProjectProjectIdRouteRouteImport.update({
@@ -221,6 +227,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRouteWithChildren
+  '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/api/auth/sign-in': typeof ApiAuthSignInRoute
   '/api/boat/callback': typeof ApiBoatCallbackRoute
@@ -254,6 +261,7 @@ export interface FileRoutesByTo {
   '/github-connect': typeof GithubConnectRoute
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
+  '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/api/auth/sign-in': typeof ApiAuthSignInRoute
   '/api/boat/callback': typeof ApiBoatCallbackRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRouteWithChildren
+  '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/api/auth/sign-in': typeof ApiAuthSignInRoute
   '/api/boat/callback': typeof ApiBoatCallbackRoute
@@ -325,6 +334,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sign-up'
     | '/project/$projectId'
+    | '/api/account'
     | '/settings/$section'
     | '/api/auth/sign-in'
     | '/api/boat/callback'
@@ -358,6 +368,7 @@ export interface FileRouteTypes {
     | '/github-connect'
     | '/settings'
     | '/sign-up'
+    | '/api/account'
     | '/settings/$section'
     | '/api/auth/sign-in'
     | '/api/boat/callback'
@@ -392,6 +403,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sign-up'
     | '/project/$projectId'
+    | '/api/account'
     | '/settings/$section'
     | '/api/auth/sign-in'
     | '/api/boat/callback'
@@ -427,6 +439,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRouteWithChildren
   SignUpRoute: typeof SignUpRoute
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRouteWithChildren
+  ApiAccountRoute: typeof ApiAccountRoute
   ApiAuthSignInRoute: typeof ApiAuthSignInRoute
   ApiBoatCallbackRoute: typeof ApiBoatCallbackRoute
   ApiBoatConnectRoute: typeof ApiBoatConnectRoute
@@ -485,6 +498,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-up'
       fullPath: '/sign-up'
       preLoaderRoute: typeof SignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/account': {
+      id: '/api/account'
+      path: '/api/account'
+      fullPath: '/api/account'
+      preLoaderRoute: typeof ApiAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/project/$projectId': {
@@ -785,6 +805,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRouteWithChildren,
   SignUpRoute: SignUpRoute,
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRouteWithChildren,
+  ApiAccountRoute: ApiAccountRoute,
   ApiAuthSignInRoute: ApiAuthSignInRoute,
   ApiBoatCallbackRoute: ApiBoatCallbackRoute,
   ApiBoatConnectRoute: ApiBoatConnectRoute,
