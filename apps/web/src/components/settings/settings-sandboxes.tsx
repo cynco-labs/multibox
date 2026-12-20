@@ -161,7 +161,7 @@ export function SailAccountSettings({
         </form>
       </SettingsSection>
       <p className="px-1 text-xs leading-5 text-muted-foreground">
-        A Sail key can manage everything on your Sail account. Multibox stores it encrypted and uses it only for your sandboxes. Sail machines don’t have a live desktop, browser, terminal or port previews in Multibox yet.
+        A Sail key can manage everything on your Sail account. Multibox stores it encrypted and uses it only for your sandboxes. Sail machines open their desktop and terminal through Multibox; the live browser and port previews aren’t available on Sail yet.
       </p>
       {error ? <p role="alert" className="px-1 text-xs leading-5 text-destructive">{error}</p> : null}
     </div>

@@ -6,6 +6,8 @@ export {
   type BoatTokenSource,
 } from "./boat-credentials";
 export { SailApi } from "./sail";
+export { isSailId, nativeSailId } from "./sail-provider";
+export { decodeOutput, makeSailClient, SAIL_SANDBOX_API, type ExecEvent, type SailClient } from "./sail-api";
 export { SailCredentials, withSailCredentials, type SailKeySource } from "./sail-credentials";
 export {
   isProjectEnvName,
@@ -28,7 +30,8 @@ export { installGithubCredentials, removeGithubCredentials } from "./github-cred
 export {
   sandboxSession,
   type CreateSandboxOptions,
-  type SandboxFeature,
+  type PreviewRoute,
+  type PreviewSurface,
   type SandboxHandle,
   type SandboxSession,
   type SdkSandboxHandle,

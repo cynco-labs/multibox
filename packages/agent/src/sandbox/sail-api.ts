@@ -20,9 +20,12 @@ const decodeErrorBody = Schema.decodeUnknownOption(Schema.fromJsonString(ErrorBo
 const AppResponse = Schema.Struct({ id: Schema.String });
 const decodeApp = Schema.decodeUnknownSync(AppResponse);
 
+const StdinAccepted = Schema.Struct({ accepted_through: Schema.Number });
+const decodeStdinAccepted = Schema.decodeUnknownSync(StdinAccepted);
+
 export const ExecEvent = Schema.Union([
   Schema.Struct({ type: Schema.Literal("started"), exec_request_id: Schema.String }),
-  Schema.Struct({ type: Schema.Literals(["stdout", "stderr"]), data: Schema.String }),
+  Schema.Struct({ type: Schema.Literals(["stdout", "stderr", "snapshot"]), data: Schema.String }),
   Schema.Struct({
     type: Schema.Literal("exit"),
     status: Schema.optional(Schema.String),
@@ -40,6 +43,8 @@ export interface SailExecRequest {
   readonly cwd?: string;
   readonly env?: Record<string, string>;
   readonly timeoutSeconds?: number;
+  readonly pty?: { readonly cols: number; readonly rows: number };
+  readonly signal?: AbortSignal;
 }
 
 export type SailMethod = "GET" | "POST" | "PUT" | "DELETE";
@@ -49,6 +54,8 @@ export interface SailClient {
   readonly appId: () => Promise<string>;
   readonly exec: (sandboxId: string, request: SailExecRequest, onEvent: (event: ExecEvent) => void) => Promise<void>;
   readonly cancel: (sandboxId: string, execId: string) => Promise<void>;
+  readonly writeStdin: (sandboxId: string, execId: string, offset: number, data: Uint8Array) => Promise<number>;
+  readonly resize: (sandboxId: string, execId: string, cols: number, rows: number) => Promise<void>;
   readonly readFile: (sandboxId: string, path: string) => Promise<Uint8Array>;
   readonly readFileUpTo: (sandboxId: string, path: string, maxBytes: number) => Promise<Uint8Array | undefined>;
   readonly writeFile: (sandboxId: string, path: string, data: Uint8Array, mode?: number) => Promise<void>;
@@ -163,7 +170,9 @@ export function makeSailClient(options: SailClientOptions): SailClient {
           ...(request.cwd && { cwd: request.cwd }),
           ...(request.env && Object.keys(request.env).length > 0 && { env: request.env }),
           ...(request.timeoutSeconds && { timeout: request.timeoutSeconds }),
+          ...(request.pty && { pty: true, cols: request.pty.cols, rows: request.pty.rows }),
         }),
+        ...(request.signal && { signal: request.signal }),
       }, sandboxId);
       if (!response.body) throw sailFailure("Sail returned no command output stream.", "provider", sandboxId);
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -193,6 +202,22 @@ export function makeSailClient(options: SailClientOptions): SailClient {
     cancel: async (sandboxId, execId) => {
       await requestJson(sandboxApi, "POST", `/sailboxes/${encodeURIComponent(sandboxId)}/exec/${encodeURIComponent(execId)}/cancel`, {
         body: { force: true },
+        sandboxId,
+      });
+    },
+    writeStdin: async (sandboxId, execId, offset, data) => {
+      const url = `${sandboxApi}/sailboxes/${encodeURIComponent(sandboxId)}/exec/${encodeURIComponent(execId)}/stdin?offset=${offset}`;
+      const response = await send(url, {
+        method: "PUT",
+        headers: headers({ "content-type": "application/octet-stream" }),
+        body: new Uint8Array(data),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }, sandboxId);
+      return decodeStdinAccepted(await response.json()).accepted_through;
+    },
+    resize: async (sandboxId, execId, cols, rows) => {
+      await requestJson(sandboxApi, "POST", `/sailboxes/${encodeURIComponent(sandboxId)}/exec/${encodeURIComponent(execId)}/resize`, {
+        body: { cols, rows },
         sandboxId,
       });
     },

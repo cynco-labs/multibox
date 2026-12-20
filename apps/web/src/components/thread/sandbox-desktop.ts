@@ -16,7 +16,7 @@ type DesktopSnapshot = {
 type Listener = () => void;
 
 export function desktopStreamUrl(url: string, theme: string | undefined) {
-  const stream = new URL(url);
+  const stream = new URL(url, window.location.href);
   stream.searchParams.set("overlay", "0");
   stream.searchParams.set("theme", theme === "dark" ? "dark" : "light");
   return stream.toString();
