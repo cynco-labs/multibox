@@ -8,13 +8,15 @@ import type { HarnessModel } from "@multibox/agent";
 import { catalogModel } from "@multibox/backend/convex/lib/agentModels";
 import type { AgentProvider, ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
 import { createCodexFetch, DEFAULT_CODEX_BASE_URL } from "@opencoredev/loginwithchatgpt-core";
-import { wrapLanguageModel, type Tool } from "ai";
+import { wrapLanguageModel } from "ai";
 import { Effect, Option } from "effect";
 
 import { CHATGPT_RESOURCE, chatGPTModels, chatGPTSession, codexConfig, handleChatGPTLimit } from "#/lib/chatgpt-server";
 import type { WorkOSClient } from "#/lib/workos-client";
 import { modelCatalog } from "#/lib/harness-catalog-server";
 import { activeChatGPT, providersWithKeys, readHarnessKeys, requireHarnessKey, updateChatGPT, type ChatGPTSession } from "#/lib/harness-keys-server";
+import { modelListing, type ModelPrice } from "#/lib/model-price-server";
+import { modelTraits, withoutSnapshotDate } from "#/lib/model-traits";
 
 export interface ModelSelection {
   readonly provider: AgentProvider;
@@ -24,20 +26,18 @@ export interface ModelSelection {
   readonly cacheKey?: string | undefined;
 }
 
+export interface ResolvedModel {
+  readonly model: HarnessModel;
+  readonly price: ModelPrice | undefined;
+}
+
 type ModelUse = "agent" | "utility";
-type ProviderOptions = NonNullable<HarnessModel["providerOptions"]>;
 
-const forProvider = (options: object) => options as ProviderOptions[string];
-
-const BINDS_THINKING_TO_HISTORY = /^claude-(?:(?:fable|mythos)-5-[1-9]|(?:opus|sonnet|haiku)-5-5)/;
-const RETRIES_DECLINED_TURNS = /^claude-(?:fable-5(?:-[12])?|opus-5(?:-5)?|sonnet-5-5)$/;
-const EDITS_WITH_PATCHES = /^gpt-(?:5\.[4-9]|[6-9])(?!.*(?:chat|codex))/;
-
-function anthropicOptions(model: string, requested: ReasoningEffort | undefined): AnthropicLanguageModelOptions {
+function anthropicOptions(modelId: string, requested: ReasoningEffort | undefined) {
   const effort = requested === "none" ? "low" : requested;
-  const id = model.replace(/-\d{8}$/, "");
-  const known = anthropicModelCapabilities(id)?.endpoints.messages.capabilities;
+  const known = anthropicModelCapabilities(withoutSnapshotDate(modelId))?.endpoints.messages.capabilities;
   const adaptive = known ? known.reasoning.adaptive : true;
+  const traits = modelTraits("anthropic", modelId);
   return {
     cacheControl: { type: "ephemeral" },
     ...(adaptive
@@ -45,13 +45,13 @@ function anthropicOptions(model: string, requested: ReasoningEffort | undefined)
           thinking: {
             type: "adaptive",
             display: "summarized",
-            ...(BINDS_THINKING_TO_HISTORY.test(id) ? { blockBinding: { prefixMismatchBehavior: "drop_block" } } : {}),
+            ...(traits.bindsThinkingToHistory ? { blockBinding: { prefixMismatchBehavior: "drop_block" } } : {}),
           },
         }
       : {}),
     ...(adaptive && effort ? { effort } : {}),
-    ...(RETRIES_DECLINED_TURNS.test(id) ? { fallbacks: "default" } : {}),
-  };
+    ...(traits.retriesDeclinedTurns ? { fallbacks: "default" } : {}),
+  } as const satisfies AnthropicLanguageModelOptions;
 }
 
 const ANTHROPIC_GZIP_MIN_BYTES = 4_096;
@@ -137,8 +137,8 @@ function anthropicModel(selection: ModelSelection, apiKey: string, use: ModelUse
   return {
     model,
     family: "claude",
-    ...(effort && !options.effort ? { reasoning: effort } : {}),
-    providerOptions: { anthropic: forProvider(options) },
+    ...(effort && !("effort" in options) ? { reasoning: effort } : {}),
+    providerOptions: { anthropic: options },
     instructionOptions: { anthropic: { cacheControl: { type: "ephemeral", ttl: "1h" } } },
     historyOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
   };
@@ -150,17 +150,17 @@ function openaiModel(selection: ModelSelection, apiKey: string, use: ModelUse, u
   const model = provider(selection.model);
   const reasoning = selection.reasoningEffort ? { reasoning: selection.reasoningEffort } : {};
   if (use === "utility") return { model, ...reasoning, providerOptions: { openai: { store: false } } };
-  const options: OpenAILanguageModelResponsesOptions = {
+  const options = {
     store: false,
     ...(selection.cacheKey ? { promptCacheKey: selection.cacheKey } : {}),
-  };
+  } satisfies OpenAILanguageModelResponsesOptions;
   return {
     model,
     family: "gpt",
     ...reasoning,
-    providerOptions: { openai: forProvider(options) },
-    ...(EDITS_WITH_PATCHES.test(selection.model)
-      ? { patchTool: (apply) => provider.tools.applyPatch({ execute: ({ operation }) => apply(operation) }) as unknown as Tool }
+    providerOptions: { openai: options },
+    ...(modelTraits("openai", selection.model).editsWithPatches
+      ? { patchTool: (apply) => provider.tools.applyPatch({ execute: ({ operation }) => apply(operation) }) }
       : {}),
   };
 }
@@ -223,29 +223,33 @@ const planModel = Effect.fnUntraced(function* (userId: string, session: ChatGPTS
 });
 
 export const userModel = Effect.fn("userModel")(function* (userId: string, selection: ModelSelection) {
-  if (selection.chatGPTSessionId) {
-    const session = yield* chatGPTSession(userId, selection.chatGPTSessionId);
-    return yield* planModel(userId, session, selection);
-  }
-  const key = yield* requireHarnessKey(yield* readHarnessKeys(userId), selection.provider);
-  return providerModel(selection, key, "agent", userId);
+  const [model, listing] = yield* Effect.all([
+    selection.chatGPTSessionId
+      ? Effect.flatMap(chatGPTSession(userId, selection.chatGPTSessionId), (session) => planModel(userId, session, selection))
+      : Effect.map(
+          Effect.flatMap(readHarnessKeys(userId), (keys) => requireHarnessKey(keys, selection.provider)),
+          (key) => providerModel(selection, key, "agent", userId),
+        ),
+    modelListing(selection.provider, selection.model),
+  ], { concurrency: "unbounded" });
+  return {
+    model: { ...model, inputLimit: listing.inputLimit },
+    price: selection.chatGPTSessionId ? undefined : listing.price,
+  } satisfies ResolvedModel;
 });
-
-type UtilityModel = HarnessModel & { stream?: boolean };
 
 export const utilityModel = Effect.fn("utilityModel")(function* (userId: string, preferred: AgentProvider | undefined) {
   const keys = yield* readHarnessKeys(userId);
   const available = providersWithKeys(keys);
   const provider = preferred && available.includes(preferred) ? preferred : available[0];
-  if (!provider) return Option.none<UtilityModel>();
+  if (!provider) return Option.none<HarnessModel>();
   const plan = provider === "openai" ? activeChatGPT(keys) : undefined;
   if (plan) {
     const { defaultModel } = yield* chatGPTModels(userId, plan.id);
-    const model = yield* planModel(userId, plan, { provider, model: defaultModel });
-    return Option.some<UtilityModel>({ ...model, stream: true });
+    return Option.some<HarnessModel>(yield* planModel(userId, plan, { provider, model: defaultModel }));
   }
   const catalog = yield* modelCatalog;
   const model = catalogModel(catalog, provider, catalog[provider].utilityModel);
   const key = keys[provider];
-  return model && key ? Option.some<UtilityModel>(providerModel({ provider, model: model.id }, key, "utility", userId)) : Option.none<UtilityModel>();
+  return model && key ? Option.some(providerModel({ provider, model: model.id }, key, "utility", userId)) : Option.none<HarnessModel>();
 });

@@ -6,6 +6,11 @@ import { Effect, Fiber, Redacted } from "effect";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+vi.mock("./model-price-server", async () => {
+  const { Effect } = await import("effect");
+  return { modelListing: () => Effect.succeed({ price: { input: 2, output: 8 }, inputLimit: 400_000 }) };
+});
+
 import { userModel } from "./agent-model-server";
 import { codexUsage, deviceSignIn } from "./chatgpt-device-server";
 import { chatGPTSession, chatGPTModels, disconnectChatGPT, finishChatGPT, startChatGPT } from "./chatgpt-server";
@@ -112,12 +117,25 @@ describe("ChatGPT plan authorization", () => {
     }).pipe(Effect.provide(fakeWorkOSLayer)));
   });
 
+  it("prices key turns but not plan turns, and gives both the model's input limit", async () => {
+    await Effect.runPromise(Effect.gen(function* () {
+      yield* finishChatGPT(auth, (yield* start).params);
+      yield* saveHarnessKey("owner", "openai", "sk-saved-1234");
+      const id = (yield* readHarnessKeys("owner")).chatgpt!.id;
+      const keyed = yield* userModel("owner", { provider: "openai", model: "gpt-test" });
+      const plan = yield* userModel("owner", { provider: "openai", model: "gpt-test", chatGPTSessionId: id });
+      expect(keyed.price).toEqual({ input: 2, output: 8 });
+      expect(plan.price).toBeUndefined();
+      expect([keyed.model.inputLimit, plan.model.inputLimit]).toEqual([400_000, 400_000]);
+    }).pipe(Effect.provide(fakeWorkOSLayer)));
+  });
+
   it.each(["HTTP", "Codex", "stream"])("pauses on a %s plan limit until the user resumes, even with a saved key", async (kind) => {
     await Effect.runPromise(Effect.gen(function* () {
       yield* finishChatGPT(auth, (yield* start).params);
       yield* saveHarnessKey("owner", "openai", "sk-saved-1234");
       const id = (yield* readHarnessKeys("owner")).chatgpt!.id;
-      const { model } = yield* userModel("owner", { provider: "openai", model: "gpt-test", chatGPTSessionId: id });
+      const { model } = (yield* userModel("owner", { provider: "openai", model: "gpt-test", chatGPTSessionId: id })).model;
       const error = { code: "subscription_sharing_usage_limit_exceeded", message: "Usage limit reached", param: null };
       const frame = { type: "error", sequence_number: 1, ...error };
       const limit = vi.fn(async () => {

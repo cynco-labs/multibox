@@ -36,7 +36,7 @@ import { triggerAutopilotAfterRun } from "#/lib/autopilot-trigger";
 import { sanitizeStoppedAssistantParts, toUIMessage } from "#/lib/chat-messages";
 import { turnRunMetrics } from "#/lib/harness-metrics";
 import { requestText, turnContext, workspacePreamble } from "#/lib/harness-prompt";
-import { modelListing, stepCost } from "#/lib/model-price-server";
+import { stepCost } from "#/lib/model-price-server";
 import { pilotBaseNote } from "#/lib/pilot-server";
 import { triggerPilotWake } from "#/lib/pilot-trigger";
 import { triggerSubagentWake } from "#/lib/subagent-trigger";
@@ -312,7 +312,7 @@ const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskP
     Effect.catch((error) => Effect.logWarning("Could not record that the sandbox is awake", error)),
   );
   const drive = yield* makeAgentTurnDrive(grantArgs(options));
-  const [machine, selected, stored, attachments, listing] = yield* Effect.all([
+  const [machine, selected, stored, attachments] = yield* Effect.all([
     prepareTurnMachine(session, resumed ? "resumed" : { threadId: options.threadId, label: prompt.text }, drive.load),
     userModel(options.userId, {
       provider: options.model.provider,
@@ -323,19 +323,16 @@ const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskP
     }),
     loadConversation(options),
     writeAttachments(session, options, prompt.files, resumed),
-    modelListing(options.model.provider, options.model.modelId),
   ], { concurrency: "unbounded" });
   yield* Effect.forkScoped(drive.recordSkills(machine.skills));
   const savingDrive = yield* Semaphore.make(1);
   const saveDrive = (machine.drive ? drive.save(machine.drive) : Effect.succeed(true)).pipe(savingDrive.withPermits(1));
-  const { inputLimit } = listing;
-  const price = options.model.chatGPTSessionId ? undefined : listing.price;
+  const { price } = selected;
   const storedUsage = getAssistantRunUsage(stored.metadata);
   const storedCost = storedUsage ? getAssistantRunCost(stored.metadata)?.total : 0;
   const spent = yield* Ref.make(price ? storedCost : undefined);
   const model: HarnessModel = {
-    ...selected,
-    inputLimit,
+    ...selected.model,
     ...(price ? { onUsage: (usage) => Ref.update(spent, (cost) => cost === undefined ? undefined : cost + stepCost(price, usage)) } : {}),
   };
   const tools: ToolSet = {

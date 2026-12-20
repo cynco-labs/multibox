@@ -2,7 +2,7 @@ import "@tanstack/react-start/server-only";
 
 import { api } from "@multibox/backend/convex/_generated/api";
 import { storedAgentProvider } from "@multibox/backend/convex/lib/projectSettings";
-import { generateText, streamText } from "ai";
+import { streamText } from "ai";
 import { Effect, Option, Schema } from "effect";
 
 import { utilityModel } from "#/lib/agent-model-server";
@@ -23,8 +23,7 @@ export const generateHarnessText = Effect.fn("generateHarnessText")(function* (o
   const { model: languageModel, providerOptions } = model.value;
   const text = yield* Effect.tryPromise(async (signal) => {
     const request = { model: languageModel, prompt: options.prompt, abortSignal: signal, ...(providerOptions ? { providerOptions } : {}) };
-    const result = model.value.stream ? await streamText(request).text : (await generateText(request)).text;
-    return result.trim();
+    return (await streamText(request).text).trim();
   }).pipe(Effect.timeout(GENERATION_TIMEOUT));
   if (!text) return yield* new TextGenerationError({ message: "The model returned no text." });
   return text;
