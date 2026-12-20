@@ -96,15 +96,17 @@ beforeEach(() => {
   });
 });
 
+const onLinuxMachine = it.runIf(process.platform === "linux");
+
 describe("thread files route", () => {
-  it("serves the tree, a folder and a file without waking a running machine", async () => {
+  onLinuxMachine("serves the tree, a folder and a file without waking a running machine", async () => {
     expect(await get()).toMatchObject({ status: 200, body: { files: ["docs/guide.md", "readme.md"] } });
     expect(await get("?path=readme.md")).toMatchObject({ status: 200, body: { kind: "text", content: "hello\n" } });
     expect(await get("?directory=docs/")).toMatchObject({ status: 200, body: ["docs/guide.md"] });
     expect(mocks.actions).toEqual([]);
   });
 
-  it.each([
+  onLinuxMachine.each([
     ["the tree", "", { files: ["docs/guide.md", "readme.md"] }],
     ["a file", "?path=readme.md", { content: "hello\n" }],
   ])("wakes a sleeping machine before reading %s", async (_name, search, body) => {

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -57,7 +57,7 @@ describe("sandbox GitHub sign-in", () => {
     expect(machine.git("config", "--global", "user.name")).toBe("Ada Lovelace");
     expect(machine.git("config", "--global", "user.email")).toBe("ada@example.com");
     expect(readFileSync(join(machine.home, ".config/gh/hosts.yml"), "utf8")).toContain('oauth_token: "ghu_turn_token"');
-    expect(spawnSync("stat", ["-c", "%a", join(machine.home, ".multibox/github/token")], { encoding: "utf8" }).stdout.trim()).toBe("600");
+    expect(statSync(join(machine.home, ".multibox/github/token")).mode & 0o777).toBe(0o600);
   });
 
   it("swaps in a rotated token for a running turn and removes every trace when the turn ends", async () => {
