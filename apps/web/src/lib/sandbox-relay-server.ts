@@ -36,6 +36,8 @@ const decoder = new TextDecoder();
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 
+const trace = (stage: string, detail: Record<string, unknown> = {}) => console.log(JSON.stringify({ relay: stage, ...detail }));
+
 const reasonText = (reason: string) => {
   let text = reason;
   while (encoder.encode(text).length > REASON_BYTES) text = text.slice(0, -1);
@@ -125,7 +127,9 @@ export function relayTerminal(socket: RelaySocket, target: Pick<RelayTarget, "sa
     }
   };
 
+  let events = 0;
   const onEvent = (event: ExecEvent) => {
+    if (events++ < 3) trace("terminal.event", { type: event.type });
     if (finished) return;
     if (event.type === "started") {
       execId = event.exec_request_id;
@@ -139,14 +143,21 @@ export function relayTerminal(socket: RelaySocket, target: Pick<RelayTarget, "sa
 
   const start = (initial: { cols: number; rows: number }) => {
     size = initial;
+    trace("terminal.exec", initial);
     client.exec(sailboxId, {
       command: terminalShell(target.workDir),
       env: { HOME: SANDBOX_HOME, TERM: "xterm-256color" },
       pty: initial,
       signal: abort.signal,
     }, onEvent).then(
-      () => finish(1000),
-      (cause: unknown) => finish(4000, abort.signal.aborted ? "" : `The terminal stopped: ${errorText(cause)}`),
+      () => {
+        trace("terminal.exit", { events });
+        finish(1000);
+      },
+      (cause: unknown) => {
+        trace("terminal.failed", { events, aborted: abort.signal.aborted, error: errorText(cause) });
+        finish(4000, abort.signal.aborted ? "" : `The terminal stopped: ${errorText(cause)}`);
+      },
     );
   };
 
@@ -225,10 +236,12 @@ export async function relaySandbox(request: Request): Promise<Response> {
   const upgraded = new Response(null, { status: 101, webSocket: pair[0], headers });
 
   const target = await redeem(ticket).then((value) => value, (cause: unknown) => {
+    trace("redeem.failed", { error: failureMessage(cause) });
     closeSocket(browser, 4000, failureMessage(cause));
     return undefined;
   });
   if (!target) return upgraded;
+  trace("redeemed", { kind: target.kind });
   if (target.kind === "terminal") {
     relayTerminal(browser, target, makeSailClient({ apiKey: target.apiKey }));
     return upgraded;
@@ -236,6 +249,7 @@ export async function relaySandbox(request: Request): Promise<Response> {
   try {
     pipeSockets(browser, await openTunnel(target, DESKTOP_VNC_PORT));
   } catch (cause) {
+    trace("tunnel.failed", { error: errorText(cause) });
     closeSocket(browser, 4000, errorText(cause));
   }
   return upgraded;
