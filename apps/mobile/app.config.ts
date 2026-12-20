@@ -10,11 +10,12 @@ const config: ExpoConfig = {
   platforms: ["ios", "android"],
   userInterfaceStyle: "automatic",
   ios: {
-    bundleIdentifier: "com.multibox.app",
+    bundleIdentifier: "ai.cynco.multibox",
     supportsTablet: true,
+    config: { usesNonExemptEncryption: false },
   },
   android: {
-    package: "com.multibox.app",
+    package: "ai.cynco.multibox",
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#0a0a0a",

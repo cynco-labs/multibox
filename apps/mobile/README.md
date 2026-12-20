@@ -38,3 +38,25 @@ The web deployment must also have its existing `WORKOS_CLIENT_ID`,
 
 Use `pnpm --filter @multibox/mobile start`. A development build is recommended
 for testing the custom `multibox://` authentication callback.
+
+## Release
+
+The app ships as `ai.cynco.multibox` on iOS and Android. `eas.json` builds it
+against the production deployment: `development` makes a development build,
+`preview` an internal build for testers, and `production` a store build. EAS
+keeps the build numbers and raises them on every production build.
+
+Once, with the Expo account that will own the app:
+
+1. `npx eas-cli login`, then
+   `npx eas-cli init` in `apps/mobile`, and add the
+   `extra.eas.projectId` it prints to `app.config.ts`.
+2. `npx eas-cli credentials` in `apps/mobile` to let EAS manage
+   the iOS signing certificate and provisioning profile with your Apple
+   Developer account, and to upload a Google Play service account key.
+3. Create an Expo access token and save it as the `EXPO_TOKEN` secret of the
+   `production` GitHub environment.
+
+Then run the `mobile` workflow from the Actions tab. It builds the chosen
+platforms and, with **submit** checked, sends the builds to App Store Connect
+and Google Play.
