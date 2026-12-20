@@ -53,7 +53,7 @@ export function sandboxesWithSession(
     connect: () => unsupported("connect"),
     session: () => resolve,
     supports: () => Effect.succeed(true),
-    requireFeature: () => Effect.void,
+    previewRoute: () => Effect.succeed("hosted" as const),
     streamUrl: () => unsupported("streamUrl"),
     hostPort: () => unsupported("hostPort"),
     readFile: () => unsupported("readFile"),

@@ -117,7 +117,7 @@ export const getDesktopPreview = action({
   handler: (ctx, args): Promise<DesktopPreview> => runNodeAction(ctx, Effect.gen(function* () {
     const { authorId, project } = yield* desktopSandbox(args.projectId, args.threadId, true);
     return yield* Effect.gen(function* () {
-      const preview = yield* SandboxPreviews.use((previews) => previews.stream(project, args.surface ?? "desktop"));
+      const preview = yield* SandboxPreviews.use((previews) => previews.stream(project, args.surface ?? "desktop", authorId));
       yield* markSandboxStarted(authorId, args.projectId, args.threadId);
       return preview;
     }).pipe(reportAs("SANDBOX_DESKTOP_FAILED"));
@@ -151,7 +151,7 @@ export const getTerminalPreview = action({
       const workDir = yield* ThreadWorkspaces.use((workspaces) =>
         workspaces.terminalDirectory({ authorId, projectId: args.projectId, threadId: args.threadId }));
       const { project } = yield* desktopSandbox(args.projectId, args.threadId, true);
-      const preview = yield* SandboxPreviews.use((previews) => previews.terminal(project, workDir));
+      const preview = yield* SandboxPreviews.use((previews) => previews.terminal(project, workDir, authorId));
       yield* markSandboxStarted(authorId, args.projectId, args.threadId);
       return preview;
     }).pipe(reportAs("SANDBOX_TERMINAL_FAILED", { all: true }));

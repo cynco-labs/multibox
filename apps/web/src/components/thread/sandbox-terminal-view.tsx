@@ -8,7 +8,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAppearance, useCodeText } from "#/lib/appearance";
 import { usePalette } from "#/lib/palette";
+import { relaySocketUrl } from "#/lib/sandbox-relay";
 import { reloadForStaleChunk } from "#/lib/stale-chunk-reload";
+import { userErrorMessage } from "#/lib/user-error-message";
 import { useLatestRef } from "#/lib/use-latest-ref";
 
 import { SandboxPausedPrompt } from "./sandbox-paused-prompt";
@@ -111,7 +113,7 @@ export function SandboxTerminalView({ projectId, threadId, active, agentRunning 
         reloadForStaleChunk(cause);
         clearTimeout(requestTimer);
         setConnection(undefined);
-        setError(cause instanceof Error ? cause.message : "Could not open the terminal.");
+        setError(userErrorMessage(cause, "Could not open the terminal."));
         setLoading(false);
       });
 
@@ -141,7 +143,7 @@ export function SandboxTerminalView({ projectId, threadId, active, agentRunning 
     terminalRef.current = terminal;
     fitAddonRef.current = fitAddon;
 
-    const socket = new WebSocket(connection.websocketUrl, ["tty"]);
+    const socket = new WebSocket(relaySocketUrl(connection.websocketUrl), ["tty"]);
     socket.binaryType = "arraybuffer";
     const openTimer = setTimeout(() => {
       if (disposed) return;
@@ -187,10 +189,10 @@ export function SandboxTerminalView({ projectId, threadId, active, agentRunning 
       setLoading(false);
       setConnected(false);
     };
-    const handleClose = () => {
+    const handleClose = (event: CloseEvent) => {
       if (disposed) return;
       clearTimeout(openTimer);
-      setError("Terminal session ended. Reconnect to start a new session.");
+      setError(event.code !== 1000 && event.reason ? event.reason : "Terminal session ended. Reconnect to start a new session.");
       setLoading(false);
       setConnected(false);
     };

@@ -2,7 +2,7 @@ import type { Effect } from "effect";
 
 import type { SandboxStreamSurface } from "./boat";
 import type { SandboxError } from "./errors";
-import type { CreateSandboxOptions, ForkSandboxOptions, SandboxHandle, SandboxStatus } from "./handle";
+import type { CreateSandboxOptions, ForkSandboxOptions, PreviewSurface, SandboxHandle, SandboxStatus } from "./handle";
 
 export interface SandboxBackend {
   readonly label: string;
@@ -17,4 +17,5 @@ export interface SandboxBackend {
   readonly deleteSnapshot?: (ref: string) => Effect.Effect<void, SandboxError>;
   readonly streamUrl?: (sandboxId: string, surface: SandboxStreamSurface) => Effect.Effect<string, SandboxError>;
   readonly hostPort?: (sandboxId: string, port: number) => Effect.Effect<string, SandboxError>;
+  readonly relays?: ReadonlyArray<PreviewSurface>;
 }

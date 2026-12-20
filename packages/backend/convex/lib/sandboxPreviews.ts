@@ -17,6 +17,7 @@ import type { ActionContext } from "./action";
 import { type ClientError, type ConvexFailure, errorMessage } from "./errors";
 import type { ProjectSandbox } from "./projectSandbox";
 import { sandboxCommandText } from "./sandboxCommandOutput";
+import { DESKTOP_VNC_PORT, issueRelayTicket, relayPath, SANDBOX_DESKTOP_PATH, SANDBOX_RELAY_PATH } from "./sandboxRelayTicket";
 
 const TERMINAL_PORT = 7_681;
 const TERMINAL_START_TIMEOUT_SECONDS = 60;
@@ -26,6 +27,59 @@ const TTYD_SHA256 = {
   aarch64: "b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165",
   x86_64: "8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55",
 } as const;
+
+const DESKTOP_DISPLAY = ":99";
+const DESKTOP_START_TIMEOUT_SECONDS = 300;
+const DESKTOP_PACKAGES = "xvfb x11vnc openbox xterm fonts-dejavu-core";
+
+const DESKTOP_STATE = "/tmp/.multibox";
+const DESKTOP_DISPLAY_NUMBER = DESKTOP_DISPLAY.slice(1);
+
+export const desktopCommand = `set -eu
+missing() {
+  for tool in Xvfb x11vnc openbox xterm; do command -v "$tool" >/dev/null 2>&1 || return 0; done
+  return 1
+}
+running() {
+  [ -f ${DESKTOP_STATE}/$1.pid ] && kill -0 "$(cat ${DESKTOP_STATE}/$1.pid)" 2>/dev/null
+}
+launch() {
+  name=$1
+  shift
+  setsid "$@" </dev/null >${DESKTOP_STATE}/$name.log 2>&1 9>&- &
+  echo $! >${DESKTOP_STATE}/$name.pid
+}
+mkdir -p ${DESKTOP_STATE}
+exec 9>${DESKTOP_STATE}/desktop.lock
+flock 9
+if missing; then
+  export DEBIAN_FRONTEND=noninteractive
+  if ! { apt-get update -qq && apt-get install -y -qq --no-install-recommends ${DESKTOP_PACKAGES}; } >${DESKTOP_STATE}/desktop-install.log 2>&1; then
+    echo "Could not install the desktop packages:" >&2
+    tail -n 20 ${DESKTOP_STATE}/desktop-install.log >&2
+    exit 1
+  fi
+fi
+export DISPLAY=${DESKTOP_DISPLAY} HOME=${SANDBOX_HOME}
+if ! running xvfb; then
+  rm -f /tmp/.X${DESKTOP_DISPLAY_NUMBER}-lock /tmp/.X11-unix/X${DESKTOP_DISPLAY_NUMBER}
+  launch xvfb Xvfb ${DESKTOP_DISPLAY} -screen 0 1920x1080x24 -nolisten tcp
+  for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X${DESKTOP_DISPLAY_NUMBER} ] && break; sleep 0.1; done
+fi
+if ! running openbox; then
+  launch openbox openbox
+  (cd ${SANDBOX_HOME} && launch xterm xterm)
+fi
+if ! running x11vnc; then
+  launch x11vnc x11vnc -display ${DESKTOP_DISPLAY} -localhost -rfbport ${DESKTOP_VNC_PORT} -forever -shared -nopw -quiet
+fi
+for _ in $(seq 1 100); do
+  if bash -c 'exec 3<>/dev/tcp/127.0.0.1/${DESKTOP_VNC_PORT}' 2>/dev/null; then exit 0; fi
+  sleep 0.1
+done
+echo "The desktop did not start." >&2
+tail -n 20 ${DESKTOP_STATE}/xvfb.log ${DESKTOP_STATE}/x11vnc.log >&2 || true
+exit 1`;
 
 export interface DesktopPreview {
   url: string;
@@ -113,22 +167,34 @@ export function terminalWebsocketUrl(hostedUrl: string, workDir: string) {
 }
 
 export class SandboxPreviews extends Context.Service<SandboxPreviews, {
-  stream(project: ProjectSandbox, surface: SandboxStreamSurface): Effect.Effect<DesktopPreview, PreviewFailure, ActionContext>;
-  terminal(project: ProjectSandbox, workDir: string): Effect.Effect<TerminalPreview, PreviewFailure, ActionContext>;
+  stream(project: ProjectSandbox, surface: SandboxStreamSurface, ownerId: string): Effect.Effect<DesktopPreview, PreviewFailure, ActionContext>;
+  terminal(project: ProjectSandbox, workDir: string, ownerId: string): Effect.Effect<TerminalPreview, PreviewFailure, ActionContext>;
   refreshActivity(project: ProjectSandbox): Effect.Effect<void, PreviewFailure, ActionContext>;
 }>()("@multibox/backend/SandboxPreviews") {
   static readonly layer: Layer.Layer<SandboxPreviews, never, Sandboxes> = Layer.effect(SandboxPreviews, Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;
 
-    const stream = Effect.fn("SandboxPreviews.stream")(function* (project: ProjectSandbox, surface: SandboxStreamSurface) {
-      yield* sandboxes.requireFeature(project.sandboxId, "stream");
-      yield* sandboxes.start(project.sandboxId);
-      return { url: yield* sandboxes.streamUrl(project.sandboxId, surface) } satisfies DesktopPreview;
+    const stream = Effect.fn("SandboxPreviews.stream")(function* (project: ProjectSandbox, surface: SandboxStreamSurface, ownerId: string) {
+      const route = yield* sandboxes.previewRoute(project.sandboxId, surface);
+      const sandbox = yield* sandboxes.start(project.sandboxId);
+      if (route === "hosted") return { url: yield* sandboxes.streamUrl(project.sandboxId, surface) } satisfies DesktopPreview;
+      const started = yield* runSandboxCommand(sandboxSession(sandbox, SANDBOX_HOME), desktopCommand, {
+        timeoutSeconds: DESKTOP_START_TIMEOUT_SECONDS,
+      });
+      if (started.exitCode !== 0) {
+        return yield* new PreviewError({ message: sandboxCommandText(started) || "Could not start the desktop." });
+      }
+      const ticket = yield* issueRelayTicket({ sandboxId: project.sandboxId, ownerId, kind: "desktop", workDir: SANDBOX_HOME });
+      return { url: relayPath(SANDBOX_DESKTOP_PATH, ticket) } satisfies DesktopPreview;
     });
 
-    const terminal = Effect.fn("SandboxPreviews.terminal")(function* (project: ProjectSandbox, workDir: string) {
-      yield* sandboxes.requireFeature(project.sandboxId, "ports");
+    const terminal = Effect.fn("SandboxPreviews.terminal")(function* (project: ProjectSandbox, workDir: string, ownerId: string) {
+      const route = yield* sandboxes.previewRoute(project.sandboxId, "terminal");
       const sandbox = yield* sandboxes.start(project.sandboxId);
+      if (route === "relayed") {
+        const ticket = yield* issueRelayTicket({ sandboxId: project.sandboxId, ownerId, kind: "terminal", workDir });
+        return { websocketUrl: relayPath(SANDBOX_RELAY_PATH, ticket) } satisfies TerminalPreview;
+      }
       const started = yield* runSandboxCommand(sandboxSession(sandbox, SANDBOX_HOME), terminalCommand, {
         timeoutSeconds: TERMINAL_START_TIMEOUT_SECONDS,
       });

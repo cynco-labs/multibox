@@ -10,6 +10,8 @@ import {
   sandboxSession,
   type CreateSandboxOptions,
   type ForkSandboxOptions,
+  type PreviewRoute,
+  type PreviewSurface,
   type SandboxFeature,
   type SandboxHandle,
   type SandboxSession,
@@ -21,21 +23,17 @@ import { SailApi, sailBackend } from "./sail";
 const CONNECTION_CACHE = Duration.seconds(5);
 const CACHE_CAPACITY = 1_024;
 
-const UNSUPPORTED: Record<SandboxFeature, (label: string) => string> = {
-  stream: (label) => `${label} sandboxes don't have a live desktop or browser in Multibox yet.`,
-  ports: (label) => `${label} sandboxes can't share ports or open a terminal in Multibox yet.`,
+const UNSUPPORTED: Record<PreviewSurface | "ports" | SandboxFeature, (label: string) => string> = {
+  desktop: (label) => `${label} sandboxes don't have a live desktop in Multibox yet.`,
+  browser: (label) => `${label} sandboxes don't have a live browser in Multibox yet.`,
+  terminal: (label) => `${label} sandboxes can't open a terminal in Multibox yet.`,
+  ports: (label) => `${label} sandboxes can't share ports in Multibox yet.`,
   fork: (label) => `${label} sandboxes can't be forked, so this thread can't start from its parent's machine.`,
   snapshot: (label) => `${label} sandboxes can't save snapshots.`,
 };
 
-const supportsFeature = (backend: SandboxBackend, feature: SandboxFeature) => {
-  switch (feature) {
-    case "stream": return backend.streamUrl !== undefined;
-    case "ports": return backend.hostPort !== undefined;
-    case "fork": return backend.fork !== undefined;
-    case "snapshot": return backend.snapshot !== undefined && backend.deleteSnapshot !== undefined;
-  }
-};
+const supportsFeature = (backend: SandboxBackend, feature: SandboxFeature) =>
+  feature === "fork" ? backend.fork !== undefined : backend.snapshot !== undefined && backend.deleteSnapshot !== undefined;
 
 export class Sandboxes extends Context.Service<Sandboxes, {
   create(options: CreateSandboxOptions): Effect.Effect<SandboxHandle, SandboxError>;
@@ -49,7 +47,7 @@ export class Sandboxes extends Context.Service<Sandboxes, {
   connect(sandboxId: string): Effect.Effect<SandboxHandle, SandboxError>;
   session(options: SandboxSessionOptions): Effect.Effect<SandboxSession, SandboxError>;
   supports(backend: SandboxBackendName, feature: SandboxFeature): Effect.Effect<boolean>;
-  requireFeature(sandboxId: string, feature: SandboxFeature): Effect.Effect<void, SandboxError>;
+  previewRoute(sandboxId: string, surface: PreviewSurface): Effect.Effect<PreviewRoute, SandboxError>;
   streamUrl(sandboxId: string, surface: SandboxStreamSurface): Effect.Effect<string, SandboxError>;
   hostPort(sandboxId: string, port: number): Effect.Effect<string, SandboxError>;
   readFile(sandboxId: string, path: string): Effect.Effect<Uint8Array, SandboxError>;
@@ -75,11 +73,15 @@ export class Sandboxes extends Context.Service<Sandboxes, {
     });
     const connect = (sandboxId: string) => Cache.get(connections, sandboxId);
 
-    const refuse = (sandboxId: string, feature: SandboxFeature) =>
-      new SandboxError({ sandboxId, reason: new SandboxRefused({ message: UNSUPPORTED[feature](backend(sandboxId).label) }) });
+    const refuse = (sandboxId: string, missing: PreviewSurface | "ports" | SandboxFeature) =>
+      new SandboxError({ sandboxId, reason: new SandboxRefused({ message: UNSUPPORTED[missing](backend(sandboxId).label) }) });
 
-    const requireFeature = (sandboxId: string, feature: SandboxFeature): Effect.Effect<void, SandboxError> =>
-      supportsFeature(backend(sandboxId), feature) ? Effect.void : Effect.fail(refuse(sandboxId, feature));
+    const previewRoute = (sandboxId: string, surface: PreviewSurface): Effect.Effect<PreviewRoute, SandboxError> => {
+      const chosen = backend(sandboxId);
+      if (surface === "terminal" ? chosen.hostPort : chosen.streamUrl) return Effect.succeed("hosted");
+      if (chosen.relays?.includes(surface)) return Effect.succeed("relayed");
+      return Effect.fail(refuse(sandboxId, surface));
+    };
 
     return Sandboxes.of({
       create: (options) => create(options).pipe(Effect.withSpan("Sandboxes.create", { attributes: { "sandbox.backend": options.backend } })),
@@ -108,10 +110,10 @@ export class Sandboxes extends Context.Service<Sandboxes, {
       session: ({ sandboxId, workDir }) =>
         connect(sandboxId).pipe(Effect.map((sandbox) => sandboxSession(sandbox, workDir)), Effect.withSpan("Sandboxes.session")),
       supports: (name, feature) => Effect.succeed(supportsFeature(backends[name], feature)),
-      requireFeature,
+      previewRoute,
       streamUrl: (sandboxId, surface) => {
         const chosen = backend(sandboxId);
-        return (chosen.streamUrl ? chosen.streamUrl(sandboxId, surface) : Effect.fail(refuse(sandboxId, "stream")))
+        return (chosen.streamUrl ? chosen.streamUrl(sandboxId, surface) : Effect.fail(refuse(sandboxId, surface)))
           .pipe(Effect.withSpan("Sandboxes.streamUrl"));
       },
       hostPort: (sandboxId, port) => {

@@ -17,7 +17,7 @@ import { useUserPreferences } from "#/lib/user-preferences";
 
 const DESCRIPTIONS: Record<SandboxBackendName, string> = {
   boat: "Desktop, browser, terminal and previews",
-  sail: "Forks and snapshots, no desktop",
+  sail: "Desktop and terminal, forks and snapshots",
   boxcompute: "Persistent disk, no desktop or forks",
   bruny: "Pauses when idle, no desktop or forks",
 };

@@ -65,6 +65,7 @@ export function sailBackend(api: SailApi["Service"]): SandboxBackend {
 
   return {
     label: "Sail",
+    relays: ["desktop", "terminal"],
     create: (options) => Effect.flatMap(api.account, (account) => createFrom(account, options.labels ?? {}, options.snapshot)),
     fork: (sandboxId, options = {}) => Effect.gen(function* () {
       const account = yield* api.account;

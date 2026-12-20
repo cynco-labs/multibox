@@ -3,6 +3,8 @@ import { api } from "@multibox/backend/convex/_generated/api";
 import { useAction } from "convex/react";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
+import { userErrorMessage } from "#/lib/user-error-message";
+
 const DESKTOP_URL_LIFETIME_MS = 60 * 1_000;
 
 type DesktopSnapshot = {
@@ -16,7 +18,7 @@ type DesktopSnapshot = {
 type Listener = () => void;
 
 export function desktopStreamUrl(url: string, theme: string | undefined) {
-  const stream = new URL(url);
+  const stream = new URL(url, window.location.href);
   stream.searchParams.set("overlay", "0");
   stream.searchParams.set("theme", theme === "dark" ? "dark" : "light");
   return stream.toString();
@@ -50,7 +52,7 @@ function createDesktopSession(surface: SandboxStreamSurface, onIdle: () => void)
           publish({ url, expiresAt: Date.now() + DESKTOP_URL_LIFETIME_MS, revision: snapshot.revision + 1, loading: false });
         })
         .catch((cause: unknown) => {
-          publish({ ...snapshot, loading: false, error: cause instanceof Error ? cause.message : `Could not open the ${surface}.` });
+          publish({ ...snapshot, loading: false, error: userErrorMessage(cause, `Could not open the ${surface}.`) });
         })
         .finally(() => {
           pending = undefined;

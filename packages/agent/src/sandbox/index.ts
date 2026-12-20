@@ -6,6 +6,8 @@ export {
   type BoatTokenSource,
 } from "./boat-credentials";
 export { SailApi } from "./sail";
+export { isSailId, nativeSailId } from "./sail-provider";
+export { decodeOutput, makeSailClient, SAIL_SANDBOX_API, type ExecEvent, type SailClient } from "./sail-api";
 export { BoxComputeApi } from "./boxcompute";
 export { BrunyApi, pauseIdleBrunySandboxes } from "./bruny";
 export {
@@ -35,6 +37,8 @@ export { installGithubCredentials, removeGithubCredentials } from "./github-cred
 export {
   sandboxSession,
   type CreateSandboxOptions,
+  type PreviewRoute,
+  type PreviewSurface,
   type SandboxFeature,
   type SandboxHandle,
   type SandboxSession,

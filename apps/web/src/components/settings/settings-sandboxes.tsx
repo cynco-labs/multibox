@@ -45,7 +45,7 @@ const PROVIDERS: Record<SandboxBackendName, { features: readonly string[]; keyUr
     note: "Connect with your Boat account. Boat bills you directly.",
   },
   sail: {
-    features: ["Forks", "Snapshots"],
+    features: ["Desktop", "Terminal", "Forks", "Snapshots"],
     keyUrl: "https://app.sailresearch.com/",
     keyHint: "In Sail, open API Keys.",
     note: "A Sail key can manage everything on your Sail account. Sail bills you directly.",

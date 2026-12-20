@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CallbackRouteImport } from './routes/callback'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as GithubConnectRouteImport } from './routes/github-connect'
+import { Route as SandboxDesktopRouteImport } from './routes/sandbox-desktop'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as ApiAccountRouteImport } from './routes/api/account'
@@ -61,6 +62,11 @@ const DashboardRoute = DashboardRouteImport.update({
 const GithubConnectRoute = GithubConnectRouteImport.update({
   id: '/github-connect',
   path: '/github-connect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SandboxDesktopRoute = SandboxDesktopRouteImport.update({
+  id: '/sandbox-desktop',
+  path: '/sandbox-desktop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -224,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/callback': typeof CallbackRoute
   '/dashboard': typeof DashboardRoute
   '/github-connect': typeof GithubConnectRoute
+  '/sandbox-desktop': typeof SandboxDesktopRoute
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRouteWithChildren
@@ -259,6 +266,7 @@ export interface FileRoutesByTo {
   '/callback': typeof CallbackRoute
   '/dashboard': typeof DashboardRoute
   '/github-connect': typeof GithubConnectRoute
+  '/sandbox-desktop': typeof SandboxDesktopRoute
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
   '/api/account': typeof ApiAccountRoute
@@ -294,6 +302,7 @@ export interface FileRoutesById {
   '/callback': typeof CallbackRoute
   '/dashboard': typeof DashboardRoute
   '/github-connect': typeof GithubConnectRoute
+  '/sandbox-desktop': typeof SandboxDesktopRoute
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRouteWithChildren
@@ -331,6 +340,7 @@ export interface FileRouteTypes {
     | '/callback'
     | '/dashboard'
     | '/github-connect'
+    | '/sandbox-desktop'
     | '/settings'
     | '/sign-up'
     | '/project/$projectId'
@@ -366,6 +376,7 @@ export interface FileRouteTypes {
     | '/callback'
     | '/dashboard'
     | '/github-connect'
+    | '/sandbox-desktop'
     | '/settings'
     | '/sign-up'
     | '/api/account'
@@ -400,6 +411,7 @@ export interface FileRouteTypes {
     | '/callback'
     | '/dashboard'
     | '/github-connect'
+    | '/sandbox-desktop'
     | '/settings'
     | '/sign-up'
     | '/project/$projectId'
@@ -436,6 +448,7 @@ export interface RootRouteChildren {
   CallbackRoute: typeof CallbackRoute
   DashboardRoute: typeof DashboardRoute
   GithubConnectRoute: typeof GithubConnectRoute
+  SandboxDesktopRoute: typeof SandboxDesktopRoute
   SettingsRoute: typeof SettingsRouteWithChildren
   SignUpRoute: typeof SignUpRoute
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRouteWithChildren
@@ -484,6 +497,13 @@ declare module '@tanstack/react-router' {
       path: '/github-connect'
       fullPath: '/github-connect'
       preLoaderRoute: typeof GithubConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sandbox-desktop': {
+      id: '/sandbox-desktop'
+      path: '/sandbox-desktop'
+      fullPath: '/sandbox-desktop'
+      preLoaderRoute: typeof SandboxDesktopRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -802,6 +822,7 @@ const rootRouteChildren: RootRouteChildren = {
   CallbackRoute: CallbackRoute,
   DashboardRoute: DashboardRoute,
   GithubConnectRoute: GithubConnectRoute,
+  SandboxDesktopRoute: SandboxDesktopRoute,
   SettingsRoute: SettingsRouteWithChildren,
   SignUpRoute: SignUpRoute,
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRouteWithChildren,
