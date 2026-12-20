@@ -11,6 +11,7 @@
   - The terminal runs `bash -l` in a Sail PTY exec and speaks ttyd's protocol to the client, so the web terminal view is unchanged. The mobile app shows that the terminal opens on the web.
   - The desktop is Xvfb, Openbox and x11vnc, installed with apt the first time Desktop opens and listening only on localhost. The Worker copies bytes between a noVNC viewer (`/sandbox-desktop`) and Sail's authenticated port tunnel.
   - The Convex preview action hands out a ticket signed with a key derived from `MULTIBOX_ENV_SECRET`, valid for a minute. The Worker redeems it with its server identity (`sandboxRelay.redeem`), which returns the owner's Sail key.
+  - Workers hand binary WebSocket messages over as `Blob` unless a socket's `binaryType` is `arraybuffer`, so the relay sets it on every socket it reads.
   - The live browser and port previews stay closed on Sail.
 - Sail has no labels, so the labels travel in the Sailbox name, URL-encoded and limited to 128 characters.
 - Forks and snapshots use Sail checkpoints. A fork's checkpoint expires after an hour and is deleted once the fork exists. A saved snapshot keeps for ten years, Sail's stand-in for no expiry.

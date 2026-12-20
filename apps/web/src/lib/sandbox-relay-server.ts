@@ -17,6 +17,7 @@ export interface RelayEvent {
 
 export interface RelaySocket {
   readonly readyState: number;
+  binaryType: string;
   send(data: Uint8Array<ArrayBuffer>): void;
   close(code?: number, reason?: string): void;
   addEventListener(type: "message" | "close" | "error", listener: (event: RelayEvent) => void): void;
@@ -52,6 +53,10 @@ export function closeSocket(socket: RelaySocket, code: number, reason = "") {
     return;
   }
 }
+
+const receiveBytes = (...sockets: ReadonlyArray<RelaySocket>) => {
+  for (const socket of sockets) socket.binaryType = "arraybuffer";
+};
 
 const bytesOf = (data: unknown) => {
   if (typeof data === "string") return encoder.encode(data);
@@ -127,6 +132,7 @@ export function relayTerminal(socket: RelaySocket, target: Pick<RelayTarget, "sa
     }
   };
 
+  receiveBytes(socket);
   let events = 0;
   const onEvent = (event: ExecEvent) => {
     if (events++ < 3) trace("terminal.event", { type: event.type });
@@ -181,6 +187,7 @@ export function relayTerminal(socket: RelaySocket, target: Pick<RelayTarget, "sa
 }
 
 export function pipeSockets(browser: RelaySocket, tunnel: RelaySocket) {
+  receiveBytes(browser, tunnel);
   browser.addEventListener("message", ({ data }) => {
     const bytes = typeof data === "string" ? undefined : bytesOf(data);
     if (bytes && tunnel.readyState === OPEN) tunnel.send(bytes.slice());

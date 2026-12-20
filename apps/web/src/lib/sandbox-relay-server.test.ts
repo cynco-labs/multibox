@@ -11,6 +11,7 @@ function fakeSocket() {
   const listeners = new Map<string, Listener[]>();
   const socket = {
     readyState: 1,
+    binaryType: "blob",
     sent: [] as Uint8Array[],
     closed: undefined as { code?: number; reason?: string } | undefined,
     send(data: Uint8Array<ArrayBuffer>) {
@@ -68,6 +69,7 @@ describe("relayTerminal", () => {
     const socket = fakeSocket();
     const sail = fakeSail();
     relayTerminal(relaySocket(socket), { sailboxId: "sb_1", workDir: "/home/user/repo" }, sail.client);
+    expect(socket.binaryType).toBe("arraybuffer");
 
     socket.emit("message", { data: new TextEncoder().encode(JSON.stringify({ AuthToken: "", columns: 120, rows: 40 })).buffer });
     expect(sail.client.exec).toHaveBeenCalledWith("sb_1", expect.objectContaining({
@@ -117,6 +119,7 @@ describe("pipeSockets", () => {
     const browser = fakeSocket();
     const tunnel = fakeSocket();
     pipeSockets(relaySocket(browser), relaySocket(tunnel));
+    expect([browser.binaryType, tunnel.binaryType]).toEqual(["arraybuffer", "arraybuffer"]);
 
     browser.emit("message", { data: Uint8Array.of(1, 2).buffer });
     tunnel.emit("message", { data: Uint8Array.of(3).buffer });
