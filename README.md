@@ -4,7 +4,7 @@ Describe a change, close the laptop, and come back to a pull request.
 
 Multibox is a cloud coding agent for web and mobile. Each thread gets its own cloud machine, and you bring your own keys.
 
-[multibox.com](https://multibox.com)
+[multibox.cynco.ai](https://multibox.cynco.ai)
 
 ![A Multibox thread with the agent's summary, its diff and the pull request it opened](apps/web/public/images/landing/app-thread.webp)
 
