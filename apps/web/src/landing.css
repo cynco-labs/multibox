@@ -531,7 +531,8 @@ body:has(.lp) {
 
 .lp-footer-row nav {
   display: flex;
-  gap: 1.625rem;
+  flex-wrap: wrap;
+  gap: 0.625rem 1.625rem;
 }
 
 @media (max-width: 700px) {

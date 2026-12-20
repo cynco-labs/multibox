@@ -66,7 +66,7 @@ const SETTINGS_TABS = [
     label: "General",
     group: "Account",
     description: "Interface, input, and your account.",
-    keywords: "interface sidebar pages scroll input enter keyboard queue interrupt newline account sign out profile delete account",
+    keywords: "interface sidebar pages scroll input enter keyboard queue interrupt newline account sign out profile delete account legal terms of service privacy policy",
     icon: Sliders,
   },
   {
@@ -246,6 +246,9 @@ function SettingsAccountFooter({ onSelect }: { onSelect: (tab: SettingsTab) => v
   );
 }
 
+const ACCOUNT_ACTION =
+  "inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50";
+
 function GeneralSettings() {
   const { user, signOut } = useAuth();
   const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
@@ -256,12 +259,12 @@ function GeneralSettings() {
 
       <SettingsSection title="Account">
         <SettingsRow label={displayName || "Signed in"} description={user?.email ?? "Your WorkOS account."} />
+        <SettingsRow label="Legal">
+          <a href="/terms" target="_blank" className={ACCOUNT_ACTION}>Terms of Service</a>
+          <a href="/privacy" target="_blank" className={ACCOUNT_ACTION}>Privacy Policy</a>
+        </SettingsRow>
         <SettingsRow label="Sign out" description="End your session on this device.">
-          <button
-            type="button"
-            onClick={() => void signOut({ returnTo: "/" })}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
+          <button type="button" onClick={() => void signOut({ returnTo: "/" })} className={ACCOUNT_ACTION}>
             <LogOut className="size-3.5" aria-hidden="true" />
             Sign out
           </button>

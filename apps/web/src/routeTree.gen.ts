@@ -13,8 +13,10 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CallbackRouteImport } from './routes/callback'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as GithubConnectRouteImport } from './routes/github-connect'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SignUpRouteImport } from './routes/sign-up'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAccountRouteImport } from './routes/api/account'
 import { Route as ProjectProjectIdRouteRouteImport } from './routes/project/$projectId/route'
 import { Route as SettingsSectionRouteImport } from './routes/settings.$section'
@@ -63,6 +65,11 @@ const GithubConnectRoute = GithubConnectRouteImport.update({
   path: '/github-connect',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -71,6 +78,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const SignUpRoute = SignUpRouteImport.update({
   id: '/sign-up',
   path: '/sign-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAccountRoute = ApiAccountRouteImport.update({
@@ -224,8 +236,10 @@ export interface FileRoutesByFullPath {
   '/callback': typeof CallbackRoute
   '/dashboard': typeof DashboardRoute
   '/github-connect': typeof GithubConnectRoute
+  '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRouteWithChildren
   '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
@@ -259,8 +273,10 @@ export interface FileRoutesByTo {
   '/callback': typeof CallbackRoute
   '/dashboard': typeof DashboardRoute
   '/github-connect': typeof GithubConnectRoute
+  '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
   '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/api/auth/sign-in': typeof ApiAuthSignInRoute
@@ -294,8 +310,10 @@ export interface FileRoutesById {
   '/callback': typeof CallbackRoute
   '/dashboard': typeof DashboardRoute
   '/github-connect': typeof GithubConnectRoute
+  '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRouteWithChildren
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRouteWithChildren
   '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
@@ -331,8 +349,10 @@ export interface FileRouteTypes {
     | '/callback'
     | '/dashboard'
     | '/github-connect'
+    | '/privacy'
     | '/settings'
     | '/sign-up'
+    | '/terms'
     | '/project/$projectId'
     | '/api/account'
     | '/settings/$section'
@@ -366,8 +386,10 @@ export interface FileRouteTypes {
     | '/callback'
     | '/dashboard'
     | '/github-connect'
+    | '/privacy'
     | '/settings'
     | '/sign-up'
+    | '/terms'
     | '/api/account'
     | '/settings/$section'
     | '/api/auth/sign-in'
@@ -400,8 +422,10 @@ export interface FileRouteTypes {
     | '/callback'
     | '/dashboard'
     | '/github-connect'
+    | '/privacy'
     | '/settings'
     | '/sign-up'
+    | '/terms'
     | '/project/$projectId'
     | '/api/account'
     | '/settings/$section'
@@ -436,8 +460,10 @@ export interface RootRouteChildren {
   CallbackRoute: typeof CallbackRoute
   DashboardRoute: typeof DashboardRoute
   GithubConnectRoute: typeof GithubConnectRoute
+  PrivacyRoute: typeof PrivacyRoute
   SettingsRoute: typeof SettingsRouteWithChildren
   SignUpRoute: typeof SignUpRoute
+  TermsRoute: typeof TermsRoute
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRouteWithChildren
   ApiAccountRoute: typeof ApiAccountRoute
   ApiAuthSignInRoute: typeof ApiAuthSignInRoute
@@ -486,6 +512,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GithubConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -498,6 +531,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-up'
       fullPath: '/sign-up'
       preLoaderRoute: typeof SignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/account': {
@@ -802,8 +842,10 @@ const rootRouteChildren: RootRouteChildren = {
   CallbackRoute: CallbackRoute,
   DashboardRoute: DashboardRoute,
   GithubConnectRoute: GithubConnectRoute,
+  PrivacyRoute: PrivacyRoute,
   SettingsRoute: SettingsRouteWithChildren,
   SignUpRoute: SignUpRoute,
+  TermsRoute: TermsRoute,
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRouteWithChildren,
   ApiAccountRoute: ApiAccountRoute,
   ApiAuthSignInRoute: ApiAuthSignInRoute,

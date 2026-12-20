@@ -6,9 +6,11 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   ChevronRight,
+  FileText,
   FolderGit2,
   LogOut,
   MoonStar,
+  ShieldCheck,
   Smartphone,
   Sun,
   UserRound,
@@ -63,6 +65,9 @@ export function SettingsScreen({ navigation }: Props) {
 
       <SheetSectionTitle>Appearance</SheetSectionTitle>
       <AppearanceGroup />
+
+      <SheetSectionTitle>Legal</SheetSectionTitle>
+      <LegalGroup />
 
       <Pressable
         onPress={() => void signOut()}
@@ -294,6 +299,39 @@ function AppearanceGroup() {
           },
         )}
       </View>
+    </View>
+  );
+}
+
+const LEGAL_PAGES = [
+  { path: "/terms", title: "Terms of Service", Icon: FileText },
+  { path: "/privacy", title: "Privacy Policy", Icon: ShieldCheck },
+] as const;
+
+function LegalGroup() {
+  const theme = useAppTheme();
+  return (
+    <View style={[styles.group, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+      {LEGAL_PAGES.map(({ path, title, Icon }, index) => (
+        <Pressable
+          accessibilityRole="link"
+          key={path}
+          onPress={() => void WebBrowser.openBrowserAsync(`${mobileConfig.webUrl}${path}`)}
+          style={({ pressed }) => [
+            styles.row,
+            index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.line },
+            { backgroundColor: pressed ? theme.surfaceSoft : theme.surface },
+          ]}
+        >
+          <View style={[styles.rowIcon, { backgroundColor: theme.surfaceSoft }]}>
+            <Icon color={theme.ink} size={18} />
+          </View>
+          <View style={styles.rowCopy}>
+            <Text style={[styles.rowTitle, { color: theme.ink }]}>{title}</Text>
+          </View>
+          <ChevronRight color={theme.faint} size={16} />
+        </Pressable>
+      ))}
     </View>
   );
 }
