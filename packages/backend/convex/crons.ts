@@ -10,4 +10,6 @@ crons.interval("purge Drive history older than 24 hours", { hours: 1 }, internal
 
 crons.interval("remove uploads that were never kept or grew past their limit", { minutes: 30 }, internal.uploads.collectInternal);
 
+crons.daily("delete run outcomes older than 7 days", { hourUTC: 3 }, internal.runOutcomes.pruneInternal);
+
 export default crons;

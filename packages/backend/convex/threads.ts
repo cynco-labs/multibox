@@ -1309,6 +1309,7 @@ const applyRunIssue = Effect.fnUntraced(function* (
     runId: neverLaunched ? thread.lastRun?.runId ?? issue.runId : issue.runId,
     issue: boundedRunIssue(issue),
     assistantMessageId,
+    outcome: "failed",
   });
   return autopilotFollowUp(thread, { runId: issue.runId, outcome: "failed", canPublish: false });
 });
@@ -1388,10 +1389,11 @@ const applyRunFinished = Effect.fnUntraced(function* (
   }
 
   const now = yield* Clock.currentTimeMillis;
+  const outcome = run?.outcome ?? "failed";
   const followUp = run
-    ? autopilotFollowUp(thread, { ...run, outcome: run.outcome ?? "failed", canPublish: !isGitLeaseActive(thread, now) })
+    ? autopilotFollowUp(thread, { ...run, outcome, canPublish: !isGitLeaseActive(thread, now) })
     : null;
-  yield* endRun(thread, run ?? {}, followUp?.automatic
+  yield* endRun(thread, { ...run, outcome }, followUp?.automatic
     ? { gitLease: { operationId: autopilotPublishOperationId(followUp.runId), action: "commit_push", startedAt: now } }
     : {});
   return followUp;

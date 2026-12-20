@@ -4,8 +4,10 @@ import { Clock, Effect } from "effect";
 
 import type { Doc } from "../_generated/dataModel";
 import { findOwnedThread } from "./auth";
+import type { RunOutcome } from "./autopilot";
 import { boundedError } from "./errors";
 import { dbWrite } from "./functions";
+import { recordRunOutcome } from "./runOutcomes";
 import { machineOwnerId, subagentDescendants, type SubagentState } from "./subagent";
 
 export const messageRoleValidator = v.union(v.literal("system"), v.literal("user"), v.literal("assistant"));
@@ -54,7 +56,7 @@ export const markThreadSandboxStarted = Effect.fnUntraced(function* (sourceThrea
 
 export const endRun = Effect.fnUntraced(function* (
   thread: Doc<"threads">,
-  finished: { runId?: string; issue?: RunIssue; assistantMessageId?: string },
+  finished: { runId?: string; issue?: RunIssue; assistantMessageId?: string; outcome: RunOutcome },
   patch: Partial<Doc<"threads">> = {},
 ) {
   const now = yield* Clock.currentTimeMillis;
@@ -64,6 +66,10 @@ export const endRun = Effect.fnUntraced(function* (
   const running = activeRun(thread);
   const ended = !thread.parentThreadId && Boolean(running);
   const settled = Boolean(running) || Boolean(runId && runId !== lastRun?.runId);
+  const reported = finished.issue?.runId ?? runId;
+  if (running || (reported && reported !== lastRun?.runId)) {
+    yield* recordRunOutcome(thread.threadId, running?.stopped ? "cancelled" : finished.outcome, now);
+  }
   const state = settled && thread.subagent?.startedAt ? thread.subagent : undefined;
   const subagent: SubagentState | undefined = !state ? undefined
     : running?.stopped ? { ...state, rest: "idle" }

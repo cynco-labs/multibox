@@ -2,7 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { lastRunValidator, messageRoleValidator, threadRunValidator } from "./lib/agentRun";
-import { autopilotStateValidator } from "./lib/autopilot";
+import { autopilotStateValidator, runOutcomeValidator } from "./lib/autopilot";
 import { pilotStateValidator } from "./lib/pilot";
 import { driveVersionActionValidator, repoSkillValidator } from "./lib/driveValidators";
 import { gitStatusInvalidationReasonValidator, threadGitStatusValidator } from "./lib/gitStatus";
@@ -327,4 +327,10 @@ export default defineSchema({
     .index("by_author_created", ["authorId", "createdAt"])
     .index("by_created", ["createdAt"])
     .index("by_r2_key", ["r2Key"]),
+
+  runOutcomes: defineTable({
+    outcome: runOutcomeValidator,
+    threadId: v.string(),
+    at: v.number(),
+  }).index("by_at", ["at"]),
 });
