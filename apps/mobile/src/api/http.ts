@@ -80,7 +80,7 @@ export interface JsonRequestOptions {
   readonly timeout?: Duration.Input | null;
 }
 
-export const jsonRequest = (method: "GET" | "POST", path: string, body?: unknown) => {
+export const jsonRequest = (method: "GET" | "POST" | "DELETE", path: string, body?: unknown) => {
   const request = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.acceptJson);
   return body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body);
 };

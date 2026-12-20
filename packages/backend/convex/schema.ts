@@ -255,7 +255,8 @@ export default defineSchema({
     .index("by_thread_role_created", ["threadId", "role", "createdAt"])
     .index("by_message_id", ["messageId"])
     .index("by_parts_owner", ["partsOwner.threadId", "partsOwner.messageId"])
-    .index("by_project", ["projectId"]),
+    .index("by_project", ["projectId"])
+    .index("by_author", ["authorId"]),
 
   issuedUploads: defineTable({
     authorId: v.string(),
@@ -263,6 +264,7 @@ export default defineSchema({
     key: v.string(),
     createdAt: v.number(),
   })
+    .index("by_author_created", ["authorId", "createdAt"])
     .index("by_created", ["createdAt"]),
 
   uploadedImages: defineTable({
@@ -332,4 +334,15 @@ export default defineSchema({
     threadId: v.string(),
     at: v.number(),
   }).index("by_at", ["at"]),
+
+  accountDeletions: defineTable({
+    authorId: v.string(),
+    chainId: v.string(),
+    batchSize: v.number(),
+    requestedAt: v.number(),
+    nextRunAt: v.number(),
+    sweepAt: v.optional(v.number()),
+  })
+    .index("by_author", ["authorId"])
+    .index("by_next_run", ["nextRunAt"]),
 });

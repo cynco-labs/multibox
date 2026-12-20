@@ -22,6 +22,9 @@ const challenges = vaultStore("chatgpt-device", Schema.Struct({
   committing: Schema.optionalKey(Schema.Boolean),
 }));
 
+export const forgetChatGPTDevice = (auth: WorkOSAuth) =>
+  Effect.all([cooldown.remove(auth.user.id), challenges.remove(transactionKey(auth))], { discard: true });
+
 export const DeviceAction = Schema.Union([
   Schema.Struct({ action: Schema.Literal("start") }),
   Schema.Struct({ action: Schema.Literals(["poll", "cancel"]), id: Schema.NonEmptyString }),

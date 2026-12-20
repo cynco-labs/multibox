@@ -74,6 +74,8 @@ export const discover = Effect.tryPromise({
 
 export const transactionKey = (auth: WorkOSAuth) => hash(JSON.stringify([auth.user.id, auth.sessionId]));
 
+export const forgetChatGPTSignIn = (auth: WorkOSAuth) => attempts.remove(transactionKey(auth));
+
 export const startChatGPT = Effect.fn("startChatGPT")(function* (auth: WorkOSAuth) {
   const client = chatGPTClient();
   if (!client || !auth.sessionId) return yield* reconnect();

@@ -75,6 +75,7 @@ export class Session extends Context.Service<Session, {
   accessToken(forceRefresh?: boolean): Effect.Effect<Option.Option<Redacted.Redacted<string>>>;
   readonly signIn: Effect.Effect<void>;
   readonly signOut: Effect.Effect<void>;
+  readonly forget: Effect.Effect<void>;
 }>()("@multibox/mobile/auth/Session") {
   static readonly layer = Layer.effect(Session, Effect.gen(function* () {
     const storage = yield* SecureStorage;
@@ -232,10 +233,15 @@ export class Session extends Context.Service<Session, {
       return refreshed.accessToken;
     });
 
-    const signOut = Effect.gen(function* () {
-      const signedOut = (yield* SubscriptionRef.get(state)).session;
+    const clearLocally = Effect.gen(function* () {
       const at = yield* startGeneration({ session: null, error: null });
       yield* persist(null, at).pipe(Effect.catch((error) => applyIn(at, (current) => ({ ...current, error: error.message }))));
+      return at;
+    });
+
+    const signOut = Effect.gen(function* () {
+      const signedOut = (yield* SubscriptionRef.get(state)).session;
+      const at = yield* clearLocally;
       if (signedOut === null) return;
 
       const revokeError = yield* revocableAccessToken(signedOut).pipe(
@@ -260,6 +266,7 @@ export class Session extends Context.Service<Session, {
       accessToken,
       signIn,
       signOut,
+      forget: clearLocally.pipe(Effect.asVoid, Effect.withSpan("Session.forget")),
     });
   }));
 }

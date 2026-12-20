@@ -16,8 +16,10 @@ export const SETUP_SNAPSHOT_TASK_ID = "multibox-setup-snapshot";
 export const AGENT_STREAM_ID = "assistant-ui";
 export const AGENT_IDEMPOTENCY_KEY_TTL = "2h";
 
+export const projectRunTag = (projectId: string) => `project:${projectId}`;
+
 export function agentRunTags(thread: { projectId: string; threadId: string }) {
-  return [`project:${thread.projectId}`, `thread:${thread.threadId}`];
+  return [projectRunTag(thread.projectId), `thread:${thread.threadId}`];
 }
 
 export interface PilotRunContext {
