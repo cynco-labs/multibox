@@ -224,6 +224,8 @@ function Footer() {
         <div className="lp-footer-row">
           <p>Runs on your own Anthropic or OpenAI key.</p>
           <nav aria-label="Footer">
+            <a href="/terms">Terms of Service</a>
+            <a href="/privacy">Privacy Policy</a>
             <a href={signInHref}>Sign in</a>
           </nav>
         </div>
