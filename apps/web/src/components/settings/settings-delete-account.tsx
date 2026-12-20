@@ -63,7 +63,7 @@ export function DeleteAccountRow() {
             <DialogTitle className="text-sm">Delete your account?</DialogTitle>
             <DialogDescription className="text-[12px] leading-5">
               This deletes your projects, threads, Drive files, uploads and saved keys, disconnects GitHub, ChatGPT,
-              Boat and Sail, and deletes the machines Multibox created. Work that was not pushed is lost. This cannot be
+              Boat, Sail, BoxCompute and Bruny, and deletes the machines Multibox created. Work that was not pushed is lost. This cannot be
               undone.
             </DialogDescription>
           </DialogHeader>

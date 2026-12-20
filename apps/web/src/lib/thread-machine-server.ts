@@ -6,6 +6,7 @@ import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
 import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
 import { machineOwnerId } from "@multibox/backend/convex/lib/subagent";
 import { setupSnapshotStale, THREAD_MACHINE_CONTEXT, threadMachineTarget } from "@multibox/backend/convex/lib/threadMachine";
+import { sandboxBackendOf } from "@multibox/shared/sandbox-backends";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
 import { Cause, Clock, Duration, Effect, Fiber } from "effect";
 
@@ -74,6 +75,8 @@ export const latestBaseNote = Effect.fn("latestBaseNote")(function* (params: { p
 
 const requestSetupSnapshot = Effect.fnUntraced(function* (project: ProjectRecord, setupHash: string, claim: Claim) {
   if (claim.baseBranch !== project.defaultBranch) return;
+  const backend = sandboxBackendOf(claim.sandboxId);
+  if (!(yield* Sandboxes.use((sandboxes) => sandboxes.supports(backend, "snapshot")))) return;
   if (!setupSnapshotStale(project, setupHash, yield* Clock.currentTimeMillis)) return;
   const auth = yield* WorkOSSession.use((session) => session.requireAuth);
   yield* Effect.tryPromise(async () => tasks.trigger<typeof setupSnapshotTask>(SETUP_SNAPSHOT_TASK_ID, {
@@ -81,6 +84,7 @@ const requestSetupSnapshot = Effect.fnUntraced(function* (project: ProjectRecord
     organizationId: auth.organizationId,
     projectId: project.projectId,
     baseBranch: claim.baseBranch,
+    backend,
   }, {
     idempotencyKey: await idempotencyKeys.create(
       ["setup-snapshot", project.projectId, setupHash, project.setupSnapshot?.snapshotId ?? "none"],

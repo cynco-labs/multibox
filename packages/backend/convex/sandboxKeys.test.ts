@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.stubEnv("MULTIBOX_ENV_SECRET", "test-secret");
   vi.stubGlobal("fetch", remote);
   remote.mockReset();
-  remote.mockImplementation(async (input) => replyFor(String(input)));
+  remote.mockImplementation(async (input) => replyFor(new Request(input).url));
 });
 
 afterEach(() => {
@@ -62,7 +62,7 @@ describe("sandbox API keys", () => {
     await handlerOf(save)(store.ctx, { backend: "boxcompute", apiKey: BOXCOMPUTE_KEY });
     await handlerOf(save)(store.ctx, { backend: "bruny", apiKey: BRUNY_KEY });
 
-    const calls = remote.mock.calls.map(([url, init]) => ({ url: String(url), headers: new Headers(init?.headers) }));
+    const calls = remote.mock.calls.map(([url, init]) => ({ url: new Request(url).url, headers: new Headers(init?.headers) }));
     expect(calls.map(({ url }) => url)).toEqual([
       "https://sailbox-api.sailresearch.com/v1/whoami",
       "https://api.boxcompute.ai/api/v2/me",

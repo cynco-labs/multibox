@@ -48,7 +48,7 @@ export class Sandboxes extends Context.Service<Sandboxes, {
   delete(sandboxId: string): Effect.Effect<void, SandboxError>;
   connect(sandboxId: string): Effect.Effect<SandboxHandle, SandboxError>;
   session(options: SandboxSessionOptions): Effect.Effect<SandboxSession, SandboxError>;
-  supports(backend: SandboxBackendName, feature: SandboxFeature): boolean;
+  supports(backend: SandboxBackendName, feature: SandboxFeature): Effect.Effect<boolean>;
   requireFeature(sandboxId: string, feature: SandboxFeature): Effect.Effect<void, SandboxError>;
   streamUrl(sandboxId: string, surface: SandboxStreamSurface): Effect.Effect<string, SandboxError>;
   hostPort(sandboxId: string, port: number): Effect.Effect<string, SandboxError>;
@@ -107,7 +107,7 @@ export class Sandboxes extends Context.Service<Sandboxes, {
       connect: (sandboxId) => connect(sandboxId).pipe(Effect.withSpan("Sandboxes.connect")),
       session: ({ sandboxId, workDir }) =>
         connect(sandboxId).pipe(Effect.map((sandbox) => sandboxSession(sandbox, workDir)), Effect.withSpan("Sandboxes.session")),
-      supports: (name, feature) => supportsFeature(backends[name], feature),
+      supports: (name, feature) => Effect.succeed(supportsFeature(backends[name], feature)),
       requireFeature,
       streamUrl: (sandboxId, surface) => {
         const chosen = backend(sandboxId);

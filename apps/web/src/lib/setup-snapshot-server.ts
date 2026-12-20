@@ -12,6 +12,7 @@ import {
 } from "@multibox/agent/sandbox";
 import { api } from "@multibox/backend/convex/_generated/api";
 import { multiboxSandboxLabels } from "@multibox/backend/convex/lib/sandboxIdentity";
+import { DEFAULT_SANDBOX_BACKEND, type SandboxBackendName } from "@multibox/shared/sandbox-backends";
 import { Clock, Effect } from "effect";
 
 import { asServer } from "#/lib/autopilot-server";
@@ -25,6 +26,7 @@ export interface SetupSnapshotRequest {
   readonly organizationId?: string;
   readonly projectId: string;
   readonly baseBranch: string;
+  readonly backend?: SandboxBackendName;
 }
 
 export const buildSetupSnapshot = Effect.fn("buildSetupSnapshot")(function* (request: SetupSnapshotRequest) {
@@ -39,7 +41,7 @@ export const buildSetupSnapshot = Effect.fn("buildSetupSnapshot")(function* (req
 
   const built = yield* Effect.scoped(Effect.gen(function* () {
     const builder = yield* Effect.acquireRelease(
-      sandboxes.create({ labels: multiboxSandboxLabels(project.projectId) }),
+      sandboxes.create({ backend: request.backend ?? DEFAULT_SANDBOX_BACKEND, labels: multiboxSandboxLabels(project.projectId) }),
       (sandbox) => sandboxes.delete(sandbox.id).pipe(
         Effect.catch((error) => Effect.logError("Could not delete the setup snapshot builder machine", error)),
       ),

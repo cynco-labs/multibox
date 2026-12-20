@@ -218,10 +218,10 @@ describe("routing by backend", () => {
     const boat = fakeBoat();
     return Effect.gen(function* () {
       const sandboxes = yield* Sandboxes;
-      expect(sandboxes.supports("boat", "fork")).toBe(true);
-      expect(sandboxes.supports("sail", "snapshot")).toBe(true);
+      expect(yield* sandboxes.supports("boat", "fork")).toBe(true);
+      expect(yield* sandboxes.supports("sail", "snapshot")).toBe(true);
       for (const backend of ["boxcompute", "bruny"] as const) {
-        for (const feature of ["fork", "snapshot", "stream", "ports"] as const) expect(sandboxes.supports(backend, feature)).toBe(false);
+        for (const feature of ["fork", "snapshot", "stream", "ports"] as const) expect(yield* sandboxes.supports(backend, feature)).toBe(false);
       }
       const fork = yield* Effect.flip(sandboxes.fork("bc:sbx_1"));
       expect(fork.message).toBe("BoxCompute sandboxes can't be forked, so this thread can't start from its parent's machine.");

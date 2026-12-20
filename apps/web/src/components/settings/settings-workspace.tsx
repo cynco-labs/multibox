@@ -1,4 +1,5 @@
 import { api } from "@multibox/backend/convex/_generated/api";
+import { API_KEY_BACKENDS } from "@multibox/shared/sandbox-backends";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@multibox/ui/components/dialog";
 import {
   DropdownMenu,
@@ -48,7 +49,7 @@ import { DEFAULT_SETTINGS_TAB, type SettingsTab } from "./settings-tab";
 import { SettingsHarnessKeys } from "./settings-harness-keys";
 import { SettingsProject } from "./settings-project";
 import { SettingsProjects } from "./settings-projects";
-import { SailAccountSettings, SandboxAccountSettings, SandboxCleanupSettings } from "./settings-sandboxes";
+import { ApiKeyAccountSettings, DefaultSandboxSettings, SandboxAccountSettings, SandboxCleanupSettings } from "./settings-sandboxes";
 import { SettingsSelect } from "./settings-select";
 
 interface SettingsTabDefinition {
@@ -97,8 +98,8 @@ const SETTINGS_TABS = [
     id: "sandboxes",
     label: "Sandboxes",
     group: "Agents",
-    description: "The Boat or Sail Research account your sandboxes run on, and when they are deleted.",
-    keywords: "boat sail sailbox sandbox account connect sign in api key bring your own cleanup delete unused days merged",
+    description: "The Boat, Sail, BoxCompute or Bruny account your sandboxes run on, and when they are deleted.",
+    keywords: "boat sail sailbox boxcompute bruny e2b provider default sandbox account connect sign in api key bring your own cleanup delete unused days merged",
     icon: Sailboat,
   },
   {
@@ -412,9 +413,9 @@ function ModelSettings() {
 function SandboxSettings() {
   const boatStatus = useQuery(api.boatAccounts.status, {});
   const disconnectBoat = useAction(api.boatAccounts.disconnect);
-  const sailStatus = useQuery(api.sailAccounts.status, {});
-  const saveSailKey = useAction(api.sailAccounts.save);
-  const removeSailKey = useMutation(api.sailAccounts.remove);
+  const keyStatus = useQuery(api.sandboxKeys.status, {});
+  const saveKey = useAction(api.sandboxKeys.save);
+  const removeKey = useMutation(api.sandboxKeys.remove);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -438,11 +439,16 @@ function SandboxSettings() {
         error={error}
         onDisconnect={() => void run(() => disconnectBoat({}), "Could not disconnect Boat.")}
       />
-      <SailAccountSettings
-        status={sailStatus}
-        onSave={(apiKey) => saveSailKey({ apiKey })}
-        onRemove={() => removeSailKey({})}
-      />
+      <DefaultSandboxSettings keys={keyStatus} />
+      {API_KEY_BACKENDS.map((backend) => (
+        <ApiKeyAccountSettings
+          key={backend}
+          backend={backend}
+          status={keyStatus?.[backend]}
+          onSave={(apiKey) => saveKey({ backend, apiKey })}
+          onRemove={() => removeKey({ backend })}
+        />
+      ))}
       <SandboxCleanupSettings />
     </div>
   );

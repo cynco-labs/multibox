@@ -100,7 +100,8 @@ describe("BoxCompute provider", () => {
     const result = await boxComputeProvider(client).exec("bc:sbx_1", exec("sleep 2000", [], { timeoutMs: 3_600_000 }));
     expect(result).toEqual({ exitCode: null, timedOut: true });
     const start = requests.find((request) => request.url.endsWith("/operations"));
-    expect((await start?.json() as { timeoutSeconds: number }).timeoutSeconds).toBe(900);
+    expect(start).toBeDefined();
+    expect(await start?.json()).toMatchObject({ timeoutSeconds: 900 });
   });
 
   it("stages stdin and long scripts as files, since argv is short and has no stdin", async () => {

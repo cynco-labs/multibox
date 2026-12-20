@@ -5,7 +5,7 @@ import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex
 import { ConvexError } from "convex/values";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 
-import { actingWithBoat, actingWithSail } from "#/lib/sandbox-credentials";
+import { actingWithApiKeys, actingWithBoat } from "#/lib/sandbox-credentials";
 import { optionalEnv } from "#/lib/workos-client";
 
 export class PersistenceGrantInvalid extends Schema.TaggedError<PersistenceGrantInvalid>()("PersistenceGrantInvalid", {}) {
@@ -60,7 +60,7 @@ export const withAgentSandboxes = (grant: AgentGrant) => {
   const current = () => latestGrants.get(grant.threadId) ?? grant;
   const boat = actingWithBoat("agent", AgentConvex.use((convex) => Effect.suspend(() =>
     convex.action(api.boatAccounts.accessTokenFromAgent, current()))));
-  const sail = actingWithSail("agent", AgentConvex.use((convex) => Effect.suspend(() =>
-    convex.action(api.sailAccounts.apiKeyFromAgent, current()))));
-  return <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(boat, sail);
+  const apiKeys = actingWithApiKeys("agent", (backend) => AgentConvex.use((convex) => Effect.suspend(() =>
+    convex.action(api.sandboxKeys.apiKeyFromAgent, { ...current(), backend }))));
+  return <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(boat, apiKeys);
 };

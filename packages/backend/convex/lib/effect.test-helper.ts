@@ -85,7 +85,7 @@ export function fakeSandboxes(options: {
     connect,
     session: ({ sandboxId, workDir }) => Effect.map(service.connect(sandboxId), (sandbox) => sandboxSession(sandbox, workDir)),
     requireFeature: () => Effect.void,
-    supports: () => true,
+    supports: () => Effect.succeed(true),
     snapshot: () => notFaked("snapshot"),
     deleteSnapshot: () => notFaked("deleteSnapshot"),
     streamUrl: () => notFaked("streamUrl"),

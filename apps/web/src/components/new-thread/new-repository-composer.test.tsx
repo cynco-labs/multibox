@@ -41,7 +41,10 @@ vi.mock("#/lib/github-branches", () => ({
   useGithubInstallation: () => ({ data: { installed: true }, isPending: false }),
 }));
 vi.mock("#/components/new-thread/project-picker", () => ({ ProjectPicker: () => null }));
-vi.mock("#/components/new-thread/environment-picker", () => ({ EnvironmentPicker: () => null }));
+vi.mock("#/components/new-thread/environment-picker", () => ({
+  EnvironmentPicker: () => null,
+  useSandboxBackendChoice: () => ({ backend: "bruny", options: ["boat", "bruny"], choose: () => {} }),
+}));
 vi.mock("#/components/branch-picker", () => ({ BranchPicker: () => null }));
 vi.mock("#/components/thread/thread-start-preview", () => ({
   ThreadStartPreview: ({ prompt }: { prompt: string }) => <p>Starting: {prompt}</p>,
@@ -108,7 +111,7 @@ describe("NewRepositoryComposer", () => {
     typePrompt("Fix the login bug");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Start thread" })));
 
-    expect(mocks.createThread).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: "main", continueOnBranch: true }));
+    expect(mocks.createThread).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: "main", continueOnBranch: true, sandboxBackend: "bruny" }));
   });
 
   it("keeps the prompt and shows the error when the repository cannot be added", async () => {
