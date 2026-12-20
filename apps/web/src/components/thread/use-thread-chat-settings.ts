@@ -1,0 +1,84 @@
+import { api } from "@multibox/backend/convex/_generated/api";
+import {
+  agentModelKey,
+  selectAgentModel,
+  selectAgentReasoningEffort,
+} from "@multibox/backend/convex/lib/agentModels";
+import { storedAgentProvider, storedReasoningEffort, type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+import { useMutation } from "convex/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { useModelProviders } from "#/lib/model-providers";
+import type { AgentChatClientInput } from "#/lib/trigger-agent-contract";
+
+export function useThreadModelSelection({
+  threadId,
+  initialProvider,
+  initialModel,
+  initialReasoningEffort,
+}: {
+  threadId: string;
+  initialProvider?: string;
+  initialModel?: string;
+  initialReasoningEffort?: string;
+}) {
+  const initialHarness = storedAgentProvider(initialProvider);
+  const { modelOptions, modelsLoaded } = useModelProviders(true);
+  const [selectedModelChoice, setSelectedModelChoice] = useState<string | undefined>(() =>
+    initialHarness && initialModel ? agentModelKey({ provider: initialHarness, modelId: initialModel }) : undefined,
+  );
+  const setAgentModelSelection = useMutation(api.threads.setAgentModelSelection);
+  const selectedModel = useMemo(() => {
+    const requested = modelOptions.find((option) => option.key === selectedModelChoice)
+      ?? (initialHarness ? { provider: initialHarness, modelId: initialModel } : undefined);
+    return selectAgentModel(modelOptions, requested);
+  }, [initialHarness, initialModel, modelOptions, selectedModelChoice]);
+  const [selectedReasoningEffortChoice, setSelectedReasoningEffortChoice] = useState<ReasoningEffort | undefined>(
+    () => storedReasoningEffort(initialReasoningEffort),
+  );
+  const selectedReasoningEfforts = selectedModel?.reasoningEfforts ?? [];
+  const selectedReasoningEffort = selectAgentReasoningEffort(selectedModel, selectedReasoningEffortChoice);
+
+  const handleModelSelectionChange = useCallback((value: string) => {
+    const model = modelOptions.find((option) => option.key === value);
+    if (!model) return;
+
+    setSelectedModelChoice(value);
+    void setAgentModelSelection({
+      threadId,
+      provider: model.provider,
+      model: model.modelId,
+    }).catch((selectionError) => {
+      console.error("Could not save the thread model selection", selectionError);
+    });
+  }, [modelOptions, setAgentModelSelection, threadId]);
+
+  const clientData = useMemo<AgentChatClientInput>(
+    () => ({
+      ...(selectedModel ? { provider: selectedModel.provider, model: selectedModel.modelId } : {}),
+      ...(selectedReasoningEffort ? { reasoningEffort: selectedReasoningEffort } : {}),
+    }),
+    [selectedModel, selectedReasoningEffort],
+  );
+
+  useEffect(() => {
+    if (
+      selectedModelChoice &&
+      modelsLoaded &&
+      !modelOptions.some((option) => option.key === selectedModelChoice)
+    ) {
+      setSelectedModelChoice(undefined);
+    }
+  }, [modelsLoaded, modelOptions, selectedModelChoice]);
+
+  return {
+    modelOptions,
+    selectedModel,
+    selectedModelKey: selectedModel ? agentModelKey(selectedModel) : "",
+    selectedReasoningEfforts,
+    selectedReasoningEffort,
+    setSelectedReasoningEffortChoice,
+    handleModelSelectionChange,
+    clientData,
+  };
+}

@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  buildGithubAppInstallUrl,
+  decodeGithubAppPrivateKey,
+  getTrustedGithubInstallationUrl,
+} from "./github-app-config";
+
+describe("Multibox GitHub App configuration", () => {
+  it("accepts escaped and base64-encoded PEM values", () => {
+    const pem = "-----BEGIN PRIVATE KEY-----\nkey-data\n-----END PRIVATE KEY-----";
+    expect(decodeGithubAppPrivateKey(pem.replace(/\n/g, "\\n"))).toBe(pem);
+    expect(decodeGithubAppPrivateKey(Buffer.from(pem).toString("base64"))).toBe(pem);
+  });
+
+  it("builds only the official GitHub installation URL", () => {
+    expect(buildGithubAppInstallUrl("multibox-dev")).toBe(
+      "https://github.com/apps/multibox-dev/installations/new",
+    );
+    expect(() => buildGithubAppInstallUrl("multibox/dev")).toThrow("Invalid GitHub App slug.");
+  });
+
+  it("accepts only HTTPS GitHub installation management URLs", () => {
+    expect(
+      getTrustedGithubInstallationUrl(
+        "https://github.com/organizations/acme/settings/installations/123",
+      ),
+    ).toBe("https://github.com/organizations/acme/settings/installations/123");
+    expect(getTrustedGithubInstallationUrl("https://evil.example/installations/123")).toBeUndefined();
+    expect(getTrustedGithubInstallationUrl("not-a-url")).toBeUndefined();
+  });
+});

@@ -1,0 +1,29 @@
+{
+  "name": "@multibox/backend",
+  "version": "1.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "",
+  "scripts": {
+    "check-types": "tsc --project convex/tsconfig.json",
+    "dev": "convex dev",
+    "dev:setup": "convex dev --configure --until-success",
+    "deploy": "convex deploy",
+    "deploy:vercel": "convex deploy --cmd \"pnpm --filter web build\" --cmd-url-env-var-name VITE_CONVEX_URL",
+    "test": "vp test run"
+  },
+  "dependencies": {
+    "@multibox/agent": "workspace:*",
+    "@multibox/shared": "workspace:*",
+    "@convex-dev/r2": "^0.10.1",
+    "ai": "^7.0.183",
+    "convex": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "^24.3.0",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

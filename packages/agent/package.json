@@ -1,0 +1,29 @@
+{
+  "name": "@multibox/agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./conversation": "./src/harness/conversation.ts",
+    "./sandbox": "./src/sandbox/index.ts",
+    "./testing": "./src/test/index.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "test": "vp test run"
+  },
+  "dependencies": {
+    "@multibox/config": "workspace:*",
+    "@opencoredev/sandbox-sdk": "1.4.0",
+    "ai": "^7.0.183",
+    "effect": "catalog:",
+    "@multibox/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "^20",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

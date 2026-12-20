@@ -1,0 +1,61 @@
+import { Effect } from "effect";
+
+import { SandboxError, SandboxRefused } from "./errors";
+import type { SandboxSession } from "./handle";
+import { sdkCall } from "./sdk-attach";
+import { COMMAND_TIMEOUT_EXIT_CODE, shellQuote } from "./shell";
+
+export interface SandboxCommandResult {
+  exitCode?: number;
+  stdout?: string;
+  stderr?: string;
+  output?: string;
+  timedOut?: boolean;
+  timeout?: number;
+}
+
+export const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function prependEnvExports(command: string, env?: Record<string, string>): string | undefined {
+  const entries = Object.entries(env ?? {});
+  if (entries.length === 0) return command;
+  if (entries.some(([key]) => !ENV_NAME_PATTERN.test(key))) return undefined;
+  return `${entries.map(([key, value]) => `export ${key}=${shellQuote(value)}`).join("; ")}; ${command}`;
+}
+
+export const runSandboxCommand = Effect.fnUntraced(function* (
+  session: SandboxSession,
+  command: string,
+  options: { cwd?: string; timeoutSeconds?: number; env?: Record<string, string>; stdin?: string } = {},
+) {
+  const refuse = (message: string) =>
+    new SandboxError({ sandboxId: session.sandbox.id, reason: new SandboxRefused({ message }) });
+  const timeout = options.timeoutSeconds;
+  if (timeout !== undefined && (!Number.isFinite(timeout) || timeout < 1)) {
+    return yield* refuse(`Invalid command timeout: ${timeout}`);
+  }
+  const requestedTimeout = timeout === undefined ? undefined : Math.ceil(timeout);
+  const prepared = prependEnvExports(command, options.env);
+  if (prepared === undefined) {
+    const invalid = Object.keys(options.env ?? {}).find((key) => !ENV_NAME_PATTERN.test(key));
+    return yield* refuse(`Invalid environment variable name: ${invalid}`);
+  }
+
+  const result = yield* sdkCall(session.sandbox.id, () => session.sdk.run(prepared, {
+    cwd: options.cwd ?? session.workDir,
+    timeoutMs: requestedTimeout === undefined ? undefined : requestedTimeout * 1_000,
+    maxOutputBytes: 16 * 1024 * 1024,
+    stdin: options.stdin,
+  }));
+  return {
+    exitCode: result.timedOut ? COMMAND_TIMEOUT_EXIT_CODE : result.exitCode ?? undefined,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    output: result.output,
+    timedOut: result.timedOut,
+    timeout: requestedTimeout,
+  } satisfies SandboxCommandResult;
+});
+
+export const writeSandboxFile = (session: SandboxSession, path: string, bytes: Uint8Array) =>
+  sdkCall(session.sandbox.id, () => session.sdk.files.write(path, bytes));

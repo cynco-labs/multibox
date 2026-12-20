@@ -1,0 +1,77 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, assert, describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+
+import { bashCommand } from "./sandbox/shell";
+import { fakeSession } from "./test/sandboxes";
+import { runWorkspaceSetup } from "./workspace-setup";
+
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function sh(command: string, cwd: string) {
+  const result = spawnSync("bash", ["-c", command], { cwd, encoding: "utf8" });
+  return { exitCode: result.status, stdout: result.stdout, stderr: result.stderr, output: `${result.stdout}${result.stderr}`, timedOut: false };
+}
+
+function repo(setup?: string) {
+  const root = mkdtempSync(join(tmpdir(), "multibox-setup-"));
+  roots.push(root);
+  const dir = join(root, "repo");
+  mkdirSync(join(dir, ".multibox"), { recursive: true });
+  sh("git init -q -b main && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init", dir);
+  if (setup !== undefined) writeFileSync(join(dir, ".multibox/setup.sh"), setup);
+  return { root, dir };
+}
+
+const setupIn = (workDir: string) => runWorkspaceSetup(fakeSession({
+  run: async (command: string, options?: { cwd?: string }) => sh(bashCommand(command), options?.cwd ?? workDir),
+} as never, { workDir }));
+
+const count = (dir: string) => readFileSync(join(dir, "runs"), "utf8").trim().split("\n").length;
+
+describe("runWorkspaceSetup", () => {
+  it.effect("keeps the artifacts directory out of Git even without a setup file", () => Effect.gen(function* () {
+    const { dir } = repo();
+    yield* setupIn(dir);
+    mkdirSync(join(dir, ".multibox/artifacts/thread-1"));
+    writeFileSync(join(dir, ".multibox/artifacts/thread-1/after.png"), "png");
+
+    expect(sh("git status --porcelain --untracked-files=all", dir).stdout).toBe("");
+    expect(sh("git add --all -- . && git diff --cached --name-only", dir).stdout).toBe("");
+  }));
+
+  it.effect("runs setup once per workspace and again when the script changes", () => Effect.gen(function* () {
+    const { dir } = repo("echo run >> runs\n");
+
+    assert.deepStrictEqual(yield* setupIn(dir), { status: "ready" });
+    assert.deepStrictEqual(yield* setupIn(dir), { status: "ready" });
+    expect(count(dir)).toBe(1);
+    expect(sh("git status --porcelain", dir).stdout).not.toContain("multibox-setup");
+
+    writeFileSync(join(dir, ".multibox/setup.sh"), "echo run >> runs\necho changed\n");
+    assert.deepStrictEqual(yield* setupIn(dir), { status: "ready" });
+    expect(count(dir)).toBe(2);
+  }));
+
+  it.effect("reports a failed setup with its output and retries it next time", () => Effect.gen(function* () {
+    const { dir } = repo("echo run >> runs\necho 'lockfile is out of date' >&2\nexit 3\n");
+
+    const failed = yield* setupIn(dir);
+    assert.strictEqual(failed.status, "failed");
+    if (failed.status !== "failed") return;
+    assert.strictEqual(failed.exitCode, 3);
+    expect(failed.output).toContain("lockfile is out of date");
+    expect(failed.logPath).toMatch(/\.git\/multibox-setup\.log$/);
+
+    expect((yield* setupIn(dir)).status).toBe("failed");
+    expect(count(dir)).toBe(2);
+  }));
+});

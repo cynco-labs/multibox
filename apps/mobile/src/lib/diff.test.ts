@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  extractDiffEntries,
+  parseUnifiedDiff,
+  wordDiffSegments,
+} from "./diff";
+
+describe("parseUnifiedDiff", () => {
+  it("tracks line numbers across hunks and normalizes CRLF", () => {
+    const [file] = parseUnifiedDiff([
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -2,2 +2,3 @@",
+      " context",
+      "-old",
+      "+new",
+      "+extra",
+    ].join("\r\n"));
+
+    expect(file?.oldPath).toBe("src/a.ts");
+    expect(file?.newPath).toBe("src/a.ts");
+    expect(file?.lines.map((line) => [line.type, line.oldLine, line.newLine])).toEqual([
+      ["hunk", null, null],
+      ["context", 2, 2],
+      ["delete", 3, null],
+      ["add", null, 3],
+      ["add", null, 4],
+    ]);
+  });
+
+  it("recognizes added and deleted files", () => {
+    const files = parseUnifiedDiff([
+      "diff --git a/new.ts b/new.ts",
+      "--- /dev/null",
+      "+++ b/new.ts",
+      "@@ -0,0 +1 @@",
+      "+new",
+      "diff --git a/old.ts b/old.ts",
+      "--- a/old.ts",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+      "-old",
+    ].join("\n"));
+
+    expect(files.map((file) => [file.oldPath, file.newPath])).toEqual([
+      [null, "new.ts"],
+      ["old.ts", null],
+    ]);
+  });
+
+  it("keeps header-like added and deleted content inside a hunk", () => {
+    const [file] = parseUnifiedDiff([
+      "diff --git a/notes.md b/notes.md",
+      "--- a/notes.md",
+      "+++ b/notes.md",
+      "@@ -1,2 +1,2 @@",
+      "--- deleted heading",
+      "+++ added heading",
+    ].join("\n"));
+
+    expect(file?.oldPath).toBe("notes.md");
+    expect(file?.newPath).toBe("notes.md");
+    expect(file?.lines.slice(1).map((line) => [line.type, line.content])).toEqual([
+      ["delete", "-- deleted heading"],
+      ["add", "++ added heading"],
+    ]);
+  });
+});
+
+describe("extractDiffEntries", () => {
+  const editFile = (oldText: string, newText: string) => ({
+    messageId: "assistant-1",
+    parts: [{
+      type: "dynamic-tool" as const,
+      toolName: "edit",
+      toolCallId: "call-1",
+      state: "output-available" as const,
+      input: { path: "src/a.ts", edits: [{ oldText, newText }] },
+      output: { ok: true, text: "Edited src/a.ts: 1 replacement." },
+    }],
+  });
+
+  it("renders the patch an edit call produces as changed lines only", () => {
+    const linesOf = (oldText: string, newText: string) => {
+      const [entry] = extractDiffEntries([editFile(oldText, newText)]);
+      return parseUnifiedDiff(entry?.patch ?? "").flatMap((file) => file.lines)
+        .filter((line) => line.type !== "meta" && line.type !== "hunk")
+        .map((line) => [line.type, line.oldLine, line.newLine, line.content]);
+    };
+    const changed = [
+      ["delete", 1, null, "const a = 1;"],
+      ["add", null, 1, "const a = 2;"],
+    ];
+
+    expect(linesOf("const a = 1;\n", "const a = 2;\n")).toEqual(changed);
+    expect(linesOf("const a = 1;", "const a = 2;")).toEqual(changed);
+  });
+});
+
+describe("wordDiffSegments", () => {
+  const linesOf = (patch: string) => parseUnifiedDiff(patch).flatMap((file) => file.lines);
+
+  it("pairs a balanced deletion and addition run word by word", () => {
+    const lines = linesOf([
+      "diff --git a/a.ts b/a.ts",
+      "--- a/a.ts",
+      "+++ b/a.ts",
+      "@@ -1,1 +1,1 @@",
+      "-const timeout = 500;",
+      "+const timeout = 900;",
+    ].join("\n"));
+    const segments = wordDiffSegments(lines);
+    const deletion = lines.find((line) => line.type === "delete");
+    const addition = lines.find((line) => line.type === "add");
+
+    expect(segments.get(deletion!.id)?.filter((segment) => segment.highlight))
+      .toEqual([{ text: "500", highlight: true }]);
+    expect(segments.get(addition!.id)?.filter((segment) => segment.highlight))
+      .toEqual([{ text: "900", highlight: true }]);
+  });
+
+  it("leaves unbalanced runs alone: they are real insertions, not rewrites", () => {
+    const lines = linesOf([
+      "diff --git a/a.ts b/a.ts",
+      "--- a/a.ts",
+      "+++ b/a.ts",
+      "@@ -1,1 +1,2 @@",
+      "-const timeout = 500;",
+      "+const timeout = 900;",
+      "+const retries = 2;",
+    ].join("\n"));
+
+    expect(wordDiffSegments(lines).size).toBe(0);
+  });
+});

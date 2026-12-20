@@ -1,0 +1,3 @@
+{
+  "extends": "@multibox/config/tsconfig.base.json"
+}

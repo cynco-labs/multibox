@@ -1,0 +1,101 @@
+import { defineConfig } from "vite-plus";
+
+export default defineConfig({
+  check: { fmt: false },
+  fmt: {
+    ignorePatterns: ["repos/**", "**/convex/_generated/**", "**/routeTree.gen.ts"],
+  },
+  lint: {
+    ignorePatterns: ["repos/**", "**/convex/_generated/**", "**/routeTree.gen.ts"],
+    jsPlugins: [
+      { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
+      { name: "multibox", specifier: "./lint/no-comments-plugin.mjs" },
+    ],
+    rules: {
+      "vite-plus/prefer-vite-plus-imports": "error",
+      "multibox/no-comments": "error",
+      "typescript/no-explicit-any": "error",
+    },
+    overrides: [
+      {
+        files: ["packages/shared/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  regex: "^(node:|react($|/|-)|convex($|/)|@multibox/backend)",
+                  message: "packages/shared runs on web and mobile alike: no Node, React, or Convex imports.",
+                },
+                {
+                  regex: "^(ai|@ai-sdk/react)$",
+                  allowTypeImports: true,
+                  message: "Values from `ai` bring its zod schemas into the first page load. Use @multibox/shared/ui-message-parts, or a lazily loaded module.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["apps/web/src/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  regex: "^node:",
+                  message: "Node built-ins belong in a *-server.ts module or src/trigger, so client bundles never pull them in.",
+                },
+                {
+                  regex: "^(ai|@ai-sdk/react)$",
+                  allowTypeImports: true,
+                  message: "Values from `ai` bring its zod schemas into the first page load. Use @multibox/shared/ui-message-parts, or a lazily loaded module.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["packages/shared/src/run-stream.ts", "apps/web/src/lib/chat-runtime.ts"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  regex: "^(node:|react($|/|-)|convex($|/)|@multibox/backend)",
+                  message: "Lazily loaded client modules: no Node, React, or Convex imports.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["apps/web/src/**/*-server.ts", "apps/web/src/**/*.test.{ts,tsx}", "apps/web/src/trigger/**"],
+        rules: { "no-restricted-imports": "off" },
+      },
+      {
+        files: ["packages/agent/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  group: ["@ai-sdk/*"],
+                  message: "packages/agent takes a LanguageModel: provider packages and API keys stay in apps/web.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    options: { typeAware: true, typeCheck: true },
+  },
+});

@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  githubRepositoriesMatch,
+  isThreadCompatibleWithGithubPullRequest,
+  parseGithubPullRequestReference,
+  resolveGithubPullRequestHead,
+} from "./githubPullRequest";
+
+describe("parseGithubPullRequestReference", () => {
+  it.each([
+    ["https://github.com/Acme/Widget/pull/123", { number: 123, owner: "Acme", repo: "Widget" }],
+    ["#123", { number: 123 }],
+    ["123", { number: 123 }],
+    ["gh pr checkout 123", { number: 123 }],
+    ["gh pr checkout #123", { number: 123 }],
+    ["gh pr checkout https://github.com/acme/widget/pull/123", { number: 123, owner: "acme", repo: "widget" }],
+    ["gh pr checkout 123 --repo acme/widget", { number: 123, owner: "acme", repo: "widget" }],
+    ["gh pr checkout --repo acme/widget 123", { number: 123, owner: "acme", repo: "widget" }],
+    ["gh pr checkout 123 -R acme/widget", { number: 123, owner: "acme", repo: "widget" }],
+    ["gh pr checkout 123 --repo=acme/widget", { number: 123, owner: "acme", repo: "widget" }],
+    ["gh pr checkout --branch local-review 123 -R acme/widget", { number: 123, owner: "acme", repo: "widget" }],
+  ])("parses %s", (input, expected) => {
+    expect(parseGithubPullRequestReference(input)).toEqual(expected);
+  });
+
+  it("rejects conflicting URL and --repo repositories", () => {
+    expect(() => parseGithubPullRequestReference(
+      "gh pr checkout https://github.com/acme/widget/pull/12 --repo other/widget",
+    )).toThrow(/different repositories/);
+  });
+
+  it("rejects pull requests from a different project repository", () => {
+    expect(githubRepositoriesMatch("Acme/Widget.git", "acme/widget")).toBe(true);
+    expect(githubRepositoriesMatch("other/widget", "acme/widget")).toBe(false);
+  });
+
+  it("preserves the persisted source branch and owner for imported fork pull requests", () => {
+    expect(resolveGithubPullRequestHead({
+      baseOwner: "acme",
+      localBranch: "multibox/pr-42-abcdef123456",
+      importedHeadBranch: "retry-fix",
+      importedHeadRepository: "contributor/widget",
+    })).toEqual({
+      branch: "retry-fix",
+      owner: "contributor",
+      reference: "contributor:retry-fix",
+    });
+  });
+
+  it("only attaches to threads without live or materialized work", () => {
+    expect(isThreadCompatibleWithGithubPullRequest({ worktreeStatus: "pending" })).toBe(true);
+    expect(isThreadCompatibleWithGithubPullRequest({ worktreeStatus: "cleaned" })).toBe(true);
+    expect(isThreadCompatibleWithGithubPullRequest({ worktreeStatus: "ready" })).toBe(false);
+    expect(isThreadCompatibleWithGithubPullRequest({ worktreeStatus: "failed" })).toBe(false);
+    expect(isThreadCompatibleWithGithubPullRequest({ run: { status: "running", runId: "run-1", assistantMessageId: "assistant-1" } })).toBe(false);
+    expect(isThreadCompatibleWithGithubPullRequest({ hasMessages: true })).toBe(false);
+    expect(isThreadCompatibleWithGithubPullRequest({ pullRequest: {} })).toBe(false);
+  });
+});

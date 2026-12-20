@@ -1,0 +1,87 @@
+import { activeRun } from "@multibox/shared/thread-run";
+import { api } from "@multibox/backend/convex/_generated/api";
+import { resolveThreadGitActions, type ThreadGitAction } from "@multibox/backend/convex/lib/threadGitActions";
+import { useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "convex/react";
+import { useCallback, useMemo } from "react";
+
+import { threadApi } from "@multibox/shared/web-api";
+import { WebApi } from "../api/WebApi";
+import { GitActionResult, GitStatusResponse } from "../api/schemas";
+import { newId } from "../lib/newId";
+import { useAppRuntime } from "../runtime";
+import { useWebQuery } from "./useWebQuery";
+
+type GitActionInput = {
+  action: Exclude<ThreadGitAction, "view_pr">;
+  operationId?: string;
+  commitMessage?: string;
+};
+
+export function projectGitStatusKey(projectId: string) {
+  return ["git-status", projectId] as const;
+}
+
+export function threadGitStatusKey(projectId: string, threadId: string) {
+  return [...projectGitStatusKey(projectId), threadId] as const;
+}
+
+export function useThreadGitStatus(projectId: string, threadId: string, { enabled = true } = {}) {
+  return useWebQuery(
+    threadGitStatusKey(projectId, threadId),
+    threadApi(projectId, threadId, "?gitStatus=1"),
+    GitStatusResponse,
+    {
+      enabled,
+      staleTime: 5_000,
+    },
+  );
+}
+
+export function useThreadGit(projectId: string, threadId: string) {
+  const runtime = useAppRuntime();
+  const queryClient = useQueryClient();
+  const thread = useQuery(api.threads.get, { threadId });
+  const latestOperation = useQuery(api.threads.getLatestGitOperation, { threadId });
+  const operationRunning = latestOperation?.status === "running";
+  const statusQuery = useThreadGitStatus(projectId, threadId);
+
+  const status = statusQuery.data?.status;
+  const resolution = useMemo(() => resolveThreadGitActions(status), [status]);
+  const agentRunning = Boolean(activeRun(thread));
+  const busy = operationRunning || agentRunning;
+  const blockedReason = agentRunning
+    ? "Wait for the agent to finish before committing or changing this branch."
+    : operationRunning
+      ? "A Git operation is already running."
+      : undefined;
+
+  const run = useCallback(async (input: GitActionInput): Promise<GitActionResult> => {
+    const body = {
+      action: input.action,
+      operationId: input.operationId ?? newId(),
+      ...(input.commitMessage ? { commitMessage: input.commitMessage } : {}),
+    };
+
+    try {
+      return await runtime.runPromise(WebApi.use((api) =>
+        api.post(threadApi(projectId, threadId), body, GitActionResult, { timeout: null })));
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: threadGitStatusKey(projectId, threadId) });
+    }
+  }, [projectId, queryClient, runtime, threadId]);
+
+  return {
+    status,
+    resolution,
+    latestOperation,
+    thread,
+    busy,
+    blockedReason,
+    operationRunning,
+    isLoading: statusQuery.isLoading,
+    error: statusQuery.error,
+    run,
+    refresh: statusQuery.refetch,
+  };
+}

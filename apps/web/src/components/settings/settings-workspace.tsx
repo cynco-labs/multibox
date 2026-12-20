@@ -1,0 +1,439 @@
+import { api } from "@multibox/backend/convex/_generated/api";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@multibox/ui/components/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@multibox/ui/components/dropdown-menu";
+import { Switch } from "@multibox/ui/components/switch";
+import { cn } from "@multibox/ui/lib/utils";
+import { useAuth } from "@workos/authkit-tanstack-react-start/client";
+import { useAction, useQuery } from "convex/react";
+import {
+  ArrowLeft,
+  Contrast,
+  Drive,
+  Folder,
+  GitBranch,
+  GitHub,
+  LogOut,
+  Pencil,
+  Sailboat,
+  Search,
+  Sliders,
+  Sparkle,
+  type IconComponent,
+} from "@multibox/ui/components/icons";
+import { useState } from "react";
+
+import { WorkOSUserButton } from "#/components/auth/workos-user-button";
+import { SettingsGithub } from "#/components/settings/settings-github";
+import { SettingsRow, SettingsSection } from "#/components/settings/settings-section";
+import { SIDEBAR_PAGE_DISPLAY } from "#/lib/sidebar-pages";
+import { useUserPreferences } from "#/lib/user-preferences";
+import {
+  orderedSidebarPages,
+  SIDEBAR_PAGES,
+  type EnterBehavior,
+  type SendBehavior,
+  type UserPreferences,
+} from "@multibox/backend/convex/lib/userPreferences";
+
+import { SettingsAppearance } from "./settings-appearance";
+import { SettingsDrive } from "./settings-drive";
+import { SettingsGit } from "./settings-git";
+import { DEFAULT_SETTINGS_TAB, type SettingsTab } from "./settings-tab";
+import { SettingsHarnessKeys } from "./settings-harness-keys";
+import { SettingsProject } from "./settings-project";
+import { SettingsProjects } from "./settings-projects";
+import { SandboxAccountSettings, SandboxCleanupSettings } from "./settings-sandboxes";
+import { SettingsSelect } from "./settings-select";
+
+interface SettingsTabDefinition {
+  id: SettingsTab;
+  label: string;
+  group: string;
+  description: string;
+  keywords: string;
+  icon: IconComponent;
+}
+
+const SETTINGS_TABS = [
+  {
+    id: "general",
+    label: "General",
+    group: "Account",
+    description: "Interface, input, and your account.",
+    keywords: "interface sidebar pages scroll input enter keyboard queue interrupt newline account sign out profile",
+    icon: Sliders,
+  },
+  {
+    id: "appearance",
+    label: "Appearance",
+    group: "Account",
+    description: "How Multibox looks on this device. Wallpapers follow your account.",
+    keywords: "theme dark light system mode palette color colors accent background wallpaper image gif dither blur chat text font size code diff split unified color blind markdown preview hidden tests generated",
+    icon: Contrast,
+  },
+  {
+    id: "github",
+    label: "GitHub",
+    group: "Account",
+    description: "The GitHub account the agent works as, and the repositories it can reach.",
+    keywords: "github connect disconnect reconnect sign in account app install repositories repos access push pull requests",
+    icon: GitHub,
+  },
+  {
+    id: "models",
+    label: "Models",
+    group: "Agents",
+    description: "Choose how the agent accesses models.",
+    keywords: "claude gpt chatgpt plan subscription anthropic openai api key model provider",
+    icon: Sparkle,
+  },
+  {
+    id: "sandboxes",
+    label: "Sandboxes",
+    group: "Agents",
+    description: "The Boat account your sandboxes run on, and when they are deleted.",
+    keywords: "boat sandbox account connect sign in bring your own cleanup delete unused days merged",
+    icon: Sailboat,
+  },
+  {
+    id: "git",
+    label: "Git",
+    group: "Agents",
+    description: "How agents write commits and pull requests, and name branches.",
+    keywords: "git commit commits pull request pr conventional commits branch branches naming prefix multibox semantic custom instructions",
+    icon: GitBranch,
+  },
+  {
+    id: "drive",
+    label: "Drive",
+    group: "Agents",
+    description: "Instructions, skills, and files every thread in a scope can use, outside Git.",
+    keywords: "drive storage files skills instructions agents.md upload history",
+    icon: Drive,
+  },
+  {
+    id: "projects",
+    label: "Projects",
+    group: "Workspace",
+    description: "Your repositories, their defaults for new threads, and their environment variables.",
+    keywords: "repositories sandboxes overview project settings environment variables env secrets model reasoning subagents defaults",
+    icon: Folder,
+  },
+] as const satisfies readonly SettingsTabDefinition[];
+
+const SETTINGS_GROUPS = ["Account", "Agents", "Workspace"] as const;
+
+export function SettingsDialog({
+  activeTab,
+  onSelect,
+  onClose,
+}: {
+  activeTab: SettingsTab | undefined;
+  onSelect: (tab: SettingsTab) => void;
+  onClose: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [shownTab, setShownTab] = useState<SettingsTab>(activeTab ?? DEFAULT_SETTINGS_TAB);
+  if (activeTab && activeTab !== shownTab) setShownTab(activeTab);
+  if (!activeTab && search) setSearch("");
+  const tab = SETTINGS_TABS.find((item) => item.id === shownTab) ?? SETTINGS_TABS[0];
+  const query = search.trim().toLowerCase();
+  const visibleTabs = SETTINGS_TABS.filter(
+    (item) => !query || `${item.label} ${item.description} ${item.keywords}`.toLowerCase().includes(query),
+  );
+
+  return (
+    <Dialog open={Boolean(activeTab)} onOpenChange={(open) => (!open ? onClose() : null)}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-dvh w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 sm:max-w-none md:h-[calc(100dvh-1rem)] md:w-[calc(100vw-1rem)] md:flex-row md:rounded-xl md:border"
+      >
+        <nav
+          aria-label="Settings sections"
+          className="flex shrink-0 flex-col gap-3 border-b border-border/70 bg-sidebar p-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:w-60 md:pt-2.5 md:border-r md:border-b-0"
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-10 items-center gap-2 rounded-md px-2 text-[15px] font-medium text-foreground/90 md:h-8 md:text-[13px] outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]"
+          >
+            <ArrowLeft className="size-4 text-muted-foreground" aria-hidden="true" />
+            Settings
+          </button>
+
+          <label className="flex h-10 items-center gap-2 rounded-lg border md:h-8 md:rounded-md border-border/70 bg-background/50 px-2.5 text-muted-foreground focus-within:border-foreground/25">
+            <Search className="size-3.5 shrink-0" aria-hidden="true" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+            />
+          </label>
+
+          <div className="surface-tabs-scroll -mx-2.5 flex gap-1 overflow-x-auto px-2.5 md:mx-0 md:flex-col md:gap-4 md:overflow-visible md:px-0">
+            {SETTINGS_GROUPS.map((group) => {
+              const items = visibleTabs.filter((item) => item.group === group);
+              if (items.length === 0) return null;
+              return (
+                <div key={group} className="flex gap-1 md:flex-col md:gap-px">
+                  <p className="hidden px-2 pb-1 text-[11.5px] font-medium text-muted-foreground/80 md:block">
+                    {group}
+                  </p>
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = item.id === tab.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => onSelect(item.id)}
+                        className={cn(
+                          "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-muted-foreground md:h-8 md:rounded-md md:px-2 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+                          isActive && "bg-foreground/[0.08] text-foreground hover:bg-foreground/[0.08]",
+                        )}
+                      >
+                        <Icon className="size-4 shrink-0" aria-hidden="true" />
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+            {visibleTabs.length === 0 ? (
+              <p className="px-2 py-1.5 text-[13px] text-muted-foreground">No matching settings</p>
+            ) : null}
+          </div>
+
+          <SettingsAccountFooter onSelect={onSelect} />
+        </nav>
+
+        <div className="minimal-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-[44rem] flex-col gap-8 px-5 py-8 sm:px-8 md:py-14">
+            <header>
+              <DialogTitle className="text-xl font-medium tracking-tight text-foreground">{tab.label}</DialogTitle>
+              <DialogDescription className="mt-1 text-[13px]">{tab.description}</DialogDescription>
+            </header>
+            <SettingsPanel activeTab={tab.id} />
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SettingsAccountFooter({ onSelect }: { onSelect: (tab: SettingsTab) => void }) {
+  const { user } = useAuth();
+  const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
+
+  return (
+    <div className="mt-auto hidden min-w-0 items-center gap-2 border-t border-border/60 pt-2.5 md:flex">
+      <WorkOSUserButton className="size-8 shrink-0" onOpenSettings={onSelect} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium text-foreground/90">{displayName || "Account"}</span>
+        {user?.email ? <span className="block truncate text-[11.5px] text-muted-foreground">{user.email}</span> : null}
+      </span>
+    </div>
+  );
+}
+
+function GeneralSettings() {
+  const { user, signOut } = useAuth();
+  const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
+
+  return (
+    <div className="flex flex-col gap-8">
+      <InterfaceAndInputSettings />
+
+      <SettingsSection title="Account">
+        <SettingsRow label={displayName || "Signed in"} description={user?.email ?? "Your WorkOS account."} />
+        <SettingsRow label="Sign out" description="End your session on this device.">
+          <button
+            type="button"
+            onClick={() => void signOut({ returnTo: "/" })}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <LogOut className="size-3.5" aria-hidden="true" />
+            Sign out
+          </button>
+        </SettingsRow>
+      </SettingsSection>
+    </div>
+  );
+}
+
+const ENTER_BEHAVIOR_OPTIONS = [
+  { value: "queue", label: "Queue" },
+  { value: "interrupt", label: "Interrupt" },
+  { value: "newline", label: "Newline" },
+] as const satisfies readonly { value: EnterBehavior; label: string }[];
+
+const SEND_BEHAVIOR_OPTIONS = [
+  { value: "queue", label: "Queue" },
+  { value: "interrupt", label: "Interrupt" },
+] as const satisfies readonly { value: SendBehavior; label: string }[];
+
+function InterfaceAndInputSettings() {
+  const { preferences, loaded, update } = useUserPreferences();
+  const [error, setError] = useState<string>();
+  const save = (patch: Partial<UserPreferences>) => {
+    setError(undefined);
+    update(patch).catch(() => setError("Could not save that setting. Try again."));
+  };
+  const toggleSidebarPage = (page: UserPreferences["sidebarPages"][number], shown: boolean) => {
+    const others = preferences.sidebarPages.filter((item) => item !== page);
+    save({ sidebarPages: orderedSidebarPages(shown ? [...others, page] : others) });
+  };
+
+  return (
+    <>
+      <SettingsSection title="Interface">
+        <SettingsRow label="Sidebar pages" description="Choose which pages show in the sidebar.">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={!loaded}
+              aria-label="Edit sidebar pages"
+              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+            >
+              <Pencil className="size-4" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {SIDEBAR_PAGES.map((page) => {
+                const { label, Icon } = SIDEBAR_PAGE_DISPLAY[page];
+                return (
+                  <DropdownMenuCheckboxItem
+                    key={page}
+                    checked={preferences.sidebarPages.includes(page)}
+                    onCheckedChange={(checked) => toggleSidebarPage(page, checked)}
+                    className="text-[13px]"
+                  >
+                    <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+                    {label}
+                  </DropdownMenuCheckboxItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </SettingsRow>
+        <SettingsRow label="Pages at top" description="List sidebar pages like Pull requests above your threads.">
+          <Switch
+            aria-label="Pages at top"
+            checked={preferences.sidebarPagesAtTop}
+            disabled={!loaded}
+            onCheckedChange={(checked) => save({ sidebarPagesAtTop: checked })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="Scroll new messages to top"
+          description="Keep your latest message at the top of the chat as the reply streams in below it."
+        >
+          <Switch
+            aria-label="Scroll new messages to top"
+            checked={preferences.scrollMessagesToTop}
+            disabled={!loaded}
+            onCheckedChange={(checked) => save({ scrollMessagesToTop: checked })}
+          />
+        </SettingsRow>
+      </SettingsSection>
+
+      <SettingsSection title="Input">
+        <SettingsRow
+          label="Enter behavior"
+          description="What pressing Enter does mid-run. Newline keeps ⌘/Ctrl+Enter and ⌥/Alt+Enter sending."
+        >
+          <SettingsSelect
+            label="Enter behavior"
+            value={preferences.enterBehavior}
+            options={ENTER_BEHAVIOR_OPTIONS}
+            onChange={(enterBehavior) => save({ enterBehavior })}
+          />
+        </SettingsRow>
+        <SettingsRow label="⌘/Ctrl+Enter behavior" description="What pressing ⌘/Ctrl+Enter does mid-run.">
+          <SettingsSelect
+            label="⌘/Ctrl+Enter behavior"
+            value={preferences.modEnterBehavior}
+            options={SEND_BEHAVIOR_OPTIONS}
+            onChange={(modEnterBehavior) => save({ modEnterBehavior })}
+          />
+        </SettingsRow>
+        <SettingsRow label="⌥/Alt+Enter behavior" description="What pressing ⌥/Alt+Enter does mid-run.">
+          <SettingsSelect
+            label="⌥/Alt+Enter behavior"
+            value={preferences.altEnterBehavior}
+            options={SEND_BEHAVIOR_OPTIONS}
+            onChange={(altEnterBehavior) => save({ altEnterBehavior })}
+          />
+        </SettingsRow>
+      </SettingsSection>
+
+      {error ? (
+        <p role="alert" className="-mt-5 text-xs text-destructive">{error}</p>
+      ) : null}
+    </>
+  );
+}
+
+function SettingsPanel({ activeTab }: { activeTab: SettingsTab }) {
+  if (activeTab === "general") return <GeneralSettings />;
+  if (activeTab === "appearance") return <SettingsAppearance />;
+  if (activeTab === "github") return <SettingsGithub />;
+  if (activeTab === "projects") return <ProjectSettings />;
+  if (activeTab === "models") return <ModelSettings />;
+  if (activeTab === "sandboxes") return <SandboxSettings />;
+  if (activeTab === "git") return <SettingsGit />;
+  return <SettingsDrive />;
+}
+
+function ProjectSettings() {
+  const projects = useQuery(api.projects.list, {});
+  const [projectId, setProjectId] = useState<string>();
+  if (projectId) return <SettingsProject projectId={projectId} onBack={() => setProjectId(undefined)} />;
+  return (
+    <section aria-label="Projects" className="flex flex-col gap-4">
+      <SettingsProjects projects={projects} onSelect={setProjectId} />
+    </section>
+  );
+}
+
+function ModelSettings() {
+  return <SettingsHarnessKeys />;
+}
+
+function SandboxSettings() {
+  const boatStatus = useQuery(api.boatAccounts.status, {});
+  const disconnectBoat = useAction(api.boatAccounts.disconnect);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const run = async (change: () => Promise<unknown>, failure: string) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await change();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : failure);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-8">
+      <SandboxAccountSettings
+        status={boatStatus}
+        busy={busy}
+        error={error}
+        onDisconnect={() => void run(() => disconnectBoat({}), "Could not disconnect Boat.")}
+      />
+      <SandboxCleanupSettings />
+    </div>
+  );
+}

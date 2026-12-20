@@ -1,0 +1,740 @@
+import type { GitChangedFile } from "@multibox/backend/convex/lib/gitStatus";
+import { isAutopilotWakeMetadata } from "@multibox/backend/convex/lib/autopilot";
+import { pilotMessageOf } from "@multibox/shared/pilot";
+import { subagentLabel, subagentMessageOf } from "@multibox/shared/subagent";
+import { CrewReportCard } from "#/components/pilot/crew-report-card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@multibox/ui/components/collapsible";
+import { cn } from "@multibox/ui/lib/utils";
+import {
+  getToolName,
+  isFileUIPart,
+  isReasoningUIPart,
+  isTextUIPart,
+  isToolUIPart,
+} from "@multibox/shared/ui-message-parts";
+import type { UIMessage } from "ai";
+import { ChevronDown, Search } from "@multibox/ui/components/icons";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
+
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmptyState,
+  ConversationLoadEarlier,
+  ConversationMessage,
+  ConversationMessageNavigation,
+  ConversationScrollButton,
+} from "#/components/ai-elements/conversation";
+import {
+  Message,
+  MessageContent,
+  MessageGroup,
+  MessageHeader,
+  MessageResponse,
+} from "#/components/ai-elements/message";
+import { Reasoning, ReasoningContent, ReasoningTrigger } from "#/components/ai-elements/reasoning";
+import { Shimmer } from "#/components/ai-elements/shimmer";
+import {
+  contextTokensFromUsage,
+  formatRunCost,
+  formatTokens,
+  formatRunDuration,
+  getAssistantRunCost,
+  getAssistantRunUsage,
+  readAssistantRunMetadata,
+} from "@multibox/shared/assistant-message-metadata";
+import type { EarlierMessages } from "#/lib/thread-messages-query";
+import { readMachineToolPart } from "@multibox/shared/machine-tool-parts";
+import { fileSizeOf, isPromptAttachment } from "@multibox/shared/prompt-file-part";
+import {
+  AwaitingAgentIndicator,
+  ForkedFromNotice,
+  ForkReplyButton,
+  ImageAttachmentPreview,
+  USER_MESSAGE_BUBBLE_CLASS,
+  UserMessageCopyButton,
+  UserPromptAttachments,
+  useElapsedSeconds,
+} from "#/components/thread/thread-message-primitives";
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  ExploreToolRow,
+  StepDetail,
+  StepVerb,
+  stepIconClassName,
+  stepIndentClassName,
+  stepRowClassName,
+} from "#/components/ai-elements/tool";
+import type { ToolPart } from "#/lib/tool-parts";
+import { useUserPreferences } from "#/lib/user-preferences";
+import { COMPACTION_PART } from "@multibox/shared/assistant-parts";
+import { toolKind } from "@multibox/shared/tool-parts";
+import { ThreadChangedFiles } from "./thread-changed-files";
+import { SubagentReportCard, subagentRefOf } from "./thread-subagents";
+import {
+  changedFilesForMessage,
+  mergeChangedFilesWithWorkspace,
+  type ThreadChangedFileSummary,
+} from "#/lib/thread-diff";
+import type { ThreadDiffEntry } from "@multibox/shared/thread-diff";
+
+function isCompactionNotice(part: UIMessage["parts"][number]) {
+  return part.type === COMPACTION_PART;
+}
+
+function getPartState(part: object) {
+  return "state" in part ? part.state : undefined;
+}
+
+function getToolState(part: object): ToolPart["state"] {
+  const state = getPartState(part);
+  if (
+    state === "approval-requested" ||
+    state === "approval-responded" ||
+    state === "input-available" ||
+    state === "input-streaming" ||
+    state === "output-available" ||
+    state === "output-denied" ||
+    state === "output-error"
+  ) {
+    return state;
+  }
+
+  return "output-available";
+}
+
+function getTextParts(parts: UIMessage["parts"]) {
+  const textParts: string[] = [];
+  for (const part of parts) {
+    if (!isTextUIPart(part)) {
+      continue;
+    }
+
+    const text = part.text.trim();
+    if (text) {
+      textParts.push(text);
+    }
+  }
+  return textParts.join("\n\n");
+}
+
+function ExploreToolGroup({
+  defaultOpen = false,
+  messageId,
+  tools,
+  summaryParts,
+  anyStreaming,
+  onOpenSubagent,
+}: {
+  defaultOpen?: boolean;
+  messageId: string;
+  tools: { part: ToolPart; stableKey: string }[];
+  summaryParts: string[];
+  anyStreaming: boolean;
+  onOpenSubagent?: ((ref: string) => void) | undefined;
+}) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+  const rows = tools.map((t) => {
+    const slug = getToolName(t.part);
+    const subagentRef = onOpenSubagent && t.part.state === "output-available"
+      ? subagentRefOf(slug, t.part.input, t.part.output)
+      : undefined;
+    return (
+      <ExploreToolRow
+        key={`${messageId}-explore-row-${t.stableKey}`}
+        slug={slug}
+        input={t.part.input}
+        state={getToolState(t.part)}
+        onOpen={subagentRef && onOpenSubagent ? () => onOpenSubagent(subagentRef) : undefined}
+      />
+    );
+  });
+
+  if (rows.length === 1) {
+    return rows[0];
+  }
+
+  return (
+    <div className="w-full min-w-0">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((prev) => !prev)}
+        className={stepRowClassName}
+      >
+        <Search className={stepIconClassName} aria-hidden="true" />
+        <StepVerb streaming={anyStreaming}>{anyStreaming ? "Exploring" : "Explored"}</StepVerb>
+        <StepDetail>{summaryParts.join(", ")}</StepDetail>
+      </button>
+      {isOpen ? <div className={stepIndentClassName}>{rows}</div> : null}
+    </div>
+  );
+}
+
+function useRunDurationSeconds(active: boolean, startedAt: number | undefined, metadata: unknown) {
+  const elapsedSeconds = useElapsedSeconds(active ? startedAt : undefined);
+  const [clientRun, setClientRun] = useState<{ startedAt?: number; durationSeconds?: number }>({});
+
+  if (active && startedAt !== undefined && clientRun.startedAt !== startedAt) {
+    setClientRun({ startedAt });
+  }
+
+  if (!active && clientRun.startedAt !== undefined && clientRun.durationSeconds === undefined) {
+    setClientRun({ ...clientRun, durationSeconds: Math.max(0, Math.round((Date.now() - clientRun.startedAt) / 1000)) });
+  }
+
+  const persistedRun = readAssistantRunMetadata(metadata);
+  return active ? elapsedSeconds : persistedRun?.durationSeconds ?? clientRun.durationSeconds;
+}
+
+function runLabel(active: boolean, durationSeconds: number | undefined) {
+  const verb = active ? "Working" : "Worked";
+  return durationSeconds === undefined ? verb : `${verb} for ${formatRunDuration(durationSeconds)}`;
+}
+
+function runUsageLabel(metadata: unknown) {
+  const tokenUsage = getAssistantRunUsage(metadata);
+  const runCost = getAssistantRunCost(metadata);
+  return [
+    ...(tokenUsage ? [`${formatTokens(contextTokensFromUsage(tokenUsage))} tokens`] : []),
+    ...(runCost && runCost.total > 0 ? [formatRunCost(runCost.total)] : []),
+  ].join(" · ") || undefined;
+}
+
+function AssistantRunTimerRow({
+  active,
+  children,
+  detailsCount,
+  detailsOpen = false,
+  metadata,
+  startedAt,
+}: {
+  active: boolean;
+  children?: ReactNode;
+  detailsCount?: number;
+  detailsOpen?: boolean;
+  metadata: unknown;
+  startedAt?: number;
+}) {
+  const durationSeconds = useRunDurationSeconds(active, startedAt, metadata);
+  const usage = runUsageLabel(metadata);
+  const hasSteps = (detailsCount ?? 0) > 0;
+
+  if (durationSeconds === undefined && !hasSteps && !usage) {
+    return null;
+  }
+
+  const label = active
+    ? <Shimmer as="span" duration={1.4}>{runLabel(active, durationSeconds)}</Shimmer>
+    : runLabel(active, durationSeconds);
+
+  if (!hasSteps && !usage) {
+    return (
+      <p className="mb-3 w-full text-left text-[13px] font-normal tabular-nums text-muted-foreground">
+        {label}
+      </p>
+    );
+  }
+
+  return (
+    <Collapsible className="group mb-3 w-full" defaultOpen={detailsOpen}>
+      <CollapsibleTrigger
+        title={usage}
+        className="group/run inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-left text-[13px] font-normal tabular-nums text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/40"
+      >
+        {label}
+        <ChevronDown
+          className="size-3.5 opacity-0 transition-[opacity,rotate] duration-200 group-hover/run:opacity-60 group-focus-visible/run:opacity-60 group-data-panel-open/run:rotate-180 group-data-panel-open/run:opacity-60 pointer-coarse:opacity-60"
+          aria-hidden="true"
+        />
+        <span className="sr-only">Toggle run details</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="overflow-hidden pt-1.5 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-1 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-1">
+        {usage ? <p className="mb-1 text-xs font-normal tabular-nums text-muted-foreground/70">{usage}</p> : null}
+        {hasSteps ? <div className="flex flex-col">{children}</div> : null}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+const OLDER_MESSAGES_AT_ONCE = 4;
+
+const latestTurnStart = (messages: UIMessage[]) =>
+  Math.max(0, messages.findLastIndex((message) => message.role === "user"));
+
+function useShownMessages(messages: UIMessage[], earlierMessages: EarlierMessages | undefined) {
+  const [firstShownId, setFirstShownId] = useState(() => messages[latestTurnStart(messages)]?.id);
+  const firstShown = messages.findIndex((message) => message.id === firstShownId);
+  const hidden = firstShownId === undefined ? 0 : firstShown === -1 ? latestTurnStart(messages) : firstShown;
+  const shown = useMemo(() => hidden === 0 ? messages : messages.slice(hidden), [hidden, messages]);
+  const nextShownId = messages[Math.max(0, hidden - OLDER_MESSAGES_AT_ONCE)]?.id;
+  const showOlder = useCallback(() => setFirstShownId(nextShownId), [nextShownId]);
+  const earlier = useMemo(
+    () => hidden > 0 ? { more: true, loading: false, failed: false, load: showOlder } : earlierMessages,
+    [earlierMessages, hidden, showOlder],
+  );
+  return { shown, earlier };
+}
+
+export function ThreadMessages({
+  messages: allMessages,
+  earlierMessages: unloadedMessages,
+  ready,
+  error,
+  initialPrompt,
+  awaitingAgentResponse,
+  activeAssistantMessageId,
+  activeRunStartedAt,
+  onSubmitMessage,
+  diffEntries,
+  workspaceChangedFiles,
+  workspaceDiffLoadingFile,
+  onSelectChangedFile,
+  onOpenSubagent,
+  onForkReply,
+  forkedFrom,
+  runDetailsOpen,
+  emptyState,
+}: {
+  messages: UIMessage[];
+  earlierMessages?: EarlierMessages;
+  ready: boolean;
+  error?: Error;
+  initialPrompt?: string;
+  awaitingAgentResponse: boolean;
+  activeAssistantMessageId?: string;
+  activeRunStartedAt?: number;
+  onSubmitMessage: (text: string) => void;
+  diffEntries: ThreadDiffEntry[];
+  workspaceChangedFiles: GitChangedFile[];
+  workspaceDiffLoadingFile?: string;
+  onSelectChangedFile?: (file: ThreadChangedFileSummary) => void;
+  onOpenSubagent?: ((ref: string) => void) | undefined;
+  onForkReply?: ((messageId: string) => Promise<unknown>) | undefined;
+  forkedFrom?: { projectId: string; threadId: string; messageId: string } | undefined;
+  runDetailsOpen?: boolean;
+  emptyState?: ReactNode;
+}) {
+  const { scrollMessagesToTop } = useUserPreferences().preferences;
+  const { shown: messages, earlier: earlierMessages } = useShownMessages(allMessages, unloadedMessages);
+  const displayedMessages = useMemo<UIMessage[]>(
+    () => messages.length === 0 && initialPrompt
+      ? [{ id: "thread-start-prompt", role: "user", parts: [{ type: "text", text: initialPrompt }] }]
+      : messages,
+    [initialPrompt, messages],
+  );
+  const keyedMessages = useMemo(() => {
+    const keyCounts = new Map<string, number>();
+    return displayedMessages.map((message) => {
+      const count = keyCounts.get(message.id) ?? 0;
+      keyCounts.set(message.id, count + 1);
+      return { message, messageKey: count === 0 ? message.id : `${message.id}-${count}` };
+    });
+  }, [displayedMessages]);
+  const [openedWithIds] = useState(() => new Set(displayedMessages.map((message) => message.id)));
+  const lastSettledIndex = Math.max(0, displayedMessages.findLastIndex((message) => openedWithIds.has(message.id)));
+  const userMessageNavigation: Array<{ id: string; preview: string }> = [];
+  for (const message of messages) {
+    if (message.role === "user") {
+      const text = getTextParts(message.parts).replace(/\s+/g, " ").trim();
+      userMessageNavigation.push({
+        id: message.id,
+        preview: text || "Message with an attachment",
+      });
+    }
+  }
+
+  const latestAssistantMessageId = messages.findLast((message) => message.role === "assistant")?.id;
+
+  return (
+  <Conversation autoScroll={!scrollMessagesToTop} className="minimal-scrollbar h-full min-h-0">
+    <ConversationContent
+      firstMessageId={displayedMessages[0]?.id}
+      followEnd={!scrollMessagesToTop}
+      className="px-(--chat-gutter) pb-[calc(var(--composer-dock-height,10.5rem)+2rem)]"
+      loadEarlier={earlierMessages?.more ? (
+        <ConversationLoadEarlier
+          loading={earlierMessages.loading}
+          failed={earlierMessages.failed}
+          onLoad={earlierMessages.load}
+        />
+      ) : null}
+    >
+    {displayedMessages !== messages
+      ? <div aria-hidden="true" className="h-16 shrink-0" />
+      : null}
+    {keyedMessages.length === 0 && emptyState ? emptyState : keyedMessages.length === 0 ? (
+      <ConversationEmptyState className="mx-auto max-w-4xl items-start px-4 py-10 text-left">
+        <div className="max-w-xl">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+            Repository thread
+          </p>
+          <h2 className="mt-2 text-lg font-medium leading-snug text-foreground sm:text-xl">
+            Ask the agent to inspect, run, edit, or explain this repository.
+          </h2>
+        </div>
+        <div className="grid w-full gap-2.5 sm:grid-cols-3">
+          {[
+            "Summarize the repository structure and the likely entry points.",
+            "Run the test or typecheck command you find, then report failures.",
+            "Find the main TODOs or risky areas before we change anything.",
+          ].map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              disabled={!ready}
+              onClick={() => void onSubmitMessage(suggestion)}
+              className="min-h-[72px] rounded-sm border border-border bg-[color:var(--project-panel-soft)] p-3.5 text-left text-sm leading-relaxed text-foreground transition hover:border-[color:var(--project-selected-strong)] hover:bg-[color:var(--project-selected)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--cohere-form-focus)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      </ConversationEmptyState>
+    ) : null}
+  
+    {keyedMessages.map(({ message, messageKey }, messageIndex) => {
+      const filteredParts = message.parts.filter(Boolean).map(readMachineToolPart);
+      type GroupedItem =
+        | { kind: "single"; part: (typeof filteredParts)[number]; stableKey: string }
+        | { kind: "explore-group"; tools: { part: ToolPart; stableKey: string }[] };
+  
+      const grouped: GroupedItem[] = [];
+      const partKeyCounts = new Map<string, number>();
+      for (const part of filteredParts) {
+        const keyBase = isToolUIPart(part)
+          ? `${part.type}-${part.type === "dynamic-tool" ? part.toolName : "tool"}-${"toolCallId" in part ? part.toolCallId : "pending"}`
+          : isTextUIPart(part)
+            ? `text-${part.text.slice(0, 32)}`
+            : isReasoningUIPart(part)
+              ? `reasoning-${part.text.slice(0, 32)}`
+              : part.type;
+        const keyCount = partKeyCounts.get(keyBase) ?? 0;
+        partKeyCounts.set(keyBase, keyCount + 1);
+        const stableKey = `${keyBase}-${keyCount}`;
+        if (isToolUIPart(part) && toolKind(getToolName(part)) === "other") {
+          const last = grouped[grouped.length - 1];
+          if (last && last.kind === "explore-group") {
+            last.tools.push({ part, stableKey });
+          } else {
+            grouped.push({ kind: "explore-group", tools: [{ part, stableKey }] });
+          }
+        } else {
+          grouped.push({ kind: "single", part, stableKey });
+        }
+      }
+  
+      const isUser = message.role === "user";
+      const pilotMessage = isUser ? pilotMessageOf(message.metadata) : undefined;
+      const crewReport = pilotMessage?.kind === "crew_report" && pilotMessage.reports.length > 0 ? pilotMessage.reports : undefined;
+      const subagentMessage = isUser ? subagentMessageOf(message.metadata) : undefined;
+      const subagentReport = subagentMessage?.kind === "report" && subagentMessage.reports.length > 0 ? subagentMessage.reports : undefined;
+      const messageChangedFiles = !isUser && message.id !== activeAssistantMessageId
+        ? changedFilesForMessage(diffEntries, message.id)
+        : [];
+      const changedFiles = mergeChangedFilesWithWorkspace(
+        messageChangedFiles,
+        !isUser && message.id === latestAssistantMessageId && message.id !== activeAssistantMessageId
+          ? workspaceChangedFiles
+          : [],
+      );
+      const messageText = isUser ? getTextParts(message.parts) : "";
+      const isImageFileItem = (item: GroupedItem) =>
+        item.kind === "single" && isFileUIPart(item.part) && isPromptAttachment(item.part.mediaType);
+      const imageFileItems = isUser ? grouped.filter(isImageFileItem) : [];
+      const displayGrouped = isUser
+        ? grouped.filter((item) => !isImageFileItem(item))
+        : grouped;
+      const isRunStepItem = (item: GroupedItem) => {
+        if (item.kind === "explore-group") {
+          return true;
+        }
+
+        const { part } = item;
+        return isReasoningUIPart(part) || isCompactionNotice(part) || isToolUIPart(part);
+      };
+      const isTextItem = (item: GroupedItem) => item.kind === "single" && isTextUIPart(item.part) && item.part.text.trim() !== "";
+      const replyStartIndex = displayGrouped.slice(0, displayGrouped.findLastIndex(isTextItem)).findLastIndex(isRunStepItem) + 1;
+      const isRunDetailItem = (item: GroupedItem, index: number) =>
+        isRunStepItem(item) || (index < replyStartIndex && isTextItem(item));
+      const runDetailItems = displayGrouped.filter(isRunDetailItem);
+      const mainDisplayGrouped = displayGrouped.filter((item, index) => !isRunDetailItem(item, index));
+      const renderGroupedItem = (item: GroupedItem, location: "main" | "run-details") => {
+        const keyScope = `${message.id}-${location}`;
+
+        if (item.kind === "explore-group") {
+          const { tools } = item;
+          const counts: Record<string, number> = {};
+          for (const t of tools) {
+            const slug = getToolName(t.part);
+            const label = slug === "read" ? "file" : slug.replace(/_/g, " ");
+            counts[label] = (counts[label] ?? 0) + 1;
+          }
+          const summaryParts = Object.entries(counts).map(
+            ([name, count]) => `${count} ${count === 1 ? name : name + "s"}`
+          );
+          const anyStreaming = tools.some((t) => {
+            const s = getToolState(t.part);
+            return s === "input-streaming" || s === "input-available";
+          });
+
+          return (
+            <ExploreToolGroup
+              key={`${keyScope}-explore-${tools[0].stableKey}`}
+              messageId={message.id}
+              tools={tools}
+              summaryParts={summaryParts}
+              anyStreaming={anyStreaming}
+              defaultOpen={location === "run-details"}
+              onOpenSubagent={onOpenSubagent}
+            />
+          );
+        }
+
+        const { part, stableKey } = item;
+
+        if (isReasoningUIPart(part)) {
+          const partState = getPartState(part);
+          return (
+            <Reasoning
+              key={`${keyScope}-reasoning-${stableKey}`}
+              isStreaming={partState === "streaming"}
+            >
+              <ReasoningTrigger />
+              <ReasoningContent>{part.text}</ReasoningContent>
+            </Reasoning>
+          );
+        }
+
+        if (isTextUIPart(part)) {
+          const partState = getPartState(part);
+          const response = (
+            <MessageResponse
+              key={`${keyScope}-text-${stableKey}`}
+              className={cn(location === "run-details" && "py-2 !text-muted-foreground")}
+              isAnimating={partState === "streaming"}
+            >
+              {part.text}
+            </MessageResponse>
+          );
+          return isUser ? response : (
+            <div key={`${keyScope}-text-${stableKey}`} data-quote-source="">
+              {response}
+            </div>
+          );
+        }
+
+        if (isFileUIPart(part)) {
+          if (part.mediaType.startsWith("image/")) {
+            return (
+              <ImageAttachmentPreview
+                key={`${keyScope}-file-${stableKey}`}
+                alt={part.filename ?? "Attached image"}
+                className="ml-auto mt-3 h-20 w-28 sm:h-24 sm:w-36"
+                src={part.url}
+              />
+            );
+          }
+
+          return (
+            <a
+              key={`${keyScope}-file-${stableKey}`}
+              className="w-fit max-w-full truncate border border-border bg-muted px-2.5 py-1.5 font-mono text-xs text-muted-foreground hover:text-foreground"
+              href={part.url}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {part.filename ?? part.mediaType}
+            </a>
+          );
+        }
+
+        if (isToolUIPart(part)) {
+          const partState = getToolState(part);
+          const { input, output, errorText } = part;
+          const toolSlug = getToolName(part);
+
+          const defaultToolOpen = partState !== "output-available";
+
+          return (
+            <Tool
+              key={`${keyScope}-tool-${stableKey}`}
+              defaultOpen={defaultToolOpen}
+            >
+              <ToolHeader input={input} state={partState} slug={toolSlug} />
+              <ToolContent>
+                {input !== undefined ? (
+                  <ToolInput
+                    input={input}
+                    state={partState}
+                    slug={toolSlug}
+                  />
+                ) : null}
+                <ToolOutput
+                  errorText={errorText}
+                  live={!isUser && message.id === activeAssistantMessageId}
+                  output={output}
+                  slug={toolSlug}
+                />
+              </ToolContent>
+            </Tool>
+          );
+        }
+
+        if (part.type === "step-start") {
+          return null;
+        }
+
+        if (isCompactionNotice(part)) {
+          return (
+            <div
+              key={`${keyScope}-part-${stableKey}`}
+              className="my-2 flex items-center gap-3 text-xs text-muted-foreground"
+              data-part="compaction"
+            >
+              <span className="h-px flex-1 bg-border/60" />
+              Earlier steps summarized to free up context
+              <span className="h-px flex-1 bg-border/60" />
+            </div>
+          );
+        }
+
+        return (
+          <div
+            key={`${keyScope}-part-${stableKey}`}
+            className="rounded-md border border-dashed border-border/50 px-3 py-2 font-mono text-xs text-muted-foreground"
+          >
+            {part.type}
+          </div>
+        );
+      };
+  
+      return (
+        <ConversationMessage
+          key={messageKey}
+          messageId={message.id}
+          className={cn(messageIndex === 0 && displayedMessages === messages && "mt-auto")}
+          scrollAnchor={isUser && scrollMessagesToTop && messageIndex > lastSettledIndex}
+        >
+          <MessageGroup className="gap-0">
+            <Message
+              from={message.role}
+              align={crewReport ? "start" : undefined}
+              className={cn(
+                "mx-auto w-full min-w-0 max-w-4xl px-4",
+                isUser ? "py-2.5" : "py-3.5",
+                messageIndex <= lastSettledIndex && "animate-none!",
+              )}
+            >
+              <MessageContent
+                className={cn(
+                  "gap-1.5 overflow-visible",
+                  isUser ? "group/user-message relative" : "group/reply",
+                )}
+              >
+                {isUser && isAutopilotWakeMetadata(message.metadata) ? (
+                  <p className="text-[11px] text-muted-foreground">Sent automatically by Multibox autopilot</p>
+                ) : null}
+                {isUser && pilotMessage && !crewReport ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    {pilotMessage.kind === "crew_report" ? "Sent automatically by the crew" : `From Pilot ${pilotMessage.name}`.trim()}
+                  </p>
+                ) : null}
+                {subagentMessage?.kind === "from_parent" ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    From the parent thread to {subagentLabel(subagentMessage.path)}
+                  </p>
+                ) : null}
+                <UserPromptAttachments
+                  attachments={imageFileItems.flatMap((item) =>
+                    item.kind === "single" && isFileUIPart(item.part)
+                      ? [{
+                          id: `${message.id}-floating-file-${item.stableKey}`,
+                          filename: item.part.filename,
+                          mediaType: item.part.mediaType,
+                          url: item.part.url,
+                          size: fileSizeOf(item.part),
+                        }]
+                      : [],
+                  )}
+                />
+                {subagentReport ? (
+                  <SubagentReportCard
+                    reports={subagentReport}
+                    onOpen={onOpenSubagent ? (report) => onOpenSubagent(report.path) : undefined}
+                  >
+                    {mainDisplayGrouped.map((item) => renderGroupedItem(item, "main"))}
+                  </SubagentReportCard>
+                ) : crewReport ? (
+                  <CrewReportCard reports={crewReport}>
+                    {mainDisplayGrouped.map((item) => renderGroupedItem(item, "main"))}
+                  </CrewReportCard>
+                ) : !isUser || mainDisplayGrouped.length > 0 ? (
+                  <div
+                    className={cn(
+                      "min-w-0 max-w-full",
+                      isUser ? USER_MESSAGE_BUBBLE_CLASS : "w-full",
+                    )}
+                  >
+                    {!isUser ? (
+                      <MessageHeader className="block max-w-none p-0 text-inherit">
+                        <AssistantRunTimerRow
+                          active={message.id === activeAssistantMessageId}
+                          detailsCount={runDetailItems.length}
+                          detailsOpen={runDetailsOpen}
+                          metadata={message.metadata}
+                          startedAt={activeRunStartedAt}
+                        >
+                          {runDetailItems.map((item) => renderGroupedItem(item, "run-details"))}
+                        </AssistantRunTimerRow>
+                      </MessageHeader>
+                    ) : null}
+                    {mainDisplayGrouped.map((item) => renderGroupedItem(item, "main"))}
+                    {!isUser && onSelectChangedFile ? (
+                      <ThreadChangedFiles
+                        files={changedFiles}
+                        loadingFile={workspaceDiffLoadingFile}
+                        onSelect={onSelectChangedFile}
+                      />
+                    ) : null}
+                    {!isUser && onForkReply && message.id !== activeAssistantMessageId ? (
+                      <ForkReplyButton onFork={() => onForkReply(message.id)} />
+                    ) : null}
+                  </div>
+                ) : null}
+                {isUser ? <UserMessageCopyButton text={messageText} /> : null}
+              </MessageContent>
+            </Message>
+            {forkedFrom?.messageId === message.id ? (
+              <ForkedFromNotice projectId={forkedFrom.projectId} threadId={forkedFrom.threadId} />
+            ) : null}
+          </MessageGroup>
+        </ConversationMessage>
+      );
+    })}
+  
+    {error ? (
+      <div className="w-full min-w-0 max-w-full" role="alert">
+        <div className="mx-auto w-full min-w-0 max-w-4xl px-4 py-3">
+          <div className="rounded-[var(--radius-lg)] border border-destructive/25 bg-destructive/5 px-3.5 py-2.5">
+            <p className="break-words text-[13px] text-destructive [overflow-wrap:anywhere]">{error.message}</p>
+          </div>
+        </div>
+      </div>
+    ) : null}
+  
+    {awaitingAgentResponse || displayedMessages !== messages ? <AwaitingAgentIndicator startedAt={activeRunStartedAt} /> : null}
+    </ConversationContent>
+    <ConversationMessageNavigation messages={userMessageNavigation} />
+    <ConversationScrollButton className="bottom-[calc(var(--composer-dock-height,10.5rem)+0.5rem)]" />
+  </Conversation>
+  );
+}

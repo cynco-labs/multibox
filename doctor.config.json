@@ -1,0 +1,88 @@
+{
+  "rules": {
+    "react-hooks-js/hooks": "off",
+    "react-hooks-js/refs": "off",
+    "react-hooks-js/purity": "off",
+    "react-hooks-js/set-state-in-effect": "off",
+    "react-hooks-js/static-components": "off",
+    "react-hooks-js/todo": "off",
+    "react-doctor/exhaustive-deps": "off",
+    "react-doctor/no-chain-state-updates": "off",
+    "react-doctor/no-derived-state": "off",
+    "react-doctor/no-derived-state-effect": "off",
+    "react-doctor/no-derived-useState": "off",
+    "react-doctor/no-event-handler": "off",
+    "react-doctor/no-fetch-in-effect": "off",
+    "react-doctor/no-giant-component": "off",
+    "react-doctor/no-multi-comp": "off",
+    "react-doctor/no-pass-data-to-parent": "off",
+    "react-doctor/no-pass-live-state-to-parent": "off",
+    "react-doctor/no-prop-callback-in-effect": "off",
+    "react-doctor/only-export-components": "off",
+    "react-doctor/prefer-useReducer": "off",
+    "react-doctor/react-compiler-no-manual-memoization": "off"
+  },
+  "ignore": {
+    "overrides": [
+      {
+        "files": [
+          "src/routes/api/github/authorize.ts"
+        ],
+        "rules": [
+          "react-doctor/clickjacking-redirect-risk"
+        ]
+      },
+      {
+        "files": [
+          "src/components/ai-elements/prompt-input.tsx",
+          "src/routes/project/$projectId/index.tsx"
+        ],
+        "rules": [
+          "react-doctor/no-create-object-url-without-revoke"
+        ]
+      },
+      {
+        "files": [
+          "src/components/Shimmer.tsx",
+          "src/screens/ChangesScreen.tsx",
+          "src/components/pilot/pilot-panel.tsx"
+        ],
+        "rules": [
+          "react-doctor/no-array-index-as-key"
+        ]
+      },
+      {
+        "files": [
+          "src/components/thread/sandbox-environment-view.tsx"
+        ],
+        "rules": [
+          "react-doctor/no-locale-format-in-render"
+        ]
+      },
+      {
+        "files": [
+          "src/components/project-agent-settings.tsx"
+        ],
+        "rules": [
+          "react-doctor/no-prevent-default"
+        ]
+      },
+      {
+        "files": [
+          "src/components/settings/settings-drive.tsx"
+        ],
+        "rules": [
+          "react-doctor/prefer-tag-over-role"
+        ]
+      },
+      {
+        "files": [
+          "src/components/thread/sandbox-desktop-view.tsx"
+        ],
+        "rules": [
+          "react-doctor/iframe-missing-sandbox"
+        ]
+      }
+    ]
+  }
+}

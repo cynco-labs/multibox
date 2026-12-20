@@ -1,0 +1,8 @@
+import { hashAgentPersistenceToken } from "@multibox/backend/convex/lib/agentPersistence";
+import { Effect } from "effect";
+import { nanoid } from "nanoid";
+
+export const createAgentPersistenceGrant = Effect.suspend(() => {
+  const token = nanoid(48);
+  return Effect.map(hashAgentPersistenceToken(token), (tokenHash) => ({ token, tokenHash }));
+});
