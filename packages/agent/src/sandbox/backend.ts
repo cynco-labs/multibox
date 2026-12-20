@@ -7,14 +7,14 @@ import type { CreateSandboxOptions, ForkSandboxOptions, PreviewSurface, SandboxH
 export interface SandboxBackend {
   readonly label: string;
   create(options: CreateSandboxOptions): Effect.Effect<SandboxHandle, SandboxError>;
-  fork(sandboxId: string, options?: ForkSandboxOptions): Effect.Effect<SandboxHandle, SandboxError>;
-  snapshot(sandboxId: string, name: string): Effect.Effect<string, SandboxError>;
-  deleteSnapshot(ref: string): Effect.Effect<void, SandboxError>;
   start(sandboxId: string): Effect.Effect<SandboxHandle, SandboxError>;
   status(sandboxId: string): Effect.Effect<SandboxStatus, SandboxError>;
   inspect(sandboxId: string): Effect.Effect<SandboxHandle, SandboxError>;
   delete(sandboxId: string): Effect.Effect<void, SandboxError>;
   readFile(sandboxId: string, path: string): Effect.Effect<Uint8Array, SandboxError>;
+  readonly fork?: (sandboxId: string, options?: ForkSandboxOptions) => Effect.Effect<SandboxHandle, SandboxError>;
+  readonly snapshot?: (sandboxId: string, name: string) => Effect.Effect<string, SandboxError>;
+  readonly deleteSnapshot?: (ref: string) => Effect.Effect<void, SandboxError>;
   readonly streamUrl?: (sandboxId: string, surface: SandboxStreamSurface) => Effect.Effect<string, SandboxError>;
   readonly hostPort?: (sandboxId: string, port: number) => Effect.Effect<string, SandboxError>;
   readonly relays?: ReadonlyArray<PreviewSurface>;

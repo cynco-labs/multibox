@@ -52,8 +52,8 @@ export function DeleteAccount() {
     <View style={[styles.panel, { backgroundColor: theme.surface, borderColor: theme.danger }]}>
       <Text style={[styles.title, { color: theme.ink }]}>Delete your account?</Text>
       <Text style={[styles.body, { color: theme.muted }]}>
-        This deletes your projects, threads, Drive files, uploads and saved keys, disconnects GitHub, ChatGPT, Boat and
-        Sail, and deletes the machines Multibox created. Work that was not pushed is lost. This cannot be undone.
+        This deletes your projects, threads, Drive files, uploads and saved keys, disconnects GitHub, ChatGPT, Boat,
+        Sail, BoxCompute and Bruny, and deletes the machines Multibox created. Work that was not pushed is lost. This cannot be undone.
       </Text>
       <Text style={[styles.body, { color: theme.muted }]}>
         Type <Text style={{ color: theme.ink, fontFamily: "DMSans_700Bold" }}>{ACCOUNT_DELETION_PHRASE}</Text> to confirm.

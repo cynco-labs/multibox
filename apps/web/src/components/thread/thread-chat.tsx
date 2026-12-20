@@ -1,6 +1,7 @@
 import { api } from "@multibox/backend/convex/_generated/api";
 import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
 import type { GithubPullRequestSummary } from "@multibox/backend/convex/lib/gitStatus";
+import { SANDBOX_BACKEND_LABELS, type SandboxBackendName, threadSandboxBackend } from "@multibox/shared/sandbox-backends";
 import { activeRun } from "@multibox/shared/thread-run";
 import { useMediaQuery } from "@multibox/ui/hooks/use-media-query";
 import { cn } from "@multibox/ui/lib/utils";
@@ -22,6 +23,7 @@ import {
   useState,
 } from "react";
 
+import { SandboxProviderTile } from "#/components/icons/sandbox-provider-logo";
 import { FileTypeIcon } from "#/lib/file-type-icon";
 
 import {
@@ -216,12 +218,14 @@ function ThreadChatTextarea({
 }
 
 function ComposerEnvironmentStatus({
+  backend,
   branch,
   expectedBranch,
   isFetching,
   readFailed,
   onRefresh,
 }: {
+  backend?: SandboxBackendName;
   branch?: string;
   expectedBranch?: string;
   isFetching: boolean;
@@ -246,8 +250,8 @@ function ComposerEnvironmentStatus({
       title={description}
       className="inline-flex h-7 min-w-0 max-w-full shrink items-center gap-1.5 rounded-[var(--radius-md)] px-2 text-[12.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 disabled:cursor-wait"
     >
-      <Sailboat className="size-3.5 shrink-0 opacity-80" aria-hidden="true" />
-      <span className="hidden shrink-0 @lg/composer:block">Sandbox</span>
+      {backend ? <SandboxProviderTile backend={backend} size="xs" /> : <Sailboat className="size-3.5 shrink-0 opacity-80" aria-hidden="true" />}
+      <span className="hidden shrink-0 @lg/composer:block">{backend ? SANDBOX_BACKEND_LABELS[backend] : "Sandbox"}</span>
       {label ? (
         <>
           <span className="hidden shrink-0 text-muted-foreground/45 @lg/composer:block" aria-hidden="true">·</span>
@@ -759,6 +763,7 @@ function ThreadChatComposerStatus({
       {model.selectedModel?.chatgpt ? <ComposerPlanUsage /> : null}
       {sideThread ? null : (
         <ComposerEnvironmentStatus
+          backend={thread ? threadSandboxBackend(thread) : undefined}
           branch={checkedOutBranch}
           expectedBranch={thread?.featureBranch}
           isFetching={composerGitStatusQuery.isFetching}

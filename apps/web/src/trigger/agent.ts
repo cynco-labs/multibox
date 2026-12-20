@@ -13,7 +13,7 @@ import {
   type HarnessModel,
   type LoopUsage,
 } from "@multibox/agent";
-import { BoatCredentials, keepSandboxAwake, SailCredentials, SANDBOX_HOME, type SandboxError, Sandboxes, writeSandboxFile, type SandboxSession } from "@multibox/agent/sandbox";
+import { BoatCredentials, keepSandboxAwake, SANDBOX_HOME, SandboxApiKeys, type SandboxError, Sandboxes, writeSandboxFile, type SandboxSession } from "@multibox/agent/sandbox";
 import { api } from "@multibox/backend/convex/_generated/api";
 import { MAX_RUN_RECOVERIES } from "@multibox/backend/convex/lib/agentRun";
 import type { RunOutcome } from "@multibox/backend/convex/lib/autopilot";
@@ -216,10 +216,10 @@ const writeAttachments = Effect.fn("writeAttachments")(function* (session: Sandb
 const GITHUB_TOKEN_SYNC = Duration.minutes(2);
 
 const onServer = <A, E>(effect: Effect.Effect<A, E, ServerServices>) =>
-  Effect.flatMap(Effect.all([Effect.service(BoatCredentials), Effect.service(SailCredentials)]), ([boat, sail]) =>
+  Effect.flatMap(Effect.all([Effect.service(BoatCredentials), Effect.service(SandboxApiKeys)]), ([boat, apiKeys]) =>
     Effect.tryPromise(() => ServerRuntime.runPromise(effect.pipe(
       Effect.provideService(BoatCredentials, boat),
-      Effect.provideService(SailCredentials, sail),
+      Effect.provideService(SandboxApiKeys, apiKeys),
     ))));
 
 const signInForTurn = (login: SandboxGithubLogin) => holdGithubLogin({

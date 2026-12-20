@@ -1,20 +1,14 @@
-import { connectSandbox, SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
+import { connectSandbox } from "@opencoredev/sandbox-sdk";
 import type { SandboxInfo } from "@opencoredev/sandbox-sdk/provider";
-import { Context, Effect, Layer, Option } from "effect";
+import { Context, Effect, Layer } from "effect";
 
+import { apiKeyAccounts, apiKeyCall, type ApiKeyAccounts } from "./api-keys";
 import type { SandboxBackend } from "./backend";
-import {
-  SandboxError,
-  SandboxFileNotFound,
-  SandboxFileTooLarge,
-  SandboxRefused,
-  SandboxRuntimeNotStartedError,
-} from "./errors";
+import { SandboxError, SandboxFileTooLarge, SandboxRuntimeNotStartedError } from "./errors";
 import type { SandboxHandle, SandboxStatus } from "./handle";
 import { makeSailClient, type SailClient } from "./sail-api";
-import { SailCredentials, type SailKeySource } from "./sail-credentials";
 import { isAwake, lookupSailbox, nativeSailId, sailboxInfo, sailProvider, type SailProvider } from "./sail-provider";
-import { bashProvider, sdkCall, sdkReason } from "./sdk-attach";
+import { bashProvider, sdkCall } from "./sdk-attach";
 
 const FILE_LIMIT_BYTES = 5 * 1024 * 1024;
 const FORK_CHECKPOINT_MS = 60 * 60_000;
@@ -25,55 +19,13 @@ export interface SailAccount {
   readonly provider: SailProvider;
 }
 
-const notConnected = new SandboxError({
-  reason: new SandboxRefused({ message: "Add your Sail API key in Settings to use Sail sandboxes." }),
-});
+const sailCall = apiKeyCall("sail");
 
-function sailError(sandboxId: string | undefined, cause: unknown) {
-  if (cause instanceof SdkError && cause.code === "auth") {
-    return new SandboxError({
-      sandboxId,
-      reason: new SandboxRefused({ message: "Sail rejected your API key. Update it in Settings." }),
-    });
-  }
-  if (cause instanceof SdkError && cause.code === "file_not_found") {
-    return new SandboxError({ sandboxId, reason: new SandboxFileNotFound({ message: "There is no file at this path." }) });
-  }
-  return new SandboxError({ sandboxId, reason: sdkReason(cause) });
-}
-
-function sailCall<A>(sandboxId: string | undefined, operation: () => PromiseLike<A>) {
-  return Effect.tryPromise({ try: async () => await operation(), catch: (cause) => sailError(sandboxId, cause) });
-}
-
-export class SailApi extends Context.Service<SailApi, {
-  readonly connected: Effect.Effect<boolean, SandboxError>;
-  readonly account: Effect.Effect<SailAccount, SandboxError>;
-}>()("@multibox/agent/sandbox/SailApi") {
-  static readonly make = (fetch?: typeof globalThis.fetch) => {
-    const accounts = new WeakMap<SailKeySource, Option.Option<SailAccount>>();
-
-    const resolve = Effect.fnUntraced(function* (source: SailKeySource) {
-      const known = accounts.get(source);
-      if (known) return known;
-      const account = Option.map(yield* source, (apiKey): SailAccount => {
-        const client = makeSailClient({ apiKey, fetch });
-        return { client, provider: sailProvider(client) };
-      });
-      accounts.set(source, account);
-      return account;
-    });
-
-    const current = Effect.gen(function* () {
-      const source = yield* SailCredentials;
-      return Option.isSome(source) ? yield* resolve(source.value) : Option.none<SailAccount>();
-    });
-
-    return SailApi.of({
-      connected: Effect.map(current, Option.isSome),
-      account: Effect.flatMap(current, Option.match({ onNone: () => Effect.fail(notConnected), onSome: Effect.succeed })),
-    });
-  };
+export class SailApi extends Context.Service<SailApi, ApiKeyAccounts<SailAccount>>()("@multibox/agent/sandbox/SailApi") {
+  static readonly make = (fetch?: typeof globalThis.fetch) => SailApi.of(apiKeyAccounts("sail", (apiKey): SailAccount => {
+    const client = makeSailClient({ apiKey, fetch });
+    return { client, provider: sailProvider(client) };
+  }));
 
   static readonly layer = Layer.sync(SailApi, () => SailApi.make());
 }

@@ -4,6 +4,7 @@ import type { GithubPullRequestSummary } from "@multibox/backend/convex/lib/gitS
 import { storedAgentProvider } from "@multibox/backend/convex/lib/projectSettings";
 import type { ThreadListRow } from "@multibox/backend/convex/lib/threadListRow";
 import { formatRelativeTime } from "@multibox/shared/relative-time";
+import { SANDBOX_BACKEND_LABELS, threadSandboxBackend } from "@multibox/shared/sandbox-backends";
 import { HoverCard, HoverCardContent, type HoverCardHandle } from "@multibox/ui/components/hover-card";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
@@ -13,6 +14,7 @@ import { useRef } from "react";
 import { UserAvatar } from "#/components/auth/user-avatar";
 import { AnthropicLogo } from "#/components/icons/anthropic-logo";
 import { OpenAILogo } from "#/components/icons/openai-logo";
+import { SandboxProviderTile } from "#/components/icons/sandbox-provider-logo";
 import { PullRequestStatus } from "#/components/pull-request/pull-request-status";
 import { useHarnessStatus } from "#/lib/model-providers";
 import { useProjectPullRequest } from "#/lib/project-pull-requests";
@@ -74,6 +76,7 @@ function ThreadSummary({
   const { data: status } = useHarnessStatus(true);
   const provider = storedAgentProvider(thread.agentProvider);
   const modelId = details?.agentModel;
+  const sandboxBackend = details ? threadSandboxBackend(details) : undefined;
   const ModelLogo = provider === "anthropic" ? AnthropicLogo : OpenAILogo;
 
   return (
@@ -94,8 +97,8 @@ function ThreadSummary({
           <span className="truncate">{repoName}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1.5">
-          <Sailboat className="size-3" aria-hidden="true" />
-          Sandbox
+          {sandboxBackend ? <SandboxProviderTile backend={sandboxBackend} size="xs" /> : <Sailboat className="size-3" aria-hidden="true" />}
+          {sandboxBackend ? SANDBOX_BACKEND_LABELS[sandboxBackend] : "Sandbox"}
         </span>
         {provider && modelId ? (
           <span className="inline-flex min-w-0 items-center gap-1.5">

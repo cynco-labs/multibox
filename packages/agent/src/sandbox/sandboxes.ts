@@ -1,7 +1,10 @@
+import { sandboxBackendOf, type SandboxBackendName } from "@multibox/shared/sandbox-backends";
 import { Cache, Context, Duration, Effect, Exit, Layer } from "effect";
 
 import type { SandboxBackend } from "./backend";
 import { BoatApi, boatBackend, type SandboxStreamSurface } from "./boat";
+import { BoxComputeApi, boxComputeBackend } from "./boxcompute";
+import { BrunyApi, brunyBackend } from "./bruny";
 import { SandboxError, SandboxRefused } from "./errors";
 import {
   sandboxSession,
@@ -9,23 +12,28 @@ import {
   type ForkSandboxOptions,
   type PreviewRoute,
   type PreviewSurface,
+  type SandboxFeature,
   type SandboxHandle,
   type SandboxSession,
   type SandboxSessionOptions,
   type SandboxStatus,
 } from "./handle";
 import { SailApi, sailBackend } from "./sail";
-import { isSailId } from "./sail-provider";
 
 const CONNECTION_CACHE = Duration.seconds(5);
 const CACHE_CAPACITY = 1_024;
 
-const UNSUPPORTED: Record<PreviewSurface | "ports", (label: string) => string> = {
+const UNSUPPORTED: Record<PreviewSurface | "ports" | SandboxFeature, (label: string) => string> = {
   desktop: (label) => `${label} sandboxes don't have a live desktop in Multibox yet.`,
   browser: (label) => `${label} sandboxes don't have a live browser in Multibox yet.`,
   terminal: (label) => `${label} sandboxes can't open a terminal in Multibox yet.`,
   ports: (label) => `${label} sandboxes can't share ports in Multibox yet.`,
+  fork: (label) => `${label} sandboxes can't be forked, so this thread can't start from its parent's machine.`,
+  snapshot: (label) => `${label} sandboxes can't save snapshots.`,
 };
+
+const supportsFeature = (backend: SandboxBackend, feature: SandboxFeature) =>
+  feature === "fork" ? backend.fork !== undefined : backend.snapshot !== undefined && backend.deleteSnapshot !== undefined;
 
 export class Sandboxes extends Context.Service<Sandboxes, {
   create(options: CreateSandboxOptions): Effect.Effect<SandboxHandle, SandboxError>;
@@ -38,22 +46,26 @@ export class Sandboxes extends Context.Service<Sandboxes, {
   delete(sandboxId: string): Effect.Effect<void, SandboxError>;
   connect(sandboxId: string): Effect.Effect<SandboxHandle, SandboxError>;
   session(options: SandboxSessionOptions): Effect.Effect<SandboxSession, SandboxError>;
+  supports(backend: SandboxBackendName, feature: SandboxFeature): Effect.Effect<boolean>;
   previewRoute(sandboxId: string, surface: PreviewSurface): Effect.Effect<PreviewRoute, SandboxError>;
   streamUrl(sandboxId: string, surface: SandboxStreamSurface): Effect.Effect<string, SandboxError>;
   hostPort(sandboxId: string, port: number): Effect.Effect<string, SandboxError>;
   readFile(sandboxId: string, path: string): Effect.Effect<Uint8Array, SandboxError>;
 }>()("@multibox/agent/sandbox/Sandboxes") {
   static readonly layerNoDeps = Layer.effect(Sandboxes, Effect.gen(function* () {
-    const boat = boatBackend(yield* BoatApi);
-    const sailApi = yield* SailApi;
-    const sail = sailBackend(sailApi);
-    const backend = (id: string): SandboxBackend => isSailId(id) ? sail : boat;
+    const backends: Record<SandboxBackendName, SandboxBackend> = {
+      boat: boatBackend(yield* BoatApi),
+      sail: sailBackend(yield* SailApi),
+      boxcompute: boxComputeBackend(yield* BoxComputeApi),
+      bruny: brunyBackend(yield* BrunyApi),
+    };
+    const backend = (id: string) => backends[sandboxBackendOf(id)];
 
-    const create = (options: CreateSandboxOptions) => Effect.flatMap(sailApi.connected, (connected) => {
-      const chosen = connected ? sail : boat;
-      const snapshot = options.snapshot && backend(options.snapshot) === chosen ? options.snapshot : undefined;
-      return chosen.create({ name: options.name, labels: options.labels, snapshot });
-    });
+    const create = (options: CreateSandboxOptions) => {
+      const chosen = backends[options.backend];
+      const snapshot = options.snapshot && sandboxBackendOf(options.snapshot) === options.backend ? options.snapshot : undefined;
+      return chosen.create({ backend: options.backend, name: options.name, labels: options.labels, snapshot });
+    };
 
     const connections = yield* Cache.makeWith((sandboxId: string) => backend(sandboxId).start(sandboxId), {
       capacity: CACHE_CAPACITY,
@@ -61,7 +73,7 @@ export class Sandboxes extends Context.Service<Sandboxes, {
     });
     const connect = (sandboxId: string) => Cache.get(connections, sandboxId);
 
-    const refuse = (sandboxId: string, missing: PreviewSurface | "ports") =>
+    const refuse = (sandboxId: string, missing: PreviewSurface | "ports" | SandboxFeature) =>
       new SandboxError({ sandboxId, reason: new SandboxRefused({ message: UNSUPPORTED[missing](backend(sandboxId).label) }) });
 
     const previewRoute = (sandboxId: string, surface: PreviewSurface): Effect.Effect<PreviewRoute, SandboxError> => {
@@ -72,10 +84,21 @@ export class Sandboxes extends Context.Service<Sandboxes, {
     };
 
     return Sandboxes.of({
-      create: (options) => create(options).pipe(Effect.withSpan("Sandboxes.create")),
-      fork: (sandboxId, options = {}) => backend(sandboxId).fork(sandboxId, options).pipe(Effect.withSpan("Sandboxes.fork")),
-      snapshot: (sandboxId, name) => backend(sandboxId).snapshot(sandboxId, name).pipe(Effect.withSpan("Sandboxes.snapshot")),
-      deleteSnapshot: (name) => backend(name).deleteSnapshot(name).pipe(Effect.withSpan("Sandboxes.deleteSnapshot")),
+      create: (options) => create(options).pipe(Effect.withSpan("Sandboxes.create", { attributes: { "sandbox.backend": options.backend } })),
+      fork: (sandboxId, options = {}) => {
+        const chosen = backend(sandboxId);
+        return (chosen.fork ? chosen.fork(sandboxId, options) : Effect.fail(refuse(sandboxId, "fork")))
+          .pipe(Effect.withSpan("Sandboxes.fork"));
+      },
+      snapshot: (sandboxId, name) => {
+        const chosen = backend(sandboxId);
+        return (chosen.snapshot ? chosen.snapshot(sandboxId, name) : Effect.fail(refuse(sandboxId, "snapshot")))
+          .pipe(Effect.withSpan("Sandboxes.snapshot"));
+      },
+      deleteSnapshot: (name) => {
+        const chosen = backend(name);
+        return (chosen.deleteSnapshot ? chosen.deleteSnapshot(name) : Effect.void).pipe(Effect.withSpan("Sandboxes.deleteSnapshot"));
+      },
       start: (sandboxId) => backend(sandboxId).start(sandboxId).pipe(Effect.withSpan("Sandboxes.start")),
       status: (sandboxId) => backend(sandboxId).status(sandboxId).pipe(Effect.withSpan("Sandboxes.status")),
       inspect: (sandboxId) => backend(sandboxId).inspect(sandboxId).pipe(Effect.withSpan("Sandboxes.inspect")),
@@ -86,6 +109,7 @@ export class Sandboxes extends Context.Service<Sandboxes, {
       connect: (sandboxId) => connect(sandboxId).pipe(Effect.withSpan("Sandboxes.connect")),
       session: ({ sandboxId, workDir }) =>
         connect(sandboxId).pipe(Effect.map((sandbox) => sandboxSession(sandbox, workDir)), Effect.withSpan("Sandboxes.session")),
+      supports: (name, feature) => Effect.succeed(supportsFeature(backends[name], feature)),
       previewRoute,
       streamUrl: (sandboxId, surface) => {
         const chosen = backend(sandboxId);
@@ -101,5 +125,7 @@ export class Sandboxes extends Context.Service<Sandboxes, {
     });
   }));
 
-  static readonly layer = this.layerNoDeps.pipe(Layer.provide(Layer.mergeAll(BoatApi.layer, SailApi.layer)));
+  static readonly layer = this.layerNoDeps.pipe(
+    Layer.provide(Layer.mergeAll(BoatApi.layer, SailApi.layer, BoxComputeApi.layer, BrunyApi.layer)),
+  );
 }

@@ -52,6 +52,7 @@ export function sandboxesWithSession(
     delete: () => unsupported("delete"),
     connect: () => unsupported("connect"),
     session: () => resolve,
+    supports: () => Effect.succeed(true),
     previewRoute: () => Effect.succeed("hosted" as const),
     streamUrl: () => unsupported("streamUrl"),
     hostPort: () => unsupported("hostPort"),

@@ -7,7 +7,7 @@ import { Effect, Option } from "effect";
 import { action } from "./_generated/server";
 import { ClientError, reportAs } from "./lib/errors";
 import { runNodeAction } from "./lib/nodeRuntime";
-import { sailKeyFor } from "./lib/sailKey";
+import { apiKeyFor } from "./lib/sandboxKeys";
 import { openRelayTicket } from "./lib/sandboxRelayTicket";
 import { requireServer } from "./lib/serverIdentity";
 
@@ -24,7 +24,7 @@ const redeemTicket = Effect.fn("SandboxRelay.redeem")(function* (ticket: string)
   if (!isSailId(grant.sandboxId)) {
     return yield* new ClientError({ code: "SANDBOX_RELAY_UNSUPPORTED", message: "This sandbox does not open through Multibox's relay." });
   }
-  const apiKey = yield* sailKeyFor(grant.ownerId);
+  const apiKey = yield* apiKeyFor(grant.ownerId, "sail");
   if (Option.isNone(apiKey)) {
     return yield* new ClientError({ code: "SAIL_KEY_MISSING", message: "Add your Sail API key in Settings to open this sandbox." });
   }

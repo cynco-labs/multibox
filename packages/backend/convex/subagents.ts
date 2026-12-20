@@ -133,6 +133,7 @@ export const draft = mutation({
       agentModel: ownModel ? parent.agentModel : agentModel,
       agentReasoningEffort: ownModel ? storedReasoningEffort(parent.agentReasoningEffort) : undefined,
       agentSettings: parent.agentSettings,
+      ...(parent.sandboxBackend ? { sandboxBackend: parent.sandboxBackend } : {}),
       createdAt: now,
       updatedAt: now,
       subagent: { parentThreadId: parent.threadId, path, prompt },

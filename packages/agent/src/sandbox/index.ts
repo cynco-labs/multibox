@@ -8,7 +8,14 @@ export {
 export { SailApi } from "./sail";
 export { isSailId, nativeSailId } from "./sail-provider";
 export { decodeOutput, makeSailClient, SAIL_SANDBOX_API, type ExecEvent, type SailClient } from "./sail-api";
-export { SailCredentials, withSailCredentials, type SailKeySource } from "./sail-credentials";
+export { BoxComputeApi } from "./boxcompute";
+export { BrunyApi, pauseIdleBrunySandboxes } from "./bruny";
+export {
+  SandboxApiKeys,
+  withSandboxApiKeys,
+  type ApiKeySource,
+  type ApiKeySources,
+} from "./api-keys";
 export {
   isProjectEnvName,
   readSandboxEnvironment,
@@ -32,6 +39,7 @@ export {
   type CreateSandboxOptions,
   type PreviewRoute,
   type PreviewSurface,
+  type SandboxFeature,
   type SandboxHandle,
   type SandboxSession,
   type SdkSandboxHandle,

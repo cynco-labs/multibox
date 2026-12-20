@@ -7,7 +7,7 @@ import { makeFileLocks } from "../harness/file-locks";
 import { readTool } from "../harness/read-tool";
 import { writeTool } from "../harness/write-tool";
 import { SANDBOX_HOME } from "./repo-path";
-import { withSailCredentials } from "./sail-credentials";
+import { withSandboxApiKeys } from "./api-keys";
 import { Sandboxes } from "./sandboxes";
 
 const apiKey = process.env.SAIL_API_KEY;
@@ -19,7 +19,7 @@ describe.skipIf(!apiKey)("Sandboxes on a real Sailbox", () => {
     let checkpoint: string | undefined;
     return Effect.gen(function* () {
       const sandboxes = yield* Sandboxes;
-      const machine = yield* sandboxes.create({ labels });
+      const machine = yield* sandboxes.create({ backend: "sail", labels });
       created.push(machine.id);
       expect(machine.id.startsWith("sail:sb_")).toBe(true);
       expect(machine.labels).toEqual(labels);
@@ -44,7 +44,7 @@ describe.skipIf(!apiKey)("Sandboxes on a real Sailbox", () => {
 
       checkpoint = yield* sandboxes.snapshot(machine.id, "live-test");
       expect(checkpoint.startsWith("sail:sbcp_")).toBe(true);
-      const restored = yield* sandboxes.create({ snapshot: checkpoint, labels });
+      const restored = yield* sandboxes.create({ backend: "sail", snapshot: checkpoint, labels });
       created.push(restored.id);
       expect(new TextDecoder().decode(yield* sandboxes.readFile(restored.id, `${SANDBOX_HOME}/notes.md`))).toBe("hello\nsail\n");
 
@@ -64,7 +64,7 @@ describe.skipIf(!apiKey)("Sandboxes on a real Sailbox", () => {
         for (const id of created) yield* sandboxes.delete(id).pipe(Effect.ignore);
         if (checkpoint) yield* sandboxes.deleteSnapshot(checkpoint).pipe(Effect.ignore);
       })),
-      withSailCredentials(Effect.succeed(Option.fromNullishOr(apiKey))),
+      withSandboxApiKeys((backend) => Effect.succeed(backend === "sail" ? Option.fromNullishOr(apiKey) : Option.none())),
       Effect.provide(Sandboxes.layer),
     );
   }, 600_000);

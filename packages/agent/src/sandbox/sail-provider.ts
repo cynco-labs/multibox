@@ -1,13 +1,15 @@
 import { SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
-import type { CreateInput, ExecInput, ExecResult, FileInfo, Labels, Provider, SandboxInfo } from "@opencoredev/sandbox-sdk/provider";
+import type { CreateInput, ExecInput, ExecResult, Labels, Provider, SandboxInfo } from "@opencoredev/sandbox-sdk/provider";
+import { sandboxIdPrefix } from "@multibox/shared/sandbox-backends";
 import { Schema } from "effect";
 
 import { LenientOptional } from "../internal/schema";
 import { SANDBOX_HOME } from "./repo-path";
 import { decodeOutput, sailFailure, type ExecEvent, type SailClient } from "./sail-api";
 import { shellQuote } from "./shell";
+import { shellFiles } from "./shell-files";
 
-const SAIL_PREFIX = "sail:";
+const SAIL_PREFIX = sandboxIdPrefix("sail");
 const DEFAULT_NAME = "multibox";
 const NAME_LIMIT = 128;
 const LIST_PAGE = 100;
@@ -96,18 +98,6 @@ function size(input: CreateInput["size"]) {
   };
 }
 
-const FIND_ENTRY = `-printf '%y\\t%s\\t%T@\\t%p\\0'`;
-
-function fileInfo(entry: string): FileInfo {
-  const [kind = "", bytes = "0", modified = "0", ...rest] = entry.split("\t");
-  return {
-    path: rest.join("\t"),
-    type: kind === "d" ? "directory" : kind === "l" ? "symlink" : "file",
-    size: Number(bytes),
-    modifiedAt: Math.round(Number(modified) * 1000),
-  };
-}
-
 const encoder = new TextEncoder();
 
 export type SailProvider = Provider & Required<Pick<Provider, "snapshot" | "deleteSnapshot">>;
@@ -174,15 +164,7 @@ export function sailProvider(client: SailClient): SailProvider {
     return { code: result.exitCode, stdout, stderr };
   };
 
-  const fileCommand = async (id: string, path: string, command: string) => {
-    const result = await shell(id, command);
-    if (result.code === 0) return result.stdout;
-    if (result.code === 2) throw sailFailure(`There is no file at ${path}.`, "file_not_found", id);
-    if (result.code === 3) throw sailFailure(`${path} is not a directory.`, "invalid_argument", id);
-    throw sailFailure(`Sail could not access ${path}: ${result.stderr.trim() || `exit ${result.code}`}`, "provider", id);
-  };
-
-  const exists = (path: string) => `{ [ -e ${shellQuote(path)} ] || [ -L ${shellQuote(path)} ] || exit 2; }`;
+  const files = shellFiles("sail", shell);
 
   const appBoxes = async (query: Record<string, string>) => {
     const app = await client.appId();
@@ -261,21 +243,10 @@ export function sailProvider(client: SailClient): SailProvider {
       writeSupportsMode: true,
       read: (id, path) => client.readFile(nativeSailId(id), path),
       write: (id, path, data, options) => client.writeFile(nativeSailId(id), path, data, options?.mode),
-      list: async (id, path) => {
-        const quoted = shellQuote(path);
-        const output = await fileCommand(id, path, `${exists(path)}; [ -d ${quoted} ] || exit 3; find ${quoted} -mindepth 1 -maxdepth 1 ${FIND_ENTRY}`);
-        return output.split("\0").filter(Boolean).map(fileInfo);
-      },
-      stat: async (id, path) => {
-        const output = await fileCommand(id, path, `${exists(path)}; find ${shellQuote(path)} -maxdepth 0 ${FIND_ENTRY}`);
-        return fileInfo(output.split("\0")[0] ?? "");
-      },
-      remove: async (id, path, options) => {
-        await fileCommand(id, path, `${exists(path)}; rm ${options.recursive ? "-rf" : "-f"} -- ${shellQuote(path)}`);
-      },
-      mkdir: async (id, path) => {
-        await fileCommand(id, path, `mkdir -p -- ${shellQuote(path)}`);
-      },
+      list: files.list,
+      stat: files.stat,
+      remove: files.remove,
+      mkdir: files.mkdir,
     },
     previewUrl: async (id) => {
       throw sailFailure("Port previews are not available on Sail sandboxes in Multibox yet.", "unsupported", id);

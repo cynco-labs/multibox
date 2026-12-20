@@ -109,6 +109,7 @@ const ACCOUNT_STEPS = [
     (db, authorId, limit) => db.query("userSettings").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit),
     (settings) => settings.wallpaperKeys ?? [],
   ),
+  step((db, authorId, limit) => db.query("sandboxKeys").withIndex("by_author_backend", (q) => q.eq("authorId", authorId)).take(limit)),
   step((db, authorId, limit) => db.query("sailAccounts").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit)),
   step((db, authorId, limit) => db.query("boatAccounts").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit)),
   purgeProjects,

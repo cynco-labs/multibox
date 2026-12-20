@@ -67,6 +67,7 @@ function fakeSandbox(reply: (command: string) => Reply = () => ({})) {
     delete: () => refused("delete"),
     connect: () => Effect.succeed(handle()),
     session: () => refused("session"),
+    supports: () => Effect.succeed(true),
     previewRoute: () => Effect.succeed("hosted" as const),
     streamUrl: () => refused("streamUrl"),
     hostPort: () => refused("hostPort"),

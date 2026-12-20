@@ -160,6 +160,7 @@ function harness(path: string, options: {
     Layer.succeed(ConvexServer, { query: call, mutation: call, action: call } as unknown as ConvexServer["Service"]),
     Layer.mock(Sandboxes)({
       connect: () => Effect.succeed(sandbox),
+      supports: () => Effect.succeed(true),
     }),
     fakeWorkOSLayer,
     Layer.mock(GithubApp)({ repositoryReadToken: () => Effect.fail(new GithubConnectionError({ message: "App not installed" })) }),

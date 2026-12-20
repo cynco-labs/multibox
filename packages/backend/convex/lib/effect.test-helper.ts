@@ -84,6 +84,7 @@ export function fakeSandboxes(options: {
     fork: () => notFaked("fork"),
     connect,
     session: ({ sandboxId, workDir }) => Effect.map(service.connect(sandboxId), (sandbox) => sandboxSession(sandbox, workDir)),
+    supports: () => Effect.succeed(true),
     previewRoute: () => Effect.succeed("hosted" as const),
     snapshot: () => notFaked("snapshot"),
     deleteSnapshot: () => notFaked("deleteSnapshot"),

@@ -1,3 +1,4 @@
+import type { SandboxBackendName } from "@multibox/shared/sandbox-backends";
 import { Clock, Effect } from "effect";
 
 import type { Doc } from "../_generated/dataModel";
@@ -16,6 +17,7 @@ export interface NewThread {
   agentReasoningEffort?: ReasoningEffort;
   pilot?: PilotState;
   pilotThreadId?: string;
+  sandboxBackend?: SandboxBackendName;
 }
 
 export const insertNewThread = Effect.fnUntraced(function* (authorId: string, project: Doc<"projects">, args: NewThread) {
@@ -61,6 +63,7 @@ export const insertNewThread = Effect.fnUntraced(function* (authorId: string, pr
     gitStatusInvalidationReason: "worktree_created",
     ...(args.pilot ? { pilot: args.pilot } : {}),
     ...(args.pilotThreadId ? { pilotThreadId: args.pilotThreadId } : {}),
+    ...(args.sandboxBackend ? { sandboxBackend: args.sandboxBackend } : {}),
   }));
 
   return threadId;

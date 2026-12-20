@@ -22,6 +22,7 @@ import {
   sandboxRuntimeStatusValidator,
   sandboxStatusValidator,
 } from "./lib/sandboxStatus";
+import { apiKeyBackendValidator, sandboxBackendValidator } from "./lib/sandboxBackends";
 import { subagentStateValidator } from "./lib/subagent";
 import { setupSnapshotValidator } from "./lib/threadMachine";
 import { threadForkValidator, worktreeStatusValidator } from "./lib/threadWorktree";
@@ -97,6 +98,17 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_author", ["authorId"]),
 
+  sandboxKeys: defineTable({
+    authorId: v.string(),
+    backend: apiKeyBackendValidator,
+    sealedKey: v.string(),
+    keyHint: v.string(),
+    account: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_author_backend", ["authorId", "backend"])
+    .index("by_backend", ["backend"]),
+
   boatAccounts: defineTable({
     authorId: v.string(),
     tokens: v.optional(v.object({
@@ -163,6 +175,7 @@ export default defineSchema({
     worktreeUpdatedAt: v.optional(v.number()),
     worktreeProvisionAttemptId: v.optional(v.string()),
     sandboxId: v.optional(v.string()),
+    sandboxBackend: v.optional(sandboxBackendValidator),
     sandboxRuntimeStatus: v.optional(sandboxRuntimeStatusValidator),
     sandboxLastActiveAt: v.optional(v.number()),
     sandboxDeletionClaim: v.optional(v.object({
