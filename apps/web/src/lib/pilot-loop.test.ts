@@ -16,6 +16,7 @@ vi.mock("#/lib/agent-turn-start-server", () => ({
   startThreadAgentTurn: (...args: unknown[]) => (fakes.startTurn as (...args: unknown[]) => unknown)(...args),
 }));
 vi.mock("#/lib/pilot-trigger", () => ({ triggerPilotWake: async () => {} }));
+vi.mock("@multibox/backend/convex/lib/rateLimits", () => import("@multibox/backend/convex/lib/rateLimits.test-helper"));
 vi.mock("#/lib/thread-git-workflow-server", () => ({ runThreadGitWorkflow: vi.fn() }));
 vi.mock("#/lib/sandbox-git-server", () => ({ openSandboxRepo: vi.fn() }));
 

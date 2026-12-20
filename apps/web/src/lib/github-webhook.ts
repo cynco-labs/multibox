@@ -54,6 +54,7 @@ const Payload = Schema.Struct({
   deleted: Schema.optional(Schema.Boolean),
   state: Schema.optional(Schema.String),
   repository: Schema.Struct({ full_name: Schema.String }),
+  installation: Schema.optional(Schema.Struct({ id: Schema.Number })),
   pull_request: Schema.optional(PullRequest),
   issue: Schema.optional(Schema.Struct({ number: Schema.Number, pull_request: Schema.optional(Schema.Unknown) })),
   check_suite: Schema.optional(Schema.Struct({ pull_requests: Schema.Array(Numbered) })),
@@ -95,12 +96,13 @@ function mergedPullRequest(event: string, repository: string, payload: typeof Pa
 
 export function githubWebhookTargets(event: string, body: string) {
   const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(Payload))(body);
-  if (Option.isNone(decoded)) return { pullRequests: [], commits: [], baseBranches: [], merged: undefined };
+  if (Option.isNone(decoded)) return { source: undefined, pullRequests: [], commits: [], baseBranches: [], merged: undefined };
   const payload = decoded.value;
   const repository = payload.repository.full_name.toLowerCase();
+  const source = payload.installation ? `installation:${payload.installation.id}` : `repository:${repository}`;
   const pullRequests: GithubWebhookTarget[] = [...new Set(pullRequestNumbers(event, payload))].map((number) => ({ repository, number }));
   const commits = event === "status" && payload.sha && payload.state !== "pending" ? [{ repository, sha: payload.sha }] : [];
   const branch = event === "push" && !payload.deleted && payload.ref?.startsWith(BRANCH_REF) ? payload.ref.slice(BRANCH_REF.length) : undefined;
   const baseBranches = branch ? [{ repository, branch }] : [];
-  return { pullRequests, commits, baseBranches, merged: mergedPullRequest(event, repository, payload) };
+  return { source, pullRequests, commits, baseBranches, merged: mergedPullRequest(event, repository, payload) };
 }

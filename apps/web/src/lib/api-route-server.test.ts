@@ -14,6 +14,7 @@ vi.mock("convex/nextjs", async (importOriginal) => ({
 
 import { Effect } from "effect";
 
+import { env } from "#/lib/cloudflare-workers.fake";
 import { Route as MobileAuthRoute } from "#/routes/api/mobile/auth";
 import { Route as HarnessStatusRoute } from "#/routes/api/harness/status";
 import { Route as ThreadRoute } from "#/routes/api/project/$projectId/thread/$threadId";
@@ -88,6 +89,40 @@ describe("API request boundaries", () => {
       body: JSON.stringify({ action: "start", redirectUri: "multibox://other/callback" }),
     });
     expect(await handlers.POST?.({ request } as never)).toMatchObject({ status: 400 });
+  });
+
+  it("answers 429 with Retry-After once one network has made too many mobile sign-in attempts", async () => {
+    const handlers = MobileAuthRoute.options.server?.handlers;
+    if (!handlers || typeof handlers === "function") throw new Error("Expected POST handlers.");
+    const keys: string[] = [];
+    let remaining = 1;
+    env.MOBILE_AUTH_RATE_LIMITER = {
+      limit: async ({ key }: { key: string }) => {
+        keys.push(key);
+        return { success: remaining-- > 0 };
+      },
+    };
+    const attempt = async () => {
+      const response = await handlers.POST?.({
+        request: new Request("https://multibox.test/api/mobile/auth", {
+          method: "POST",
+          headers: { "CF-Connecting-IP": "203.0.113.7" },
+          body: JSON.stringify({ action: "start", redirectUri: "multibox://other/callback" }),
+        }),
+      } as never);
+      if (!(response instanceof Response)) throw new Error("Expected a response.");
+      return response;
+    };
+    try {
+      expect(await attempt()).toMatchObject({ status: 400 });
+      const limited = await attempt();
+      expect(limited.status).toBe(429);
+      expect(limited.headers.get("retry-after")).toBe("60");
+      expect(await limited.json()).toEqual({ code: "RATE_LIMITED", error: "Too many sign-in attempts from this network. Try again in a minute." });
+      expect(keys).toEqual(["203.0.113.7", "203.0.113.7"]);
+    } finally {
+      delete env.MOBILE_AUTH_RATE_LIMITER;
+    }
   });
 
   it("returns a weak ETag and answers 304 when If-None-Match matches", async () => {

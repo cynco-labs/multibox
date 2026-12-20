@@ -1,7 +1,9 @@
 import { MULTIBOX_SERVER_ISSUER } from "@multibox/backend/convex/lib/serverIdentity";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { ConvexError } from "convex/values";
 import { Effect, Layer, Redacted } from "effect";
 import { decodeJwt, exportPKCS8, generateKeyPair } from "jose";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
   mutation: vi.fn(),
@@ -52,6 +54,8 @@ function jsonResponse(data: unknown, status = 200) {
   });
 }
 
+const mutationNames = () => mocks.mutation.mock.calls.map(([ref]) => getFunctionName(ref as FunctionReference<"mutation">));
+
 function getHandler<T extends { options: { server?: { handlers?: unknown } } }>(route: T, method: "GET" | "POST") {
   const handlers = route.options.server?.handlers as Record<string, ((context: never) => Promise<Response>) | undefined> | undefined;
   const handler = handlers?.[method];
@@ -65,6 +69,9 @@ beforeAll(async () => {
   vi.stubEnv("MULTIBOX_SERVER_JWT_PRIVATE_KEY", (await exportPKCS8(privateKey)).replaceAll("\n", "\\n"));
 });
 afterAll(() => vi.unstubAllEnvs());
+beforeEach(() => {
+  mocks.mutation.mockResolvedValue(null);
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   mocks.mutation.mockReset();
@@ -181,7 +188,7 @@ describe("POST /api/projects/from-github", () => {
       throw new Error(`Unexpected URL: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    mocks.mutation.mockResolvedValue({ projectId: "project-7" });
+    mocks.mutation.mockResolvedValueOnce(null).mockResolvedValueOnce({ projectId: "project-7" });
 
     const post = getHandler(FromGithubRoute, "POST");
     const response = await post({
@@ -196,7 +203,8 @@ describe("POST /api/projects/from-github", () => {
     expect(await response.json()).toEqual({ projectId: "project-7" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(mocks.repositoryToken).toHaveBeenCalledWith("acme", "widget");
-    const [, args, options] = mocks.mutation.mock.calls[0] as [unknown, unknown, { token: string }];
+    expect(mutationNames()).toEqual(["rateLimits:consumeRoute", "projects:ensureForGithubSelection"]);
+    const [, args, options] = mocks.mutation.mock.calls[1] as [unknown, unknown, { token: string }];
     expect(args).toMatchObject({ repoFullName: "acme/widget", githubRepositoryId: 7 });
     expect(decodeJwt(options.token)).toMatchObject({ iss: MULTIBOX_SERVER_ISSUER, sub: "user-1" });
   });
@@ -225,7 +233,7 @@ describe("POST /api/projects/from-github", () => {
       code: "BRANCH_NOT_FOUND",
       error: "That branch no longer exists on GitHub.",
     });
-    expect(mocks.mutation).not.toHaveBeenCalled();
+    expect(mutationNames()).toEqual(["rateLimits:consumeRoute"]);
   });
 
   it("returns 400 REPOSITORY_MISMATCH before branch errors when repository IDs differ", async () => {
@@ -252,5 +260,22 @@ describe("POST /api/projects/from-github", () => {
       code: "REPOSITORY_MISMATCH",
       error: "GitHub repository mismatch. Refresh and try again.",
     });
+  });
+});
+
+describe("GitHub route rate limits", () => {
+  it("answers 429 with Retry-After and the wait, without calling GitHub, once the user's budget is spent", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+    const message = "Too many GitHub requests in a short time. Try again in 3 seconds.";
+    mocks.mutation.mockRejectedValue(new ConvexError({ code: "RATE_LIMITED", limit: "githubApi", retryAfterMs: 2_500, message }));
+
+    const response = await getHandler(RepositoriesRoute, "GET")({ request: new Request("https://multibox.test/api/github/repositories") } as never);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("3");
+    expect(await response.json()).toEqual({ code: "RATE_LIMITED", error: message });
+    expect(mutationNames()).toEqual(["rateLimits:consumeRoute"]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

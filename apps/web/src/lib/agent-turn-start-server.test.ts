@@ -39,11 +39,13 @@ import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
 import { DEFAULT_USER_PREFERENCES } from "@multibox/backend/convex/lib/userPreferences";
 import { describe, expect, it } from "@effect/vitest";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { ConvexError } from "convex/values";
 import { Cause, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { beforeEach } from "vite-plus/test";
 
 import { startThreadAgentTurn } from "./agent-turn-start-server";
-import { ConvexServer } from "./convex-server";
+import { runRoute } from "./api-route-server";
+import { ConvexCallError, ConvexServer } from "./convex-server";
 import { saveHarnessKey, updateChatGPT } from "./harness-keys-server";
 import { WorkOSSession } from "./workos-session";
 import { fakeWorkOSLayer, resetFakeVault } from "./workos-vault-store.fake";
@@ -78,6 +80,7 @@ const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
   "threads:get": () => thread,
   "userSettings:get": () => ({ ...DEFAULT_USER_PREFERENCES, favoriteModelKeys: [], commitStyle: "conventional" }),
   "messages:createTurn": (args) => args.assistantMessageId,
+  "rateLimits:checkAgentTurn": () => null,
   "threads:markRunStarted": () => null,
   "imageUploads:getUrls": () => [{ key: "uploads/bug.png", url: "https://r2.test/bug.png" }],
 };
@@ -85,7 +88,9 @@ const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
 const convex = (() => {
   const call = (ref: FunctionReference<"query" | "mutation" | "action">, args: Record<string, unknown>) => Effect.suspend(() => {
     const answer = answers[getFunctionName(ref)];
-    return answer ? Effect.sync(() => answer(args)) : Effect.die(new Error(`Unexpected Convex call ${getFunctionName(ref)}`));
+    return answer
+      ? Effect.try({ try: () => answer(args), catch: (cause) => ConvexCallError.fromCause(cause) })
+      : Effect.die(new Error(`Unexpected Convex call ${getFunctionName(ref)}`));
   });
   return { query: call, mutation: call, action: call } as never;
 })();
@@ -191,4 +196,25 @@ describe("startThreadAgentTurn", () => {
     yield* (startTurn as Effect.Effect<unknown, unknown>);
     expect(fakes.triggered[0]).toMatchObject({ options: { model: { provider: "anthropic", modelId: "claude-opus-5-5" } } });
   }));
+
+  it("answers 429 with Retry-After before preparing a machine once the user's agent-turn budget is spent", async () => {
+    await Effect.runPromise(withAnthropicKey);
+    fakes.machine = Effect.die(new Error("prepared a machine past the limit"));
+    const message = "Too many agent turns in a short time. Try again in 2 minutes.";
+    answers["rateLimits:checkAgentTurn"] = () => {
+      throw new ConvexError({ code: "RATE_LIMITED", limit: "agentTurn", retryAfterMs: 90_000, message });
+    };
+    try {
+      const response = await runRoute(
+        new Request("https://multibox.test/api/project/project-1/thread/thread-1/agent", { method: "POST" }),
+        Effect.as(startTurn, new Response(null, { status: 202 })),
+      );
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("90");
+      expect(await response.json()).toEqual({ code: "RATE_LIMITED", error: message });
+      expect(fakes.triggered).toEqual([]);
+    } finally {
+      answers["rateLimits:checkAgentTurn"] = () => null;
+    }
+  });
 });

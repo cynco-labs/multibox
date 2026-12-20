@@ -149,7 +149,10 @@ export const startThreadAgentTurn = Effect.fn("startThreadAgentTurn")(function* 
 
   const requestedModel = resolveThreadModelRequest(thread, input);
   const auth = yield* WorkOSSession.use((session) => session.requireAuth);
-  const keys = yield* readHarnessKeys(auth.user.id);
+  const [keys] = yield* Effect.all([
+    readHarnessKeys(auth.user.id),
+    convex.query(api.rateLimits.checkAgentTurn, {}),
+  ], { concurrency: "unbounded" });
   const withKeys = providersWithKeys(keys);
   const provider = requestedModel.provider ?? withKeys[0];
   if (!provider || !withKeys.includes(provider)) {

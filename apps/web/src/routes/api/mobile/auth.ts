@@ -4,7 +4,8 @@ import type { WorkOS } from "@workos-inc/node";
 import { Effect, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 
-import { NO_STORE_HEADERS, runRoute } from "#/lib/api-route-server";
+import { ApiError, flatErrorResponse, NO_STORE_HEADERS, runRoute } from "#/lib/api-route-server";
+import { allowClient, MOBILE_AUTH_RATE_LIMITER, MOBILE_AUTH_RETRY_AFTER_SECONDS } from "#/lib/client-rate-limit-server";
 import { WorkOSClient, type WorkOSError } from "#/lib/workos-client";
 import { WorkOSSession } from "#/lib/workos-session";
 
@@ -43,7 +44,16 @@ const noStore = (body: unknown, status = 200) => Response.json(body, { status, h
 
 const rejectedByWorkOS = ({ status }: WorkOSError) => status !== undefined && status >= 400 && status < 500 && status !== 429;
 
+const tooManyAttempts = () => flatErrorResponse(new ApiError({
+  status: 429,
+  code: "RATE_LIMITED",
+  message: "Too many sign-in attempts from this network. Try again in a minute.",
+  retryAfter: MOBILE_AUTH_RETRY_AFTER_SECONDS,
+}));
+
 const mobileAuth = Effect.gen(function* () {
+  const { headers } = yield* HttpServerRequest.HttpServerRequest;
+  if (!(yield* allowClient(MOBILE_AUTH_RATE_LIMITER, headers["cf-connecting-ip"]))) return tooManyAttempts();
   const body = yield* Effect.option(HttpServerRequest.schemaBodyJson(MobileAuthRequest));
   if (Option.isNone(body)) return noStore({ error: "Invalid mobile authentication request." }, 400);
   const input = body.value;
