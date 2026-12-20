@@ -153,4 +153,12 @@ The Worker is served on its `workers.dev` address until you add a custom domain 
 
 Worker secrets are not part of the workflow: they carry over between deploys, so set or change them with `cf workers secrets update` as above.
 
+## Failure alerts
+
+Multibox reports failures through Cloudflare Workers Logs and Trigger.dev alerts, with no other service.
+
+- **Server errors.** Every API response with a 5xx status writes an `ERROR` log line with its method, path and full cause, such as `POST /api/github/webhook failed with 500`. Find them in the Worker's Workers Logs in the Cloudflare dashboard, by searching for `failed with 5`. Expected 4xx answers are not logged.
+- **The `health` task.** Every 15 minutes in production, this Trigger.dev task fails when the site does not answer `GET /` with 200, or when, in the last 60 minutes, at least 5 agent runs failed, on at least 3 threads, and they were at least half of the runs that finished. Its error message gives the numbers. A single failed run is not an alert, because many failures are the user's own, such as a revoked model key. Set `MULTIBOX_WEB_URL` to the app's public URL in the Trigger.dev production environment so the task checks the site; without it, it checks only runs.
+- **Getting told.** Alerts are set up in the Trigger.dev dashboard, not in code. On the project's **Alerts** page, add an **Any run failing** alert for the production environment with an email channel. A failed `health` run then emails you, as does a failed run of any other task.
+
 For the mobile app, see its [README](../apps/mobile/README.md).
