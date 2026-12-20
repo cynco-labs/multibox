@@ -40,9 +40,10 @@ export function SettingsHarnessKeys() {
 
 function ChatGPTConnection({ device, state, keyHint }: { device: boolean; state: NonNullable<HarnessStatus["chatgpt"]>; keyHint?: string }) {
   const queryClient = useQueryClient();
-  const failed = useRouterState({
-    select: (router) => new URLSearchParams(router.location.searchStr).get("chatgpt") === "failed",
+  const outcome = useRouterState({
+    select: (router) => new URLSearchParams(router.location.searchStr).get("chatgpt"),
   });
+  const failed = outcome === "failed" || outcome === "limited";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const usingKey = state === "standby";
@@ -126,7 +127,11 @@ function ChatGPTConnection({ device, state, keyHint }: { device: boolean; state:
         </div>
       ) : null}
       {failed || error ? (
-        <p role="alert" className="text-sm text-destructive">{error ?? "ChatGPT wasn’t connected. Try again and allow access to your plan."}</p>
+        <p role="alert" className="text-sm text-destructive">
+          {error ?? (outcome === "limited"
+            ? "Too many connection attempts in a short time. Try again in a few minutes."
+            : "ChatGPT wasn’t connected. Try again and allow access to your plan.")}
+        </p>
       ) : null}
     </div>
   );

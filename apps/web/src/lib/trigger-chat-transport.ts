@@ -1,5 +1,6 @@
 import { runChunks } from "@multibox/shared/run-stream";
 import { TRIGGER_RUN_ID_HEADER } from "@multibox/shared/run-stream-headers";
+import { responseErrorMessage } from "@multibox/shared/web-api";
 import {
   type ChatRequestOptions,
   type ChatTransport,
@@ -8,7 +9,7 @@ import {
   type UIMessage,
   type UIMessageChunk,
 } from "ai";
-import { Context, Effect, Layer, Ref, Schema, Stream } from "effect";
+import { Context, Effect, Layer, Option, Ref, Schema, Stream } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 interface SendMessagesOptions<UI_MESSAGE extends UIMessage> {
@@ -35,6 +36,13 @@ interface TriggerChatTransportOptions<UI_MESSAGE extends UIMessage> {
   reconnectDelayInMs?: number;
   prepareSendMessagesRequest?: PrepareSendMessagesRequest<UI_MESSAGE>;
   prepareReconnectToStreamRequest?: PrepareReconnectToStreamRequest;
+}
+
+const decodeJsonBody = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+
+function startFailureMessage(status: number, body: string) {
+  return Option.getOrUndefined(Option.flatMapNullishOr(decodeJsonBody(body), responseErrorMessage))
+    ?? `Failed to start agent: ${status} ${body}`;
 }
 
 export class AgentStartFailed extends Schema.TaggedError<AgentStartFailed>()("AgentStartFailed", {
@@ -105,7 +113,7 @@ export class TriggerChatTransport<UI_MESSAGE extends UIMessage>
       ).pipe(Effect.provideService(FetchHttpClient.RequestInit, { credentials: requestConfig?.credentials }));
 
       if (response.status < 200 || response.status >= 300) {
-        return yield* new AgentStartFailed({ message: `Failed to start agent: ${response.status} ${yield* response.text}` });
+        return yield* new AgentStartFailed({ message: startFailureMessage(response.status, yield* response.text) });
       }
       const runId = response.headers[TRIGGER_RUN_ID_HEADER];
       if (!runId) {

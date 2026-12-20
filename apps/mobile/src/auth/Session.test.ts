@@ -256,6 +256,23 @@ describe("Session refresh", () => {
       assert.deepStrictEqual(keychain.storedSession(), sessionA);
     }).pipe(Effect.provide(layerTestSession({ keychain, handler })));
   });
+
+  it.effect("keeps the session and says why when the server is limiting sign-in attempts", () => {
+    const keychain = new TestKeychain();
+    signedInAs(keychain, sessionA);
+    const message = "Too many sign-in attempts from this network. Try again in a minute.";
+    const { handler } = refreshing(() => Response.json({ code: "RATE_LIMITED", error: message }, { status: 429, headers: { "Retry-After": "60" } }));
+    return Effect.gen(function* () {
+      const session = yield* Session;
+      yield* restored;
+
+      assert.isTrue(Option.isNone(yield* session.accessToken(true)));
+      const state = yield* authState;
+      assert.strictEqual(state.session?.user.id, "user-a");
+      assert.strictEqual(state.error, message);
+      assert.deepStrictEqual(keychain.storedSession(), sessionA);
+    }).pipe(Effect.provide(layerTestSession({ keychain, handler })));
+  });
 });
 
 describe("Session sign-in and sign-out", () => {
