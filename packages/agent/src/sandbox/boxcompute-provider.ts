@@ -213,16 +213,20 @@ export function boxComputeProvider(client: BoxComputeClient): BoxComputeProvider
     return sandboxes.filter((box) => box.state !== "expired").map(boxComputeInfo);
   };
 
-  const create = async (labels: Labels, key: string | undefined, size: "large" | "small") => decodeSandbox(await client.json("POST", "/sandboxes", {
-    body: {
-      workspaceId: await client.workspaceId(),
-      name: NAME,
-      size,
-      autoResume: true,
-      metadata: { ...labels, ...(key && { [KEY_LABEL]: key }) },
-    },
-    idempotencyKey: `multibox-${crypto.randomUUID()}`,
-  })).sandbox;
+  const create = async (labels: Labels, key: string | undefined, size: "large" | "small") => {
+    const request = {
+      body: {
+        workspaceId: await client.workspaceId(),
+        name: NAME,
+        size,
+        autoResume: true,
+        metadata: { ...labels, ...(key && { [KEY_LABEL]: key }) },
+      },
+      idempotencyKey: `multibox-${crypto.randomUUID()}`,
+    };
+    const { sandbox } = decodeSandbox(await client.json("POST", "/sandboxes", request));
+    return { sandbox, refusal: () => client.json("POST", "/sandboxes", request) };
+  };
 
   const destroy = async (id: string) => {
     try {
@@ -240,13 +244,16 @@ export function boxComputeProvider(client: BoxComputeClient): BoxComputeProvider
     client,
     create: async (input) => {
       if (input.from) throw boxComputeFailure("BoxCompute sandboxes can't start from a snapshot.", "unsupported");
-      const requested = await create(input.labels, input.key, "large").catch((error: unknown) => {
+      const { sandbox: requested, refusal } = await create(input.labels, input.key, "large").catch((error: unknown) => {
         if (error instanceof SdkError && error.code === "unsupported") return create(input.labels, input.key, "small");
         throw error;
       });
       const id = prefixSandboxId("boxcompute", requested.id);
       try {
-        const box = await waitUntilRunning(client, id, requested);
+        const box = await waitUntilRunning(client, id, requested).catch(async (error: unknown) => {
+          if (error instanceof SdkError && error.code === "not_found") await refusal();
+          throw error;
+        });
         await mustSucceed(id, SETUP, "BoxCompute could not prepare the sandbox");
         return boxComputeInfo(box);
       } catch (error) {

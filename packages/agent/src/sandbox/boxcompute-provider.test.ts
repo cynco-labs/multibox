@@ -197,6 +197,27 @@ describe("BoxCompute backend", () => {
     expect(big.reason._tag).toBe("SandboxFileTooLarge");
   }).pipe(key));
 
+  it.effect("tells the user their credit ran out when BoxCompute accepts a machine and then refuses to provision it", () => Effect.gen(function* () {
+    let creates = 0;
+    const keys: (string | null)[] = [];
+    const { fetch } = fakeBoxCompute({
+      "GET /me": () => Response.json({ account: { id: "a", email: null, name: null }, apiKey: { id: "k", name: "k", scopes: [], createdAt: 0, lastUsedAt: null, workspaceId: "ws_1" } }),
+      "POST /sandboxes": (request) => {
+        creates += 1;
+        keys.push(request.headers.get("idempotency-key"));
+        return creates === 1
+          ? sandbox("pending")
+          : failure(402, "INSUFFICIENT_CREDIT", "Your BoxCompute credit is exhausted. Add credit to continue using AI and compute.");
+      },
+      "GET /sandboxes/sbx_1": () => sandbox("expired"),
+      "DELETE /sandboxes/sbx_1": () => new Response(null, { status: 204 }),
+    });
+    const error = yield* backend(fetch).create({ backend: "boxcompute", labels: {} }).pipe(Effect.flip);
+    expect(error.reason).toMatchObject({ _tag: "SandboxRefused", message: "Your BoxCompute credit has run out. Add credit in BoxCompute, then try again." });
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  }).pipe(key));
+
   it("offers no fork, snapshot, desktop, browser, terminal or ports", () => {
     const box = backend(fakeBoxCompute({}).fetch);
     expect([box.fork, box.snapshot, box.deleteSnapshot, box.streamUrl, box.hostPort]).toEqual([undefined, undefined, undefined, undefined, undefined]);

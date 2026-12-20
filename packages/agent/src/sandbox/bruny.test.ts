@@ -71,10 +71,10 @@ describe("Bruny backend", () => {
 
   it.effect("creates from Multibox's Bruny size with no hard deadline, through Bruny's E2B API", () => Effect.gen(function* () {
     const requests = fakeBruny({
-      "POST /v2/sandboxes": () => Response.json({ code: 402, message: "out of credit", error_code: "payment_required" }, { status: 402 }),
+      "POST /v2/sandboxes": () => Response.json({ code: 402, message: "card_required" }, { status: 402 }),
     });
     const error = yield* brunyBackend(BrunyApi.make()).create({ backend: "bruny", labels: { "multibox-project-id": "p1" } }).pipe(Effect.flip);
-    expect(error.reason._tag).toBe("SandboxRateLimited");
+    expect(error.reason).toMatchObject({ _tag: "SandboxRefused", message: "Bruny needs a payment card on your account before it starts machines. Add one in Bruny, then try again." });
     const body = yield* Effect.promise(() => requests[0]!.json()) as Effect.Effect<Record<string, unknown>>;
     expect(requests[0]!.url).toBe("https://app.bruny.dev/e2b-api/v2/sandboxes");
     expect(body.templateID).toBe(BRUNY_TEMPLATE);
