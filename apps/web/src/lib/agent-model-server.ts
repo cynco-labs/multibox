@@ -100,9 +100,35 @@ export function createAnthropicGzipFetch(
   };
 }
 
-function anthropicModel(selection: ModelSelection, apiKey: string, use: ModelUse): HarnessModel {
-  const compress = process.env.MULTIBOX_ANTHROPIC_GZIP === "true";
-  const model = createAnthropic({ apiKey, ...(compress ? { fetch: createAnthropicGzipFetch() } : {}) })(selection.model);
+interface AIGateway {
+  readonly url: string;
+  readonly headers: Record<string, string>;
+}
+
+function aiGateway(userId: string | undefined): AIGateway | undefined {
+  const url = process.env.AI_GATEWAY_URL?.trim().replace(/\/+$/, "");
+  if (!url) return undefined;
+  const token = process.env.AI_GATEWAY_TOKEN?.trim();
+  return {
+    url,
+    headers: {
+      "cf-aig-skip-cache": "true",
+      "cf-aig-max-attempts": "1",
+      "cf-aig-collect-log-payload": "false",
+      ...(token ? { "cf-aig-authorization": `Bearer ${token}` } : {}),
+      ...(userId ? { "cf-aig-metadata": JSON.stringify({ user: userId }) } : {}),
+    },
+  };
+}
+
+function anthropicModel(selection: ModelSelection, apiKey: string, use: ModelUse, userId: string | undefined): HarnessModel {
+  const gateway = aiGateway(userId);
+  const compress = !gateway && process.env.MULTIBOX_ANTHROPIC_GZIP === "true";
+  const model = createAnthropic({
+    apiKey,
+    ...(gateway ? { baseURL: `${gateway.url}/anthropic/v1`, headers: gateway.headers } : {}),
+    ...(compress ? { fetch: createAnthropicGzipFetch() } : {}),
+  })(selection.model);
   const effort = selection.reasoningEffort;
   if (use === "utility") {
     return { model, ...(effort ? { reasoning: effort } : {}), providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } };
@@ -118,8 +144,9 @@ function anthropicModel(selection: ModelSelection, apiKey: string, use: ModelUse
   };
 }
 
-function openaiModel(selection: ModelSelection, apiKey: string, use: ModelUse): HarnessModel {
-  const provider = createOpenAI({ apiKey });
+function openaiModel(selection: ModelSelection, apiKey: string, use: ModelUse, userId: string | undefined): HarnessModel {
+  const gateway = aiGateway(userId);
+  const provider = createOpenAI({ apiKey, ...(gateway ? { baseURL: `${gateway.url}/openai`, headers: gateway.headers } : {}) });
   const model = provider(selection.model);
   const reasoning = selection.reasoningEffort ? { reasoning: selection.reasoningEffort } : {};
   if (use === "utility") return { model, ...reasoning, providerOptions: { openai: { store: false } } };
@@ -138,8 +165,10 @@ function openaiModel(selection: ModelSelection, apiKey: string, use: ModelUse): 
   };
 }
 
-export function providerModel(selection: ModelSelection, apiKey: string, use: ModelUse = "agent"): HarnessModel {
-  return selection.provider === "anthropic" ? anthropicModel(selection, apiKey, use) : openaiModel(selection, apiKey, use);
+export function providerModel(selection: ModelSelection, apiKey: string, use: ModelUse = "agent", userId?: string): HarnessModel {
+  return selection.provider === "anthropic"
+    ? anthropicModel(selection, apiKey, use, userId)
+    : openaiModel(selection, apiKey, use, userId);
 }
 
 const planModel = Effect.fnUntraced(function* (userId: string, session: ChatGPTSession, selection: ModelSelection) {
@@ -199,7 +228,7 @@ export const userModel = Effect.fn("userModel")(function* (userId: string, selec
     return yield* planModel(userId, session, selection);
   }
   const key = yield* requireHarnessKey(yield* readHarnessKeys(userId), selection.provider);
-  return providerModel(selection, key);
+  return providerModel(selection, key, "agent", userId);
 });
 
 type UtilityModel = HarnessModel & { stream?: boolean };
@@ -218,5 +247,5 @@ export const utilityModel = Effect.fn("utilityModel")(function* (userId: string,
   const catalog = yield* modelCatalog;
   const model = catalogModel(catalog, provider, catalog[provider].utilityModel);
   const key = keys[provider];
-  return model && key ? Option.some<UtilityModel>(providerModel({ provider, model: model.id }, key, "utility")) : Option.none<UtilityModel>();
+  return model && key ? Option.some<UtilityModel>(providerModel({ provider, model: model.id }, key, "utility", userId)) : Option.none<UtilityModel>();
 });
