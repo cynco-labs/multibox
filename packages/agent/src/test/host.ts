@@ -6,7 +6,7 @@ import { connectSandbox, SandboxError } from "@opencoredev/sandbox-sdk";
 import type { Provider } from "@opencoredev/sandbox-sdk/provider";
 import { Effect } from "effect";
 
-import type { SandboxSession, SdkSandboxHandle } from "../sandbox/handle";
+import { sandboxSession, type SandboxSession, type SdkSandboxHandle } from "../sandbox/handle";
 
 export function hostProvider(): Provider {
   const info = { id: "host-1", labels: {}, state: "running" as const, createdAt: 0 };
@@ -68,5 +68,5 @@ export function hostProvider(): Provider {
 
 export async function hostSession(workDir: string, provider: Provider = hostProvider()): Promise<SandboxSession> {
   const sdk = await connectSandbox(provider, "host-1", { recoverSecrets: false }) as unknown as SdkSandboxHandle;
-  return { sandbox: { id: "host-1", name: undefined, labels: {}, keepAlive: Effect.void, attach: Effect.succeed(sdk) }, sdk, workDir };
+  return sandboxSession({ id: "host-1", name: undefined, labels: {}, keepAlive: Effect.void, sdk }, workDir);
 }

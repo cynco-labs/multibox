@@ -306,11 +306,7 @@ const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskP
         { projectId: options.projectId, threadId: options.threadId, name: options.pilot.name },
       )
     : undefined;
-  const session = yield* Sandboxes.use((sandboxes) => sandboxes.session({
-    cacheKey: options.sandboxCacheKey,
-    sandboxId,
-    workDir: options.sandboxWorkDir,
-  }));
+  const session = yield* Sandboxes.use((sandboxes) => sandboxes.session({ sandboxId, workDir: options.sandboxWorkDir }));
   yield* keepSandboxAwake(session.sandbox);
   yield* convex.action(api.threads.markSandboxAwakeFromAgent, grantArgs(options)).pipe(
     Effect.catch((error) => Effect.logWarning("Could not record that the sandbox is awake", error)),

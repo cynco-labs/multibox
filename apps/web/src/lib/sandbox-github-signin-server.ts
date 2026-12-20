@@ -17,10 +17,7 @@ export function githubTurnContext(login: string | undefined) {
     : "GitHub: the user has not connected GitHub in Multibox's Settings, so git push and gh cannot authenticate. If the user asks for a push or pull request, ask them to connect GitHub in Settings, or to use the Create PR button.";
 }
 
-const session = (sandboxId: string) => Effect.map(
-  Sandboxes.use((sandboxes) => sandboxes.connect({ sandboxId })),
-  ({ sandbox, sdk }) => ({ sandbox, sdk, workDir: SANDBOX_HOME }),
-);
+const session = (sandboxId: string) => Sandboxes.use((sandboxes) => sandboxes.session({ sandboxId, workDir: SANDBOX_HOME }));
 
 export const signInSandboxToGithub = Effect.fn("signInSandboxToGithub")(function* (login: SandboxGithubLogin) {
   const grant = yield* githubAppUserToken(login.userId, TURN_TOKEN_MIN_LIFETIME);

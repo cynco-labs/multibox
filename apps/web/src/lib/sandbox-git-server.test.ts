@@ -53,7 +53,7 @@ function fakeSandbox(reply: (command: string) => Reply = () => ({})) {
     name: undefined,
     labels: {},
     keepAlive: Effect.void,
-    attach: Effect.succeed(sdk),
+    sdk,
   });
 
   const layer = () => Layer.succeed(Sandboxes, Sandboxes.of({
@@ -65,8 +65,9 @@ function fakeSandbox(reply: (command: string) => Reply = () => ({})) {
     status: () => refused("status"),
     inspect: () => Effect.succeed(handle()),
     delete: () => refused("delete"),
-    connect: () => Effect.succeed({ sandbox: handle(), sdk }),
+    connect: () => Effect.succeed(handle()),
     session: () => refused("session"),
+    requireFeature: () => Effect.void,
     streamUrl: () => refused("streamUrl"),
     hostPort: () => refused("hostPort"),
     readFile: () => refused("readFile"),

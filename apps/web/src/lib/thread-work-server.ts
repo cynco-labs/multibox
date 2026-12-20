@@ -19,8 +19,8 @@ const openThreadRepo = Effect.fn("openThreadRepo")(function* (params: ThreadPara
   yield* ConvexServer.use((convex) =>
     convex.mutation(api.threads.reserveThreadSandbox, { threadId: thread.threadId, sandboxId: sandbox.sandboxId }));
   const workspace = yield* resolveThreadWorkspace(thread);
-  const machine = yield* Sandboxes.use((sandboxes) => sandboxes.connect(sandbox));
-  yield* keepSandboxAwake(machine.sandbox);
+  const machine = yield* Sandboxes.use((sandboxes) => sandboxes.connect(sandbox.sandboxId));
+  yield* keepSandboxAwake(machine);
   const repo = yield* openSandboxRepo({ ...sandbox, path: workspace.worktreePath });
   return { project, thread, sandbox, workspace, repo };
 });

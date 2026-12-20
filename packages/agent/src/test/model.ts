@@ -3,7 +3,7 @@ import { memory } from "@opencoredev/sandbox-sdk/memory";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import { Effect } from "effect";
 
-import type { SandboxSession, SdkSandboxHandle } from "../sandbox/handle";
+import { sandboxSession, type SandboxSession, type SdkSandboxHandle } from "../sandbox/handle";
 
 type StreamResult = Extract<NonNullable<ConstructorParameters<typeof MockLanguageModelV4>[0]>["doStream"], readonly unknown[]>[number];
 type GenerateResult = Extract<NonNullable<ConstructorParameters<typeof MockLanguageModelV4>[0]>["doGenerate"], readonly unknown[]>[number];
@@ -96,9 +96,5 @@ export async function memorySession(options: {
     return { exitCode: 0, timedOut: false };
   };
   const sdk = await createSandbox(provider) as unknown as SdkSandboxHandle;
-  return {
-    sandbox: { id: "machine-1", name: undefined, labels: {}, keepAlive: Effect.void, attach: Effect.succeed(sdk) },
-    sdk,
-    workDir: options.workDir ?? "/workspace",
-  };
+  return sandboxSession({ id: "machine-1", name: undefined, labels: {}, keepAlive: Effect.void, sdk }, options.workDir ?? "/workspace");
 }

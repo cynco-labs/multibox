@@ -30,7 +30,7 @@ function harness() {
   } as unknown as SdkSandboxHandle;
   const layer = Layer.mergeAll(
     fakeWorkOSLayer,
-    Layer.mock(Sandboxes)({ connect: () => Effect.succeed({ sandbox: { id: "sandbox-1" } as SandboxHandle, sdk }) }),
+    Layer.mock(Sandboxes)({ session: ({ workDir }) => Effect.succeed({ sandbox: { id: "sandbox-1" } as SandboxHandle, sdk, workDir }) }),
     Layer.succeed(GithubAppUserOAuth, GithubAppUserOAuth.of({
       authorizeUrl: (state) => Effect.succeed(`https://github.com/login/oauth/authorize?state=${state}`),
       exchangeCode: () => Effect.map(Clock.currentTimeMillis, (now) => ({

@@ -13,7 +13,7 @@ const NAME_LIMIT = 128;
 const LIST_PAGE = 100;
 const KEEP_FOREVER_SECONDS = 10 * 365 * 24 * 60 * 60;
 const ENDED = "terminating,terminated,failed";
-const RUNNING = new Set(["creating", "running", "resuming", "sleeping"]);
+const AWAKE = new Set(["creating", "running", "resuming", "sleeping"]);
 const PAUSED = new Set(["pausing", "paused"]);
 const GONE = new Set(["terminating", "terminated", "failed"]);
 
@@ -71,12 +71,20 @@ export function sailboxInfo(box: Sailbox): SandboxInfo {
     id: sailId(box.sailbox_id),
     ...(box.external_id && { key: box.external_id }),
     labels: sailBoxIdentity(box.name).labels,
-    state: RUNNING.has(status) ? "running" : PAUSED.has(status) ? "paused" : "stopped",
+    state: isAwake(status) ? "running" : PAUSED.has(status) ? "paused" : "stopped",
     createdAt: createdAt(box.created_at),
   };
 }
 
 export const isGone = (status: string | undefined) => GONE.has(status ?? "");
+
+export const isAwake = (status: string | undefined) => AWAKE.has(status ?? "");
+
+export async function lookupSailbox(client: SailClient, id: string): Promise<Sailbox> {
+  const box = decodeSailbox(await client.json("GET", `/sailboxes/${encodeURIComponent(nativeSailId(id))}`, { sandboxId: id }));
+  if (isGone(box.status)) throw sailFailure("This Sail sandbox has ended.", "not_found", id);
+  return box;
+}
 
 function size(input: CreateInput["size"]) {
   if (input === undefined) return DEFAULT_SIZE;
@@ -105,13 +113,6 @@ const encoder = new TextEncoder();
 export type SailProvider = Provider & Required<Pick<Provider, "snapshot" | "deleteSnapshot">>;
 
 export function sailProvider(client: SailClient): SailProvider {
-  const lookup = async (id: string) => {
-    const native = nativeSailId(id);
-    const box = decodeSailbox(await client.json("GET", `/sailboxes/${encodeURIComponent(native)}`, { sandboxId: id }));
-    if (isGone(box.status)) throw sailFailure("This Sail sandbox has ended.", "not_found", id);
-    return box;
-  };
-
   const run = async (id: string, input: ExecInput): Promise<ExecResult> => {
     const native = nativeSailId(id);
     if (input.signal?.aborted) return { exitCode: null, timedOut: true };
@@ -241,7 +242,7 @@ export function sailProvider(client: SailClient): SailProvider {
       const [box] = await appBoxes({ external_id: key });
       return box && sailboxInfo(box);
     },
-    connect: async (id) => sailboxInfo(await lookup(id)),
+    connect: async (id) => sailboxInfo(await lookupSailbox(client, id)),
     list: async (labels) => {
       const boxes = await appBoxes({});
       return boxes.map(sailboxInfo).filter((info) => Object.entries(labels).every(([key, value]) => info.labels[key] === value));

@@ -2,6 +2,7 @@ import {
   SandboxError,
   SandboxRefused,
   Sandboxes,
+  sandboxSession,
   type SandboxHandle,
   type SdkSandboxHandle,
 } from "@multibox/agent/sandbox";
@@ -51,14 +52,19 @@ export function fakeHttpClient(
 const notFaked = (operation: string) =>
   Effect.fail(new SandboxError({ reason: new SandboxRefused({ message: `${operation} is not faked.` }) }));
 
-export function fakeHandle(options: { id?: string; name?: string; labels?: Record<string, string> } = {}) {
+export function fakeHandle(options: {
+  id?: string;
+  name?: string;
+  labels?: Record<string, string>;
+  sdk?: Partial<SdkSandboxHandle>;
+} = {}): SandboxHandle {
   return {
     id: options.id ?? "sandbox-1",
     name: options.name,
     labels: options.labels ?? {},
     keepAlive: Effect.void,
-    attach: notFaked("attach"),
-  } satisfies SandboxHandle;
+    sdk: (options.sdk ?? {}) as SdkSandboxHandle,
+  };
 }
 
 export function fakeSandboxes(options: {
@@ -66,10 +72,10 @@ export function fakeSandboxes(options: {
   sdk?: Partial<SdkSandboxHandle>;
   overrides?: Partial<Sandboxes["Service"]>;
 } = {}) {
-  const handle = options.handle ?? fakeHandle();
-  const connect = vi.fn(() => Effect.succeed({ sandbox: handle, sdk: options.sdk as SdkSandboxHandle }));
-  const start = vi.fn(() => Effect.succeed(handle));
-  const layer = Layer.succeed(Sandboxes, Sandboxes.of({
+  const handle = options.handle ?? (options.sdk ? fakeHandle({ sdk: options.sdk }) : fakeHandle());
+  const connect = vi.fn((_sandboxId: string) => Effect.succeed(handle));
+  const start = vi.fn((_sandboxId: string) => Effect.succeed(handle));
+  const service: Sandboxes["Service"] = {
     create: () => notFaked("create"),
     start,
     status: () => notFaked("status"),
@@ -77,15 +83,16 @@ export function fakeSandboxes(options: {
     delete: () => notFaked("delete"),
     fork: () => notFaked("fork"),
     connect,
-    session: () => notFaked("session"),
+    session: ({ sandboxId, workDir }) => Effect.map(service.connect(sandboxId), (sandbox) => sandboxSession(sandbox, workDir)),
+    requireFeature: () => Effect.void,
     snapshot: () => notFaked("snapshot"),
     deleteSnapshot: () => notFaked("deleteSnapshot"),
     streamUrl: () => notFaked("streamUrl"),
     hostPort: () => notFaked("hostPort"),
     readFile: () => notFaked("readFile"),
     ...options.overrides,
-  }));
-  return { layer, connect, start };
+  };
+  return { layer: Layer.succeed(Sandboxes, Sandboxes.of(service)), connect, start };
 }
 
 const boatNotFaked = (operation: string) => Effect.fail(new BoatOAuthError({ message: `${operation} is not faked.`, revoked: false }));

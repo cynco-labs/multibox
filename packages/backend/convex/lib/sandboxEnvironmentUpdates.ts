@@ -82,8 +82,8 @@ export class SandboxEnvironmentUpdates extends Context.Service<SandboxEnvironmen
     Layer.effect(SandboxEnvironmentUpdates, Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;
 
-    const legacyValues = (sandboxId: string) => sandboxes.connect({ sandboxId }).pipe(
-      Effect.flatMap(({ sandbox, sdk }) => readSandboxEnvironment({ sandbox, sdk, workDir: SANDBOX_HOME })),
+    const legacyValues = (sandboxId: string) => sandboxes.session({ sandboxId, workDir: SANDBOX_HOME }).pipe(
+      Effect.flatMap(readSandboxEnvironment),
       Effect.catchReason("SandboxError", "SandboxNotFound", () => Effect.succeed({})),
     );
 

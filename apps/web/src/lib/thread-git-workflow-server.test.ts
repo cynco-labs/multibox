@@ -91,11 +91,11 @@ function sandboxOnBranch(branch: string, porcelain = "", sandboxId = "sandbox-1"
       stdout: command === "git branch --show-current" ? `${branch}\n` : command === "git rev-parse HEAD" ? "abc\n" : porcelain,
     }),
   } as unknown as SdkSandboxHandle;
-  const sandbox = { id: sandboxId } as SandboxHandle;
+  const sandbox = { id: sandboxId, sdk } as SandboxHandle;
   return Layer.mock(Sandboxes)({
-    connect: (options) => Effect.sync(() => {
-      assert.strictEqual(options.sandboxId, sandboxId);
-      return { sandbox, sdk };
+    connect: (requested) => Effect.sync(() => {
+      assert.strictEqual(requested, sandboxId);
+      return sandbox;
     }),
   });
 }

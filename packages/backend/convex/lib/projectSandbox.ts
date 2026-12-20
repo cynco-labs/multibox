@@ -25,8 +25,7 @@ export class SandboxCommandFailed extends Schema.TaggedError<SandboxCommandFaile
 export const connectProjectSandbox = Effect.fnUntraced(function* (
   project: ProjectSandbox,
 ): Effect.fn.Return<SandboxSession, SandboxError | ConvexFailure, Sandboxes | ActionContext> {
-  const { sandbox, sdk } = yield* Sandboxes.use((sandboxes) => sandboxes.connect({ sandboxId: project.sandboxId }));
-  return { sandbox, sdk, workDir: SANDBOX_HOME } satisfies SandboxSession;
+  return yield* Sandboxes.use((sandboxes) => sandboxes.session({ sandboxId: project.sandboxId, workDir: SANDBOX_HOME }));
 });
 
 export const runGit = Effect.fnUntraced(function* (

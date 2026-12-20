@@ -164,14 +164,17 @@ describe("Sandboxes on Boat", () => {
     const boat = fakeBoat({ "boat-a": { state: "idle" } });
     return Effect.gen(function* () {
       const sandboxes = yield* Sandboxes;
-      const [first] = yield* Effect.all([
-        sandboxes.connect({ sandboxId: "boat-a" }),
-        sandboxes.connect({ sandboxId: "boat-a" }),
+      const [first, , session] = yield* Effect.all([
+        sandboxes.connect("boat-a"),
+        sandboxes.connect("boat-a"),
         sandboxes.session({ sandboxId: "boat-a", workDir: "/home/user/repo" }),
       ], { concurrency: "unbounded" });
       expect(boat.connects).toEqual(["boat-a"]);
+      expect(session.sandbox).toBe(first);
+      expect(session.sdk).toBe(first.sdk);
+      assert.strictEqual(session.workDir, "/home/user/repo");
 
-      yield* first.sandbox.keepAlive;
+      yield* first.keepAlive;
       expect(boat.calls.at(-1)).toMatchObject({ method: "PATCH", options: { sandboxId: "boat-a", body: { ttlSeconds: 120 } } });
     }).pipe(Effect.provide(boat.layer));
   });
@@ -189,6 +192,20 @@ describe("Sandboxes on Boat", () => {
       assert.strictEqual(fork.id, "boat-a-fork");
       expect(boat.posted("/sandboxes/{sandboxId}/fork")[0]!.options.body).toEqual({ noEnv: true, visibility: "private", monitoring: false, ttlSeconds: 120 });
       assert.strictEqual(yield* sandboxes.hostPort("boat-a", 7681), "https://boat-a-7681.on.boat.dev?_token=secret");
+    }).pipe(Effect.provide(boat.layer));
+  });
+});
+
+describe("connecting to a machine", () => {
+  it.effect("connects again after the machine is deleted instead of reusing the cached connection", () => {
+    const boat = fakeBoat({ "boat-a": { state: "idle" } });
+    return Effect.gen(function* () {
+      const sandboxes = yield* Sandboxes;
+      yield* sandboxes.connect("boat-a");
+      yield* sandboxes.delete("boat-a");
+      expect(boat.destroyed).toEqual(["boat-a"]);
+      const error = yield* Effect.flip(sandboxes.connect("boat-a"));
+      assert.strictEqual(error.reason._tag, "SandboxNotFound");
     }).pipe(Effect.provide(boat.layer));
   });
 });

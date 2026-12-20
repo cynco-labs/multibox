@@ -33,7 +33,6 @@ export interface PilotRunContext {
 export interface ThreadRunContext {
   projectId: string;
   threadId: string;
-  sandboxCacheKey: string;
   sandboxId?: string;
   sandboxWorkDir: string;
   machineContext?: string;
@@ -60,7 +59,6 @@ export function buildThreadRunContext(options: {
   return {
     projectId: project.projectId,
     threadId: thread.threadId,
-    sandboxCacheKey: `${project.sandboxCacheKey}:thread:${thread.threadId}`,
     sandboxId: options.sandbox.sandboxId,
     sandboxWorkDir: options.workspace.worktreePath,
     machineContext: options.machineContext,

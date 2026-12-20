@@ -28,7 +28,7 @@ const read = Effect.fn("readThreadFilesRoute")(function* (params: ThreadParams) 
   const body = Effect.gen(function* () {
     if (query.path !== undefined) return yield* readThreadFile(sandboxId, `${workspace.worktreePath}/${query.path}`);
     const sandbox = yield* Sandboxes.use((sandboxes) => sandboxes.inspect(sandboxId));
-    const repo = yield* openInspectedSandboxRepo(sandbox, workspace.worktreePath);
+    const repo = openInspectedSandboxRepo(sandbox, workspace.worktreePath);
     return query.directory !== undefined
       ? yield* readThreadDirectory(repo, query.directory)
       : yield* readThreadFiles(repo, { baseBranch: resolveThreadBaseBranch(thread, project) ?? "", since: query.since });

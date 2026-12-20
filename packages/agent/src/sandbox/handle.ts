@@ -4,7 +4,6 @@ import type { Effect } from "effect";
 import type { SandboxError } from "./errors";
 
 export interface CreateSandboxOptions {
-  sandboxId?: string;
   name?: string;
   labels?: Record<string, string>;
   snapshot?: string;
@@ -16,8 +15,7 @@ export interface ForkSandboxOptions {
 }
 
 export interface SandboxSessionOptions {
-  cacheKey?: string;
-  sandboxId?: string;
+  sandboxId: string;
   workDir: string;
 }
 
@@ -28,18 +26,23 @@ export interface SandboxStatus {
   readonly rawState?: string;
 }
 
+export type SandboxFeature = "stream" | "ports";
+
+export type SdkSandboxHandle = SdkSandbox<unknown, Capability>;
+
 export interface SandboxHandle {
   readonly id: string;
   readonly name: string | undefined;
   readonly labels: Readonly<Record<string, string>>;
   readonly keepAlive: Effect.Effect<void, SandboxError>;
-  readonly attach: Effect.Effect<SdkSandboxHandle, SandboxError>;
+  readonly sdk: SdkSandboxHandle;
 }
-
-export type SdkSandboxHandle = SdkSandbox<unknown, Capability>;
 
 export interface SandboxSession {
   readonly sandbox: SandboxHandle;
   readonly sdk: SdkSandboxHandle;
   readonly workDir: string;
 }
+
+export const sandboxSession = (sandbox: SandboxHandle, workDir: string): SandboxSession =>
+  ({ sandbox, sdk: sandbox.sdk, workDir });

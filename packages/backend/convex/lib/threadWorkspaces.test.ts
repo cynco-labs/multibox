@@ -18,7 +18,7 @@ const key = { authorId: "author-1", projectId: "project-1", threadId: "thread-1"
 
 const repository = "/home/user/repo";
 const snapshot = { snapshotId: "multibox-setup", setupHash: "abc", createdAt: 1 };
-const machineHandle = { ...fakeHandle({ id: "thread-sandbox-1" }), attach: Effect.succeed({} as SdkSandboxHandle) };
+const machineHandle = fakeHandle({ id: "thread-sandbox-1" });
 const machine = { sandboxId: "thread-sandbox-1", worktreePath: repository, featureBranch: "x" };
 
 function setup(
@@ -136,7 +136,7 @@ describe("thread machine provisioning", () => {
       project: { sandboxEnvironmentVariables: [{ envName: "API_KEY", updatedAt: 1 }] },
       sandboxes: {
         create: () => Effect.succeed(machineHandle),
-        connect: () => Effect.succeed({ sandbox: machineHandle, sdk: {} as never }),
+        connect: () => Effect.succeed(machineHandle),
       },
     });
     sync.mockReturnValue(Effect.fail(new SandboxError({ reason: new SandboxProviderFailure({ message: "down" }) })) as never);
@@ -157,7 +157,7 @@ describe("a forked thread's first machine", () => {
       files: { write },
       run: async (command: string) => ({ stdout: "", stderr: "", output: "", timedOut: false, ...run(command) }),
     } as unknown as SdkSandboxHandle;
-    return { write, handle: { ...machineHandle, attach: Effect.succeed(sdk) } };
+    return { write, handle: { ...machineHandle, sdk } };
   };
 
   it.effect("copies the source's machine and drops the source's variables before loading its own", () => Effect.gen(function* () {
@@ -201,7 +201,7 @@ describe("a forked thread's first machine", () => {
 
 describe("thread workspace resolution", () => {
   it.effect("resolves a side thread to its parent's ready machine", () => Effect.gen(function* () {
-    const connect = vi.fn(() => Effect.succeed({ sandbox: machineHandle, sdk: {} as never }));
+    const connect = vi.fn(() => Effect.succeed(machineHandle));
     const { layer, sync } = setup(ok, {}, {
       threads: {
         "thread-1": { parentThreadId: "parent-1" },
@@ -215,7 +215,7 @@ describe("thread workspace resolution", () => {
 
     expect(workspace).toMatchObject({ worktreePath: repository, featureBranch: "x", headSha: "abc123" });
     expect(directory).toBe(repository);
-    expect(connect).toHaveBeenCalledWith({ sandboxId: "thread-sandbox-1" });
+    expect(connect).toHaveBeenCalledWith("thread-sandbox-1");
     expect(sync).toHaveBeenCalledWith("author-1", { projectId: "project-1", threadId: "parent-1" }, expect.anything());
   }));
 });

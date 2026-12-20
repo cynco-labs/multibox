@@ -343,7 +343,7 @@ export function boatHandle(api: BoatApi["Service"], box: SdkSandboxHandle, sandb
       sandboxId: box.id,
       body: { ttlSeconds: SANDBOX_IDLE_SECONDS },
     }).pipe(Effect.asVoid),
-    attach: Effect.succeed(box),
+    sdk: box,
   };
 }
 
@@ -357,6 +357,7 @@ export function boatBackend(api: BoatApi["Service"]): SandboxBackend {
     handle(sandbox).pipe(Effect.onError(() => api.destroy(sandbox.id).pipe(Effect.ignore)));
 
   return {
+    label: "Boat",
     create: (options) =>
       withApi(createBoatSandbox({ name: options.name, labels: options.labels, from: options.snapshot })).pipe(Effect.flatMap(handleOrDestroy)),
     fork: (sandboxId, options = {}) => withApi(forkBoatSandbox(sandboxId, options)).pipe(Effect.flatMap(handleOrDestroy)),

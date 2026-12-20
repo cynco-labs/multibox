@@ -133,11 +133,11 @@ describe("Sail backend", () => {
     expect(yield* sail.status("sail:sb_3")).toEqual({ status: "unknown", rawState: "deleted" });
   }).pipe(withSailCredentials(Effect.succeed(Option.some("k")))));
 
-  it.effect("keeps the desktop, browser, terminal and ports closed", () => Effect.gen(function* () {
+  it("offers no desktop, browser, terminal or ports", () => {
     const sail = backend(fakeSail({}).fetch);
-    expect((yield* sail.streamUrl("sail:sb_1", "browser").pipe(Effect.flip)).reason._tag).toBe("SandboxRefused");
-    expect((yield* sail.hostPort("sail:sb_1", 7681).pipe(Effect.flip)).reason._tag).toBe("SandboxRefused");
-  }).pipe(withSailCredentials(Effect.succeed(Option.some("k")))));
+    expect(sail.streamUrl).toBeUndefined();
+    expect(sail.hostPort).toBeUndefined();
+  });
 });
 
 describe("choosing where a new machine runs", () => {
@@ -174,5 +174,18 @@ describe("choosing where a new machine runs", () => {
     expect(boatCalls).toEqual(["POST /sandboxes"]);
     yield* sandboxes.status("boat-7").pipe(Effect.flip);
     expect(boatCalls.at(-1)).toBe("GET /sandboxes/{sandboxId}");
+  }).pipe(Effect.provide(layer)));
+
+  it.effect("refuses a desktop, browser or port on Sail before waking the machine, and allows them on Boat", () => Effect.gen(function* () {
+    const sandboxes = yield* Sandboxes;
+    const before = requests.length;
+    const stream = yield* sandboxes.requireFeature("sail:sb_new", "stream").pipe(Effect.flip);
+    expect(stream.message).toBe("Sail sandboxes don't have a live desktop or browser in Multibox yet.");
+    const port = yield* sandboxes.hostPort("sail:sb_new", 7681).pipe(Effect.flip);
+    expect(port.reason._tag).toBe("SandboxRefused");
+    expect(port.message).toBe("Sail sandboxes can't share ports or open a terminal in Multibox yet.");
+    expect(requests.length).toBe(before);
+    yield* sandboxes.requireFeature("boat-7", "stream");
+    yield* sandboxes.requireFeature("boat-7", "ports");
   }).pipe(Effect.provide(layer)));
 });

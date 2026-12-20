@@ -157,7 +157,7 @@ describe("reviewOnFork", () => {
         start: () => Effect.succeed(parent.sandbox),
         session: () => Effect.succeed(parent),
         fork: () => Effect.succeed(fork),
-        connect: () => Effect.succeed({ sandbox: fork, sdk: copy.sdk }),
+        connect: () => Effect.succeed({ ...fork, sdk: copy.sdk }),
         delete: (sandboxId) => Effect.sync(() => void deleted.push(sandboxId)),
       })),
       Effect.provide(fakeWorkOSLayer),

@@ -1,12 +1,12 @@
 "use node";
 
 import {
-  isSailId,
   loadSandboxEnv,
   runSandboxCommand,
   SANDBOX_HOME,
   type SandboxError,
   Sandboxes,
+  sandboxSession,
   type SandboxStreamSurface,
   shellQuote,
   unloadSandboxEnv,
@@ -103,9 +103,6 @@ done
 cat /tmp/multibox-terminal.log >&2 || true
 exit 1`;
 
-const SAIL_NO_DESKTOP = "Sail sandboxes don't have a live desktop or browser in Multibox yet.";
-const SAIL_NO_TERMINAL = "Sail sandboxes don't have a terminal in Multibox yet.";
-
 export function terminalWebsocketUrl(hostedUrl: string, workDir: string) {
   const url = new URL(hostedUrl);
   url.protocol = "wss:";
@@ -124,16 +121,15 @@ export class SandboxPreviews extends Context.Service<SandboxPreviews, {
     const sandboxes = yield* Sandboxes;
 
     const stream = Effect.fn("SandboxPreviews.stream")(function* (project: ProjectSandbox, surface: SandboxStreamSurface) {
-      if (isSailId(project.sandboxId)) return yield* new PreviewError({ message: SAIL_NO_DESKTOP });
+      yield* sandboxes.requireFeature(project.sandboxId, "stream");
       yield* sandboxes.start(project.sandboxId);
       return { url: yield* sandboxes.streamUrl(project.sandboxId, surface) } satisfies DesktopPreview;
     });
 
     const terminal = Effect.fn("SandboxPreviews.terminal")(function* (project: ProjectSandbox, workDir: string) {
-      if (isSailId(project.sandboxId)) return yield* new PreviewError({ message: SAIL_NO_TERMINAL });
+      yield* sandboxes.requireFeature(project.sandboxId, "ports");
       const sandbox = yield* sandboxes.start(project.sandboxId);
-      const sdk = yield* sandbox.attach;
-      const started = yield* runSandboxCommand({ sandbox, sdk, workDir: SANDBOX_HOME }, terminalCommand, {
+      const started = yield* runSandboxCommand(sandboxSession(sandbox, SANDBOX_HOME), terminalCommand, {
         timeoutSeconds: TERMINAL_START_TIMEOUT_SECONDS,
       });
       if (started.exitCode !== 0) {

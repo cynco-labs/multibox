@@ -154,12 +154,12 @@ function harness(path: string, options: {
       },
     },
   } as unknown as SdkSandboxHandle;
-  const sandbox = { id: "machine-1", keepAlive: Effect.void, attach: Effect.succeed(sdk) } as unknown as SandboxHandle;
+  const sandbox: SandboxHandle = { id: "machine-1", name: undefined, labels: {}, keepAlive: Effect.void, sdk };
   const auth = { user: { id: "owner" }, accessToken: Redacted.make("token"), sessionId: "s", organizationId: "org-1" };
   const layer = Layer.mergeAll(
     Layer.succeed(ConvexServer, { query: call, mutation: call, action: call } as unknown as ConvexServer["Service"]),
     Layer.mock(Sandboxes)({
-      connect: () => Effect.succeed({ sandbox, sdk }),
+      connect: () => Effect.succeed(sandbox),
     }),
     fakeWorkOSLayer,
     Layer.mock(GithubApp)({ repositoryReadToken: () => Effect.fail(new GithubConnectionError({ message: "App not installed" })) }),
