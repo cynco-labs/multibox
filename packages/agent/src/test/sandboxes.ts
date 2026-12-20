@@ -52,6 +52,7 @@ export function sandboxesWithSession(
     delete: () => unsupported("delete"),
     connect: () => unsupported("connect"),
     session: () => resolve,
+    supports: () => true,
     requireFeature: () => Effect.void,
     streamUrl: () => unsupported("streamUrl"),
     hostPort: () => unsupported("hostPort"),

@@ -1,9 +1,11 @@
+import type { SandboxBackendName } from "@multibox/shared/sandbox-backends";
 import type { Capability, Sandbox as SdkSandbox } from "@opencoredev/sandbox-sdk";
 import type { Effect } from "effect";
 
 import type { SandboxError } from "./errors";
 
 export interface CreateSandboxOptions {
+  backend: SandboxBackendName;
   name?: string;
   labels?: Record<string, string>;
   snapshot?: string;
@@ -26,7 +28,7 @@ export interface SandboxStatus {
   readonly rawState?: string;
 }
 
-export type SandboxFeature = "stream" | "ports";
+export type SandboxFeature = "stream" | "ports" | "fork" | "snapshot";
 
 export type SdkSandboxHandle = SdkSandbox<unknown, Capability>;
 

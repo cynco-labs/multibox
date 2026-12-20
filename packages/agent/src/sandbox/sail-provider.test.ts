@@ -9,8 +9,12 @@ import { SandboxError, SandboxRefused } from "./errors";
 import { makeSailClient } from "./sail-api";
 import { sailBoxIdentity, sailBoxName, sailProvider } from "./sail-provider";
 import { SailApi, sailBackend } from "./sail";
-import { withSailCredentials } from "./sail-credentials";
+import { withSandboxApiKeys } from "./api-keys";
 import { Sandboxes } from "./sandboxes";
+import { BoxComputeApi } from "./boxcompute";
+import { BrunyApi } from "./bruny";
+
+const sailKey = (key: string) => withSandboxApiKeys((backend) => Effect.succeed(backend === "sail" ? Option.some(key) : Option.none()));
 
 type Route = (request: Request) => Response | Promise<Response>;
 
@@ -118,7 +122,7 @@ describe("Sail backend", () => {
     });
     const noKey = yield* backend(fetch).status("sail:sb_1").pipe(Effect.flip);
     expect(noKey.reason._tag).toBe("SandboxRefused");
-    const rejected = yield* backend(fetch).status("sail:sb_1").pipe(withSailCredentials(Effect.succeed(Option.some("bad"))), Effect.flip);
+    const rejected = yield* backend(fetch).status("sail:sb_1").pipe(sailKey("bad"), Effect.flip);
     expect(rejected.message).toContain("Update it in Settings");
   }));
 
@@ -131,7 +135,7 @@ describe("Sail backend", () => {
     expect(yield* sail.status("sail:sb_1")).toEqual({ status: "stopped", rawState: "sleeping" });
     expect(yield* sail.status("sail:sb_2")).toEqual({ status: "unknown", rawState: "deleted" });
     expect(yield* sail.status("sail:sb_3")).toEqual({ status: "unknown", rawState: "deleted" });
-  }).pipe(withSailCredentials(Effect.succeed(Option.some("k")))));
+  }).pipe(sailKey("k")));
 
   it("offers no desktop, browser, terminal or ports", () => {
     const sail = backend(fakeSail({}).fetch);
@@ -156,21 +160,21 @@ describe("choosing where a new machine runs", () => {
     "GET /v1/sailboxes/sb_new": () => Response.json(running),
     "POST /v1/sailboxes/sb_new/exec": () => ndjson([{ type: "started", exec_request_id: "ex" }, { type: "exit", status: "succeeded", return_code: 0 }]),
   });
-  const layer = Sandboxes.layerNoDeps.pipe(Layer.provide(Layer.mergeAll(boat, Layer.succeed(SailApi, SailApi.make(fetch)))));
+  const layer = Sandboxes.layerNoDeps.pipe(Layer.provide(Layer.mergeAll(boat, Layer.succeed(SailApi, SailApi.make(fetch)), BoxComputeApi.layer, BrunyApi.layer)));
 
-  it.effect("uses Sail once the user has added a key, and Boat otherwise, skipping a snapshot from the other one", () => Effect.gen(function* () {
+  it.effect("creates the machine on the backend the thread chose, skipping a snapshot from another backend", () => Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;
-    const onSail = yield* sandboxes.create({ labels: { "multibox-project-id": "p1" } }).pipe(withSailCredentials(Effect.succeed(Option.some("k"))));
+    const onSail = yield* sandboxes.create({ backend: "sail", labels: { "multibox-project-id": "p1" } }).pipe(sailKey("k"));
     expect(onSail.id).toBe("sail:sb_new");
     expect(onSail.labels).toEqual({ "multibox-project-id": "p1" });
     const created = requests.find((request) => new URL(request.url).pathname === "/v1/sailboxes" && request.method === "POST");
     expect(yield* Effect.promise(() => created ? created.json() : Promise.resolve(undefined))).toMatchObject({ app_id: "app_1", image: { base: "BASE_IMAGE_DEVBOX" }, vcpu_count: 4, memory_limit_gib: 16 });
 
-    const fromBoatSnapshot = yield* sandboxes.create({ snapshot: "multibox-p1-setup", labels: {} }).pipe(withSailCredentials(Effect.succeed(Option.some("k"))));
+    const fromBoatSnapshot = yield* sandboxes.create({ backend: "sail", snapshot: "multibox-p1-setup", labels: {} }).pipe(sailKey("k"));
     expect(fromBoatSnapshot.id).toBe("sail:sb_new");
     expect(boatCalls).toEqual([]);
 
-    yield* sandboxes.create({ labels: {} }).pipe(Effect.flip);
+    yield* sandboxes.create({ backend: "boat", labels: {} }).pipe(Effect.flip);
     expect(boatCalls).toEqual(["POST /sandboxes"]);
     yield* sandboxes.status("boat-7").pipe(Effect.flip);
     expect(boatCalls.at(-1)).toBe("GET /sandboxes/{sandboxId}");

@@ -6,6 +6,8 @@ import { advance } from "../test/sandboxes";
 import { attachableBoat, BoatApi, type BoatMethod, type BoatRequest } from "./boat";
 import { SandboxError, SandboxNotFound, SandboxProviderFailure } from "./errors";
 import type { SdkSandboxHandle } from "./handle";
+import { BoxComputeApi } from "./boxcompute";
+import { BrunyApi } from "./bruny";
 import { SailApi } from "./sail";
 import { Sandboxes } from "./sandboxes";
 
@@ -76,7 +78,7 @@ function fakeBoat(initial: Record<string, { state: string; labels?: Record<strin
     return Effect.fail(new SandboxError({ sandboxId: id, reason: new SandboxProviderFailure({ message: `${method} ${path}` }) }));
   });
 
-  const layer = Sandboxes.layerNoDeps.pipe(Layer.provide(SailApi.layer), Layer.provide(Layer.succeed(BoatApi, BoatApi.of({
+  const layer = Sandboxes.layerNoDeps.pipe(Layer.provide(Layer.mergeAll(SailApi.layer, BoxComputeApi.layer, BrunyApi.layer)), Layer.provide(Layer.succeed(BoatApi, BoatApi.of({
     request,
     connect: (sandboxId) => Effect.suspend(() => {
       connects.push(sandboxId);
@@ -120,7 +122,7 @@ describe("Sandboxes on Boat", () => {
     const boat = fakeBoat();
     return Effect.gen(function* () {
       const sandboxes = yield* Sandboxes;
-      const handle = yield* sandboxes.create({ name: "multibox-widget", labels: { multiboxProject: "p1" }, snapshot: "setup-1" });
+      const handle = yield* sandboxes.create({ backend: "boat", name: "multibox-widget", labels: { multiboxProject: "p1" }, snapshot: "setup-1" });
 
       assert.strictEqual(handle.id, "boat-1");
       expect(handle.labels).toEqual({ multiboxProject: "p1" });
@@ -153,7 +155,7 @@ describe("Sandboxes on Boat", () => {
     const boat = fakeBoat();
     boat.failBoot();
     return Effect.gen(function* () {
-      const error = yield* Effect.flip(Sandboxes.use((sandboxes) => sandboxes.create({})));
+      const error = yield* Effect.flip(Sandboxes.use((sandboxes) => sandboxes.create({ backend: "boat" })));
       assert.strictEqual(error.reason._tag, "SandboxRuntimeNotStartedError");
       expect(boat.destroyed).toEqual(["boat-1"]);
       expect(boat.connects).toEqual([]);
@@ -192,6 +194,49 @@ describe("Sandboxes on Boat", () => {
       assert.strictEqual(fork.id, "boat-a-fork");
       expect(boat.posted("/sandboxes/{sandboxId}/fork")[0]!.options.body).toEqual({ noEnv: true, visibility: "private", monitoring: false, ttlSeconds: 120 });
       assert.strictEqual(yield* sandboxes.hostPort("boat-a", 7681), "https://boat-a-7681.on.boat.dev?_token=secret");
+    }).pipe(Effect.provide(boat.layer));
+  });
+});
+
+describe("routing by backend", () => {
+  it.effect("sends each id prefix to its own backend and asks for that backend's key", () => {
+    const boat = fakeBoat();
+    return Effect.gen(function* () {
+      const sandboxes = yield* Sandboxes;
+      for (const [id, label] of [["bc:sbx_1", "BoxCompute"], ["bruny:7f1c", "Bruny"], ["sail:sb_1", "Sail"]] as const) {
+        const error = yield* Effect.flip(sandboxes.status(id));
+        assert.strictEqual(error.reason._tag, "SandboxRefused");
+        expect(error.message).toBe(`Add your ${label} API key in Settings to use ${label} sandboxes.`);
+      }
+      const created = yield* Effect.flip(sandboxes.create({ backend: "boxcompute" }));
+      expect(created.message).toContain("BoxCompute API key");
+      expect(boat.calls).toEqual([]);
+    }).pipe(Effect.provide(boat.layer));
+  });
+
+  it.effect("refuses what a backend leaves out before reaching it", () => {
+    const boat = fakeBoat();
+    return Effect.gen(function* () {
+      const sandboxes = yield* Sandboxes;
+      expect(sandboxes.supports("boat", "fork")).toBe(true);
+      expect(sandboxes.supports("sail", "snapshot")).toBe(true);
+      for (const backend of ["boxcompute", "bruny"] as const) {
+        for (const feature of ["fork", "snapshot", "stream", "ports"] as const) expect(sandboxes.supports(backend, feature)).toBe(false);
+      }
+      const fork = yield* Effect.flip(sandboxes.fork("bc:sbx_1"));
+      expect(fork.message).toBe("BoxCompute sandboxes can't be forked, so this thread can't start from its parent's machine.");
+      const snapshot = yield* Effect.flip(sandboxes.snapshot("bruny:7f1c", "setup"));
+      expect(snapshot.message).toBe("Bruny sandboxes can't save snapshots.");
+      yield* sandboxes.deleteSnapshot("bruny:anything");
+      expect(boat.calls).toEqual([]);
+    }).pipe(Effect.provide(boat.layer));
+  });
+
+  it.effect("boots from a snapshot only on the backend that took it", () => {
+    const boat = fakeBoat();
+    return Effect.gen(function* () {
+      yield* Sandboxes.use((sandboxes) => sandboxes.create({ backend: "boat", snapshot: "sail:sbcp_1" }));
+      expect(boat.posted("/sandboxes")[0]!.options.body).toMatchObject({ from: undefined });
     }).pipe(Effect.provide(boat.layer));
   });
 });

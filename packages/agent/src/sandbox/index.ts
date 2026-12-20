@@ -6,7 +6,14 @@ export {
   type BoatTokenSource,
 } from "./boat-credentials";
 export { SailApi } from "./sail";
-export { SailCredentials, withSailCredentials, type SailKeySource } from "./sail-credentials";
+export { BoxComputeApi } from "./boxcompute";
+export { BrunyApi, pauseIdleBrunySandboxes } from "./bruny";
+export {
+  SandboxApiKeys,
+  withSandboxApiKeys,
+  type ApiKeySource,
+  type ApiKeySources,
+} from "./api-keys";
 export {
   isProjectEnvName,
   readSandboxEnvironment,
