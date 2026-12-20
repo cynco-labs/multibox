@@ -57,6 +57,7 @@ import type * as lib_sandboxEnvironmentUpdates from "../lib/sandboxEnvironmentUp
 import type * as lib_sandboxIdentity from "../lib/sandboxIdentity.js";
 import type * as lib_sandboxOwner from "../lib/sandboxOwner.js";
 import type * as lib_sandboxPreviews from "../lib/sandboxPreviews.js";
+import type * as lib_sandboxRelayTicket from "../lib/sandboxRelayTicket.js";
 import type * as lib_sandboxStatus from "../lib/sandboxStatus.js";
 import type * as lib_screenshotArtifacts from "../lib/screenshotArtifacts.js";
 import type * as lib_serverIdentity from "../lib/serverIdentity.js";
@@ -80,6 +81,7 @@ import type * as recordingArtifactActions from "../recordingArtifactActions.js";
 import type * as recordingArtifacts from "../recordingArtifacts.js";
 import type * as runOutcomes from "../runOutcomes.js";
 import type * as sailAccounts from "../sailAccounts.js";
+import type * as sandboxRelay from "../sandboxRelay.js";
 import type * as subagents from "../subagents.js";
 import type * as threadMachineActions from "../threadMachineActions.js";
 import type * as threads from "../threads.js";
@@ -143,6 +145,7 @@ declare const fullApi: ApiFromModules<{
   "lib/sandboxIdentity": typeof lib_sandboxIdentity;
   "lib/sandboxOwner": typeof lib_sandboxOwner;
   "lib/sandboxPreviews": typeof lib_sandboxPreviews;
+  "lib/sandboxRelayTicket": typeof lib_sandboxRelayTicket;
   "lib/sandboxStatus": typeof lib_sandboxStatus;
   "lib/screenshotArtifacts": typeof lib_screenshotArtifacts;
   "lib/serverIdentity": typeof lib_serverIdentity;
@@ -166,6 +169,7 @@ declare const fullApi: ApiFromModules<{
   recordingArtifacts: typeof recordingArtifacts;
   runOutcomes: typeof runOutcomes;
   sailAccounts: typeof sailAccounts;
+  sandboxRelay: typeof sandboxRelay;
   subagents: typeof subagents;
   threadMachineActions: typeof threadMachineActions;
   threads: typeof threads;

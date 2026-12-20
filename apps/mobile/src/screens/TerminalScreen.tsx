@@ -28,6 +28,7 @@ const TERMINAL_OPEN_TIMEOUT_MS = 30_000;
 const SANDBOX_HEARTBEAT_MS = 60_000;
 
 function terminalPageUrl(websocketUrl: string) {
+  if (websocketUrl.startsWith("/")) throw new Error("This sandbox's terminal opens on the web for now.");
   const url = new URL(websocketUrl);
   url.protocol = "https:";
   url.pathname = "/";

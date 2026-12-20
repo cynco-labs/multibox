@@ -176,16 +176,19 @@ describe("choosing where a new machine runs", () => {
     expect(boatCalls.at(-1)).toBe("GET /sandboxes/{sandboxId}");
   }).pipe(Effect.provide(layer)));
 
-  it.effect("refuses a desktop, browser or port on Sail before waking the machine, and allows them on Boat", () => Effect.gen(function* () {
+  it.effect("relays Sail's desktop and terminal, refuses its browser and ports without waking it, and hosts all of them on Boat", () => Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;
     const before = requests.length;
-    const stream = yield* sandboxes.requireFeature("sail:sb_new", "stream").pipe(Effect.flip);
-    expect(stream.message).toBe("Sail sandboxes don't have a live desktop or browser in Multibox yet.");
+    expect(yield* sandboxes.previewRoute("sail:sb_new", "desktop")).toBe("relayed");
+    expect(yield* sandboxes.previewRoute("sail:sb_new", "terminal")).toBe("relayed");
+    const browser = yield* sandboxes.previewRoute("sail:sb_new", "browser").pipe(Effect.flip);
+    expect(browser.message).toBe("Sail sandboxes don't have a live browser in Multibox yet.");
     const port = yield* sandboxes.hostPort("sail:sb_new", 7681).pipe(Effect.flip);
     expect(port.reason._tag).toBe("SandboxRefused");
-    expect(port.message).toBe("Sail sandboxes can't share ports or open a terminal in Multibox yet.");
+    expect(port.message).toBe("Sail sandboxes can't share ports in Multibox yet.");
     expect(requests.length).toBe(before);
-    yield* sandboxes.requireFeature("boat-7", "stream");
-    yield* sandboxes.requireFeature("boat-7", "ports");
+    for (const surface of ["desktop", "browser", "terminal"] as const) {
+      expect(yield* sandboxes.previewRoute("boat-7", surface)).toBe("hosted");
+    }
   }).pipe(Effect.provide(layer)));
 });

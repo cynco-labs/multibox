@@ -6,8 +6,12 @@
 
 - `Sandboxes` routes every call by the sandbox id: ids that start with `sail:` go to Sail, the rest to Boat (`packages/agent/src/sandbox/sandboxes.ts`). The prefix is stored with the thread, so a machine keeps its backend for life.
 - A new machine runs on Sail whenever the request carries a Sail API key, and on Boat otherwise. A snapshot from the other backend is skipped and the machine boots from its backend's stock image.
-- Each backend says what it supports by implementing `streamUrl` and `hostPort` or leaving them out. Callers ask `Sandboxes.requireFeature` before waking a machine, so no code outside the sandbox layer checks the id prefix.
-- Sail has no desktop, browser, terminal or port previews in Multibox, because Sail listeners are public.
+- Each backend says how its previews open: `streamUrl` and `hostPort` when the provider hosts them, `relays` when they go through Multibox. Callers ask `Sandboxes.previewRoute` before waking a machine, so no code outside the sandbox layer checks the id prefix.
+- Sail listeners are public URLs, restricted only by IP or Sail-app allowlists, so Multibox never publishes a port on Sail. Its desktop and terminal go through the web Worker instead (`apps/web/src/lib/sandbox-relay-server.ts`), which holds the Sail key and the browser never sees it:
+  - The terminal runs `bash -l` in a Sail PTY exec and speaks ttyd's protocol to the client, so the web terminal view is unchanged. The mobile app shows that the terminal opens on the web.
+  - The desktop is Xvfb, Openbox and x11vnc, installed with apt the first time Desktop opens and listening only on localhost. The Worker copies bytes between a noVNC viewer (`/sandbox-desktop`) and Sail's authenticated port tunnel.
+  - The Convex preview action hands out a ticket signed with a key derived from `MULTIBOX_ENV_SECRET`, valid for a minute. The Worker redeems it with its server identity (`sandboxRelay.redeem`), which returns the owner's Sail key.
+  - The live browser and port previews stay closed on Sail.
 - Sail has no labels, so the labels travel in the Sailbox name, URL-encoded and limited to 128 characters.
 - Forks and snapshots use Sail checkpoints. A fork's checkpoint expires after an hour and is deleted once the fork exists. A saved snapshot keeps for ten years, Sail's stand-in for no expiry.
 - Sail machines get no keep-awake renewal (their `keepAlive` does nothing), and a sleeping Sailbox counts as awake for `inspect`.

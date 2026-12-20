@@ -26,7 +26,9 @@ export interface SandboxStatus {
   readonly rawState?: string;
 }
 
-export type SandboxFeature = "stream" | "ports";
+export type PreviewSurface = "desktop" | "browser" | "terminal";
+
+export type PreviewRoute = "hosted" | "relayed";
 
 export type SdkSandboxHandle = SdkSandbox<unknown, Capability>;
 
