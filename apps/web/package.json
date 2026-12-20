@@ -18,7 +18,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.115",
     "@ai-sdk/openai": "^4.0.130",
-    "@ai-sdk/react": "^4.0.188",
+    "@ai-sdk/react": "^4.0.194",
     "@convex-dev/r2": "^0.10.1",
     "@multibox/agent": "workspace:*",
     "@multibox/backend": "workspace:*",
@@ -43,7 +43,7 @@
     "@workos/authkit-tanstack-react-start": "^0.12.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "ai": "^7.0.183",
+    "ai": "^7.0.189",
     "convex": "catalog:",
     "diff": "^9.0.0",
     "dotenv": "catalog:",

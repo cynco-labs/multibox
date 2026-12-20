@@ -9,7 +9,7 @@ vi.mock("./agent-model-server", async () => {
   return {
     userModel: (_userId: string, selection: unknown) => {
       reviewer.selection = selection;
-      return Effect.succeed({ model: reviewer.model });
+      return Effect.succeed({ model: { model: reviewer.model }, price: undefined });
     },
   };
 });

@@ -16,7 +16,7 @@
   "dependencies": {
     "@multibox/config": "workspace:*",
     "@opencoredev/sandbox-sdk": "1.4.0",
-    "ai": "^7.0.183",
+    "ai": "^7.0.189",
     "effect": "catalog:",
     "@multibox/shared": "workspace:*"
   },

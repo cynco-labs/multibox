@@ -47,7 +47,7 @@ const reviewModel = Effect.fn("pullRequestReview.model")(function* (thread: Doc<
     : yield* modelCatalog;
   const model = catalogModel(catalog, provider, provider === saved ? thread.agentModel : undefined) ?? catalogModel(catalog, provider, undefined);
   if (!model) return yield* new ReviewUnavailable({ message: "The model list has no model for the thread's provider." });
-  return yield* userModel(thread.authorId, { provider, model: model.id, chatGPTSessionId: plan?.id });
+  return (yield* userModel(thread.authorId, { provider, model: model.id, chatGPTSessionId: plan?.id })).model;
 });
 
 export const reviewOnFork = Effect.fn("pullRequestReview.onFork")(function* (

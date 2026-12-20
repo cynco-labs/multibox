@@ -28,18 +28,11 @@ vi.mock("#/lib/agent-model-server", async () => {
   return {
     userModel: (_userId: string, selection: unknown) => {
       scripted.selection = selection;
-      return Effect.succeed({ model: scripted.model });
+      return Effect.succeed({ model: { model: scripted.model }, price: { input: 10, output: 50, cache_read: 1 } });
     },
   };
 });
 vi.mock("@tanstack/react-start/server-only", () => ({}));
-vi.mock("#/lib/model-price-server", async (importOriginal) => {
-  const { Effect } = await import("effect");
-  return {
-    ...await importOriginal<typeof import("#/lib/model-price-server")>(),
-    modelListing: () => Effect.succeed({ price: { input: 10, output: 50, cache_read: 1 }, inputLimit: undefined }),
-  };
-});
 const signInBoatTokens = vi.hoisted(() => [] as unknown[]);
 vi.mock("#/lib/sandbox-github-signin-server", async () => {
   const { Effect, Option } = await import("effect");

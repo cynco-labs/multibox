@@ -147,12 +147,9 @@ const server = createServer((request, response) => {
     const path = request.url ?? "";
     seen.push({ path, headers: request.headers, body: JSON.parse(body || "{}") as Record<string, unknown> });
     const sent = seen.at(-1)!.body;
-    if (path.includes("/messages") && sent.stream !== true) {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({
-        id: "msg_title", type: "message", role: "assistant", model: sent.model, stop_reason: "end_turn", stop_sequence: null,
-        content: [{ type: "text", text: '{"title":"Fix sum"}' }], usage: { input_tokens: 20, output_tokens: 8 },
-      }));
+    if (path.includes("/messages") && sent.tools === undefined) {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(sse(anthropicText('{"title":"Fix sum"}')));
       return;
     }
     const script = path.includes("/messages") ? scripts.anthropic.shift() : scripts.openai.shift();
@@ -487,7 +484,7 @@ describe("a turn against each provider's API", () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]!.headers["x-api-key"]).toBe("sk-ant-test-key-0004");
     expect(seen[0]!.headers["content-encoding"]).toBeUndefined();
-    expect(seen[0]!.body).toMatchObject({ model: "claude-haiku-4-5-20251001" });
+    expect(seen[0]!.body).toMatchObject({ model: "claude-haiku-4-5-20251001", stream: true });
     expect(seen[0]!.body).not.toHaveProperty("thinking");
     expect(JSON.stringify(seen[0]!.body.messages)).toContain("Write a title for: fix sum");
   }), 60_000);

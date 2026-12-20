@@ -17,7 +17,7 @@
     "@convex-dev/rate-limiter": "^0.5.0",
     "@multibox/agent": "workspace:*",
     "@multibox/shared": "workspace:*",
-    "ai": "^7.0.183",
+    "ai": "^7.0.189",
     "convex": "catalog:",
     "effect": "catalog:"
   },
