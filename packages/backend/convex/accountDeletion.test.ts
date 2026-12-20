@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
+
 import { purgeInternal, resumeStalledInternal, start } from "./accountDeletion";
 import { ACCOUNT_DELETION_STALL_MS, ACCOUNT_DELETION_SWEEP_DELAY_MS } from "./lib/accountDeletion";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
+import { resetKeys } from "./lib/rateLimits.test-helper";
 import { MULTIBOX_SERVER_ISSUER, MULTIBOX_SERVER_SUBJECT } from "./lib/serverIdentity";
 import schema from "./schema";
 
-const NOT_USER_DATA = ["boatConnectCodes", "accountDeletions"];
+const NOT_USER_DATA = ["boatConnectCodes", "accountDeletions", "runOutcomes"];
 
 function accountRows(author: string) {
   const projectId = `${author}-project`;
@@ -119,6 +122,8 @@ describe("deleting an account", () => {
     expect([...tables].map((table) => rows(table).filter(belongsTo("other")).length)).toEqual(othersBefore);
     expect(deletedObjects()).toEqual(ownerObjects("owner"));
     expect(rows("accountDeletions")).toEqual([]);
+    expect(resetKeys).toContain("owner");
+    expect(resetKeys).not.toContain("other");
   });
 
   it("waits before a final sweep and removes rows written while the first pass ran", async () => {

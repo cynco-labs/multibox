@@ -20,6 +20,7 @@ import {
   runQueryHandler,
   withMutationCtx,
 } from "./lib/functions";
+import { resetUserRateLimits } from "./lib/rateLimits";
 import { serverActingUser } from "./lib/serverIdentity";
 
 const RESUME_LIMIT = 20;
@@ -82,6 +83,7 @@ export const purgeInternal = internalMutation({
       return null;
     }
     if (deletion.sweepAt !== undefined && deletion.sweepAt <= now) {
+      yield* resetUserRateLimits(authorId);
       yield* dbWrite((db) => db.delete(deletion._id));
       return null;
     }
