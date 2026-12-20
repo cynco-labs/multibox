@@ -27,6 +27,7 @@ import {
 } from "#/lib/autopilot-trigger";
 import { autopilotWakeText, observePullRequest, type PullRequestSnapshot } from "#/lib/autopilot-wake";
 import { withSessionBoat } from "#/lib/boat-credentials";
+import { withSessionSail } from "#/lib/sail-credentials";
 import { ConvexServer } from "#/lib/convex-server";
 import { GithubApi } from "#/lib/github-api";
 import { GithubApp } from "#/lib/github-oauth-server";
@@ -74,6 +75,7 @@ const autopilotRequest = () => new Request("https://multibox.invalid/autopilot")
 const actingAs = <RS>(session: Layer.Layer<WorkOSSession, never, RS>) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(
     withSessionBoat,
+    withSessionSail,
     Effect.provide(Layer.fresh(ConvexServer.layer).pipe(Layer.provideMerge(session))),
     Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(autopilotRequest())),
   );

@@ -7,12 +7,11 @@ import { formatRelativeTime } from "@multibox/shared/relative-time";
 import { HoverCard, HoverCardContent, type HoverCardHandle } from "@multibox/ui/components/hover-card";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { Folder } from "@multibox/ui/components/icons";
+import { Folder, Sailboat } from "@multibox/ui/components/icons";
 import { useRef } from "react";
 
 import { UserAvatar } from "#/components/auth/user-avatar";
 import { AnthropicLogo } from "#/components/icons/anthropic-logo";
-import { BoatLogo } from "#/components/icons/boat-logo";
 import { OpenAILogo } from "#/components/icons/openai-logo";
 import { PullRequestStatus } from "#/components/pull-request/pull-request-status";
 import { useHarnessStatus } from "#/lib/model-providers";
@@ -95,8 +94,8 @@ function ThreadSummary({
           <span className="truncate">{repoName}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1.5">
-          <BoatLogo className="size-3" />
-          Boat
+          <Sailboat className="size-3" aria-hidden="true" />
+          Sandbox
         </span>
         {provider && modelId ? (
           <span className="inline-flex min-w-0 items-center gap-1.5">

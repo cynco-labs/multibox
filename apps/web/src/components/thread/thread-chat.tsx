@@ -235,7 +235,7 @@ function ComposerEnvironmentStatus({
     ? `The sandbox has ${branch} checked out; this thread expects ${expectedBranch}.`
     : readFailed
       ? `Could not verify the sandbox checkout. Last known branch: ${label}.`
-      : label ? `Boat sandbox checkout: ${label}.` : "Boat sandbox.";
+      : label ? `Sandbox checkout: ${label}.` : "Sandbox.";
 
   return (
     <button
@@ -247,7 +247,7 @@ function ComposerEnvironmentStatus({
       className="inline-flex h-7 min-w-0 max-w-full shrink items-center gap-1.5 rounded-[var(--radius-md)] px-2 text-[12.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 disabled:cursor-wait"
     >
       <Sailboat className="size-3.5 shrink-0 opacity-80" aria-hidden="true" />
-      <span className="hidden shrink-0 @lg/composer:block">Boat</span>
+      <span className="hidden shrink-0 @lg/composer:block">Sandbox</span>
       {label ? (
         <>
           <span className="hidden shrink-0 text-muted-foreground/45 @lg/composer:block" aria-hidden="true">·</span>

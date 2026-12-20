@@ -6,6 +6,7 @@ import { advance } from "../test/sandboxes";
 import { attachableBoat, BoatApi, type BoatMethod, type BoatRequest } from "./boat";
 import { SandboxError, SandboxNotFound, SandboxProviderFailure } from "./errors";
 import type { SdkSandboxHandle } from "./handle";
+import { SailApi } from "./sail";
 import { Sandboxes } from "./sandboxes";
 
 type Call = { method: BoatMethod; path: string; options: BoatRequest };
@@ -75,7 +76,7 @@ function fakeBoat(initial: Record<string, { state: string; labels?: Record<strin
     return Effect.fail(new SandboxError({ sandboxId: id, reason: new SandboxProviderFailure({ message: `${method} ${path}` }) }));
   });
 
-  const layer = Sandboxes.layerNoDeps.pipe(Layer.provide(Layer.succeed(BoatApi, BoatApi.of({
+  const layer = Sandboxes.layerNoDeps.pipe(Layer.provide(SailApi.layer), Layer.provide(Layer.succeed(BoatApi, BoatApi.of({
     request,
     connect: (sandboxId) => Effect.suspend(() => {
       connects.push(sandboxId);

@@ -5,6 +5,9 @@ export {
   type BoatAccessToken,
   type BoatTokenSource,
 } from "./boat-credentials";
+export { SailApi } from "./sail";
+export { SailCredentials, withSailCredentials, type SailKeySource } from "./sail-credentials";
+export { isSailId } from "./sail-provider";
 export {
   isProjectEnvName,
   readSandboxEnvironment,
