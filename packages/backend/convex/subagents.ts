@@ -14,6 +14,7 @@ import { machineThread } from "./lib/agentRun";
 import { findOwnedThread, identityOrganizationId, requireOwnedProject, requireOwnedThread } from "./lib/auth";
 import { ClientError } from "./lib/errors";
 import { currentIdentity, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { MAX_MODEL_ID_LENGTH, requestedAgentProviderValidator, storedAgentProvider, storedReasoningEffort } from "./lib/projectSettings";
 import {
   hasOwnMachine,
@@ -118,6 +119,7 @@ export const draft = mutation({
     if (!ownModel && (!args.agentProvider || !agentModel || agentModel.length > MAX_MODEL_ID_LENGTH)) {
       return yield* new ClientError({ code: "INVALID_AGENT_MODEL_SELECTION" });
     }
+    yield* consumeRateLimit("agentSpawn", authorId);
     const index = Math.max(0, ...siblings.map((sibling) => Number(sibling.subagent?.path.split(".").pop()) || 0)) + 1;
     const path = childSubagentPath(parent.subagent?.path, index);
     const now = yield* Clock.currentTimeMillis;

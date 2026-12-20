@@ -10,6 +10,7 @@ import { deleteDriveData, driveFile, pilotDrive } from "./lib/drive";
 import { ClientError } from "./lib/errors";
 import { currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
 import { insertNewThread } from "./lib/newThread";
+import { consumeRateLimit } from "./lib/rateLimits";
 import {
   pilotPaused,
   crewMemberActive,
@@ -41,6 +42,7 @@ export const create = mutation({
     const authorId = yield* currentUserId;
     const { projectId, name, face, ...model } = args;
     const project = yield* requireOwnedProject(projectId, authorId);
+    yield* consumeRateLimit("threadCreate", authorId);
     return yield* insertNewThread(authorId, project, {
       ...model,
       title: yield* requirePilotName(name),
@@ -166,6 +168,7 @@ export const startCrewThread = mutation({
     if (active.length >= MAX_CREW_THREADS) {
       return yield* crewFull();
     }
+    yield* consumeRateLimit("agentSpawn", authorId);
     const ownModel = args.agentProvider === undefined && args.agentModel === undefined;
     const pilotHarness = storedAgentProvider(pilot.agentProvider);
     return yield* insertNewThread(authorId, yield* requireOwnedProject(pilot.projectId, authorId), {

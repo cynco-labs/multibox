@@ -263,7 +263,6 @@ export default defineSchema({
     key: v.string(),
     createdAt: v.number(),
   })
-    .index("by_author_created", ["authorId", "createdAt"])
     .index("by_created", ["createdAt"]),
 
   uploadedImages: defineTable({

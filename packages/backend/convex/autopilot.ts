@@ -21,6 +21,7 @@ import {
 import { ClientError } from "./lib/errors";
 import { dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
 import { isGitLeaseActive } from "./lib/gitWorkflow";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { requireServer } from "./lib/serverIdentity";
 
 const MAX_STORED_FINDINGS = 20;
@@ -106,6 +107,7 @@ export const claimReview = mutation({
     const state = thread.autopilot;
     const now = yield* Clock.currentTimeMillis;
     if (!state?.enabled || state.headSha !== args.headSha || !shouldRequestReview(state.review, args.headSha, now)) return null;
+    yield* consumeRateLimit("agentTurn", thread.authorId);
     const attempts = state.review?.headSha === args.headSha ? state.review.attempts + 1 : 1;
     const claimedAt = Math.max(now, (state.review?.updatedAt ?? 0) + 1);
     yield* dbWrite((db) => db.patch(thread._id, {

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
+vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
+
 import { claimReview, observe, recordReview, setEnabled, settleWake, threadsForPullRequest } from "./autopilot";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { MULTIBOX_SERVER_ISSUER, MULTIBOX_SERVER_SUBJECT } from "./lib/serverIdentity";

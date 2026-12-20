@@ -1,6 +1,8 @@
 import { fromParentMetadata, MAX_SUBAGENT_REPORT_TURNS, subagentReportMetadata, type SubagentReportEntry } from "@multibox/shared/subagent";
 import { Effect } from "effect";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
 
 import type { Doc } from "./_generated/dataModel";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";

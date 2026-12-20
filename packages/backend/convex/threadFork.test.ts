@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
+vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
+
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { createTurn, earlierTurnsCost, patchAssistantInternal } from "./messages";
 import { fork, forkSourceMachineInternal, removeInternal } from "./threads";

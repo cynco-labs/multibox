@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
+
 import type { Doc } from "./_generated/dataModel";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { MARK_OPENED_THROTTLE_MS, mostRecentProject, shouldSkipMarkOpened } from "./lib/projectRecency";

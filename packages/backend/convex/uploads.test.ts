@@ -14,30 +14,13 @@ vi.mock("./lib/r2", async (importOriginal) => {
 import { MAX_ATTACHMENT_BYTES } from "@multibox/shared/prompt-file-part";
 
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
-import { MAX_UPLOADS_PER_HOUR, UPLOAD_SETTLE_MS } from "./lib/uploads";
-import { collectInternal, issueInternal, settleInternal } from "./uploads";
+import { UPLOAD_SETTLE_MS } from "./lib/uploads";
+import { collectInternal, settleInternal } from "./uploads";
 
-const issue = handlerOf(issueInternal);
 const settle = handlerOf(settleInternal);
 const collect = handlerOf(collectInternal);
 
 const MB = 1024 * 1024;
-
-describe("issuing upload keys", () => {
-  it(`refuses more than ${MAX_UPLOADS_PER_HOUR} keys an hour for one user`, async () => {
-    const now = Date.now();
-    const { db, rows } = fakeDb({
-      issuedUploads: [
-        ...Array.from({ length: MAX_UPLOADS_PER_HOUR - 1 }, (_, index) => ({ authorId: "owner", kind: "image", key: `k${index}`, createdAt: now })),
-        { authorId: "owner", kind: "image", key: "old", createdAt: now - UPLOAD_SETTLE_MS - 1 },
-        { authorId: "someone-else", kind: "image", key: "theirs", createdAt: now },
-      ],
-    });
-    await issue({ db } as never, { authorId: "owner", kind: "drive", keys: ["drive/owner/last"] });
-    await expect(issue({ db } as never, { authorId: "owner", kind: "drive", keys: ["drive/owner/one-more"] })).rejects.toThrow();
-    expect(rows("issuedUploads").filter((row) => row.authorId === "owner")).toHaveLength(MAX_UPLOADS_PER_HOUR + 1);
-  });
-});
 
 describe("settling issued uploads", () => {
   const seeded = () => fakeDb({

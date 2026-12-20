@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
+
 vi.mock("./lib/r2", async (importOriginal) => ({
   ...await importOriginal<typeof import("./lib/r2")>(),
   deleteR2Objects: () => Effect.void,

@@ -43,6 +43,7 @@ import type * as lib_projectRecency from "../lib/projectRecency.js";
 import type * as lib_projectSandbox from "../lib/projectSandbox.js";
 import type * as lib_projectSettings from "../lib/projectSettings.js";
 import type * as lib_r2 from "../lib/r2.js";
+import type * as lib_rateLimits from "../lib/rateLimits.js";
 import type * as lib_recordingUploads from "../lib/recordingUploads.js";
 import type * as lib_runOutcomes from "../lib/runOutcomes.js";
 import type * as lib_runtime from "../lib/runtime.js";
@@ -71,6 +72,7 @@ import type * as messages from "../messages.js";
 import type * as pilots from "../pilots.js";
 import type * as projectActions from "../projectActions.js";
 import type * as projects from "../projects.js";
+import type * as rateLimits from "../rateLimits.js";
 import type * as recordingArtifactActions from "../recordingArtifactActions.js";
 import type * as recordingArtifacts from "../recordingArtifacts.js";
 import type * as runOutcomes from "../runOutcomes.js";
@@ -124,6 +126,7 @@ declare const fullApi: ApiFromModules<{
   "lib/projectSandbox": typeof lib_projectSandbox;
   "lib/projectSettings": typeof lib_projectSettings;
   "lib/r2": typeof lib_r2;
+  "lib/rateLimits": typeof lib_rateLimits;
   "lib/recordingUploads": typeof lib_recordingUploads;
   "lib/runOutcomes": typeof lib_runOutcomes;
   "lib/runtime": typeof lib_runtime;
@@ -152,6 +155,7 @@ declare const fullApi: ApiFromModules<{
   pilots: typeof pilots;
   projectActions: typeof projectActions;
   projects: typeof projects;
+  rateLimits: typeof rateLimits;
   recordingArtifactActions: typeof recordingArtifactActions;
   recordingArtifacts: typeof recordingArtifacts;
   runOutcomes: typeof runOutcomes;
@@ -192,4 +196,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   r2: import("@convex-dev/r2/_generated/component.js").ComponentApi<"r2">;
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };
