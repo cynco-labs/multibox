@@ -1,4 +1,7 @@
+import { DEFAULT_SANDBOX_BACKEND } from "@multibox/shared/sandbox-backends";
 import { v, type Infer } from "convex/values";
+
+import { sandboxBackendValidator } from "./sandboxBackends";
 
 const sidebarPageValidator = v.union(v.literal("pulls"), v.literal("drive"));
 const enterBehaviorValidator = v.union(v.literal("queue"), v.literal("interrupt"), v.literal("newline"));
@@ -16,6 +19,7 @@ export const userPreferencesValidator = v.object({
   modEnterBehavior: sendBehaviorValidator,
   altEnterBehavior: sendBehaviorValidator,
   sandboxRetentionDays: sandboxRetentionDaysValidator,
+  sandboxBackend: sandboxBackendValidator,
   commitStyle: commitStyleValidator,
   commitInstructions: v.string(),
   branchNaming: branchNamingValidator,
@@ -31,6 +35,7 @@ export const userPreferencesPatchFields = {
   modEnterBehavior: v.optional(sendBehaviorValidator),
   altEnterBehavior: v.optional(sendBehaviorValidator),
   sandboxRetentionDays: v.optional(sandboxRetentionDaysValidator),
+  sandboxBackend: v.optional(sandboxBackendValidator),
   commitStyle: v.optional(commitStyleValidator),
   commitInstructions: v.optional(v.string()),
   branchNaming: v.optional(branchNamingValidator),
@@ -58,6 +63,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   modEnterBehavior: "interrupt",
   altEnterBehavior: "queue",
   sandboxRetentionDays: 30,
+  sandboxBackend: DEFAULT_SANDBOX_BACKEND,
   commitStyle: "repository",
   commitInstructions: "",
   branchNaming: "static",
@@ -74,6 +80,7 @@ export function userPreferencesFrom(row: Partial<UserPreferences> | null | undef
     modEnterBehavior: row?.modEnterBehavior ?? DEFAULT_USER_PREFERENCES.modEnterBehavior,
     altEnterBehavior: row?.altEnterBehavior ?? DEFAULT_USER_PREFERENCES.altEnterBehavior,
     sandboxRetentionDays: row?.sandboxRetentionDays ?? DEFAULT_USER_PREFERENCES.sandboxRetentionDays,
+    sandboxBackend: row?.sandboxBackend ?? DEFAULT_USER_PREFERENCES.sandboxBackend,
     commitStyle: row?.commitStyle ?? DEFAULT_USER_PREFERENCES.commitStyle,
     commitInstructions: row?.commitInstructions ?? DEFAULT_USER_PREFERENCES.commitInstructions,
     branchNaming: row?.branchNaming ?? DEFAULT_USER_PREFERENCES.branchNaming,

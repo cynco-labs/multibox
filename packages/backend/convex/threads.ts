@@ -22,6 +22,8 @@ import {
   requireOwnedThread,
 } from "./lib/auth";
 import { deleteThreadData } from "./lib/cascadeDelete";
+import { sandboxBackendValidator } from "./lib/sandboxBackends";
+import { getUserSettingsForAuthor } from "./lib/userSettings";
 import {
   autopilotFollowUp,
   autopilotPublishOperationId,
@@ -98,6 +100,7 @@ export const create = mutation({
     agentProvider: v.optional(requestedAgentProviderValidator),
     agentModel: v.optional(v.string()),
     agentReasoningEffort: v.optional(requestedReasoningEffortValidator),
+    sandboxBackend: v.optional(sandboxBackendValidator),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const authorId = yield* currentUserId;
@@ -177,6 +180,7 @@ export const createSideThread = mutation({
       agentModel: parent.agentModel,
       agentReasoningEffort: parent.agentReasoningEffort,
       agentSettings: parent.agentSettings,
+      ...(parent.sandboxBackend ? { sandboxBackend: parent.sandboxBackend } : {}),
       createdAt: now,
       updatedAt: now,
       parentThreadId: parent.threadId,
@@ -354,7 +358,11 @@ export const getWorktreeContextInternal = internalQuery({
     projectId: v.string(),
     threadId: v.string(),
   },
-  handler: (ctx, args) => runQueryHandler(ctx, requireOwnedThreadInProject(args.projectId, args.threadId, args.authorId)),
+  handler: (ctx, args) => runQueryHandler(ctx, Effect.gen(function* () {
+    const context = yield* requireOwnedThreadInProject(args.projectId, args.threadId, args.authorId);
+    const sandboxBackend = context.thread.sandboxBackend ?? (yield* getUserSettingsForAuthor(args.authorId)).sandboxBackend;
+    return { ...context, sandboxBackend };
+  })),
 });
 
 const requireOwnedThreadInProject = Effect.fnUntraced(function* (projectId: string, threadId: string, authorId: string) {

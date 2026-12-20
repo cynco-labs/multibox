@@ -1,3 +1,4 @@
+import { sandboxBackendOf } from "@multibox/shared/sandbox-backends";
 import { isThreadBusy } from "@multibox/shared/thread-run";
 import { Clock, Effect } from "effect";
 
@@ -78,6 +79,7 @@ export const forkThread = Effect.fnUntraced(function* (args: { threadId: string;
   if (environment) {
     yield* dbWrite((db) => db.insert("threadEnvironments", { threadId, projectId, ciphertext: environment.ciphertext }));
   }
+  const sandboxBackend = source.sandboxBackend ?? (source.sandboxId ? sandboxBackendOf(source.sandboxId) : undefined);
   yield* dbWrite((db) => db.insert("threads", {
     threadId,
     projectId,
@@ -89,6 +91,7 @@ export const forkThread = Effect.fnUntraced(function* (args: { threadId: string;
     agentModel: source.agentModel,
     agentReasoningEffort: source.agentReasoningEffort,
     agentSettings: source.agentSettings,
+    ...(sandboxBackend ? { sandboxBackend } : {}),
     createdAt: now,
     updatedAt: now,
     baseBranch: source.baseBranch,

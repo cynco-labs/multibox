@@ -21,6 +21,7 @@ function accountRows(author: string) {
     threadEnvironments: [{ projectId, threadId, ciphertext: `${author}-thread-secret` }],
     agentRunMetrics: [{ userId: author, projectId, threadId, assistantMessageId: `${author}-assistant`, role: "agent", createdAt: 1 }],
     sailAccounts: [{ authorId: author, sealedKey: `${author}-sealed`, keyHint: "abcd", orgId: "org", updatedAt: 1 }],
+    sandboxKeys: [{ authorId: author, backend: "bruny", sealedKey: `${author}-sealed`, keyHint: "abcd", account: "", updatedAt: 1 }],
     boatAccounts: [{ authorId: author, tokens: { accessToken: "a", refreshToken: "r", expiresAt: 1, scope: "exec" }, updatedAt: 1 }],
     userSettings: [{ authorId: author, wallpaperKeys: [`${author}-wallpaper`], createdAt: 1, updatedAt: 1 }],
     threads: [{ ...owner, threadId, sandboxId: `${author}-thread-machine` }],

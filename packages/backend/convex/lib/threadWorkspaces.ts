@@ -9,6 +9,7 @@ import {
   type SandboxError,
   writeSandboxEnvironment,
 } from "@multibox/agent/sandbox";
+import type { SandboxBackendName } from "@multibox/shared/sandbox-backends";
 import { type Infer, v } from "convex/values";
 import { Clock, Context, Effect, Layer, Schema } from "effect";
 
@@ -105,6 +106,8 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
       if (!source) return null;
       const sandbox = yield* sandboxes.fork(source.sandboxId, { labels: multiboxSandboxLabels(key.projectId), since: thread.createdAt }).pipe(
         Effect.catchReason("SandboxError", "SandboxNotFound", () => Effect.succeed(null)),
+        Effect.catchReason("SandboxError", "SandboxRefused", (refused) =>
+          Effect.logInfo("The parent machine can't be forked; the thread starts on a fresh machine", refused).pipe(Effect.as(null))),
       );
       if (!sandbox) return null;
       yield* writeSandboxEnvironment(sandboxSession(sandbox, SANDBOX_HOME), {}).pipe(
@@ -113,9 +116,9 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
       return sandbox;
     });
 
-    const createMachine = Effect.fnUntraced(function* (project: Doc<"projects">) {
+    const createMachine = Effect.fnUntraced(function* (project: Doc<"projects">, backend: SandboxBackendName) {
       const create = (snapshot?: string) =>
-        sandboxes.create({ snapshot, labels: multiboxSandboxLabels(project.projectId) });
+        sandboxes.create({ backend, snapshot, labels: multiboxSandboxLabels(project.projectId) });
       const snapshot = project.setupSnapshot;
       const sandbox = snapshot
         ? yield* create(snapshot.snapshotId).pipe(Effect.catch((error) =>
@@ -131,7 +134,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
         environment.sync(key.authorId, { projectId: key.projectId, threadId: key.threadId }, session));
 
     const provision = Effect.fn("ThreadWorkspaces.provision")(function* (key: ThreadKey) {
-      const { project, thread } = yield* worktreeContext(key);
+      const { project, thread, sandboxBackend } = yield* worktreeContext(key);
       yield* requireThreadMachineAvailable(thread);
       if (!hasOwnMachine(thread)) {
         return yield* new ClientError({ code: "THREAD_WORKTREE_NOT_ENABLED" });
@@ -170,7 +173,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
       return yield* Effect.gen(function* () {
         const session = reservation.sandboxId
           ? yield* connect({ sandboxId: reservation.sandboxId })
-          : sandboxSession((yield* forkMachine(key, thread)) ?? (yield* createMachine(project)), SANDBOX_HOME);
+          : sandboxSession((yield* forkMachine(key, thread)) ?? (yield* createMachine(project, sandboxBackend)), SANDBOX_HOME);
         const machine = { sandboxId: reservation.sandboxId ?? session.sandbox.id };
         if (!reservation.sandboxId) {
           const discard = sandboxes.delete(machine.sandboxId).pipe(Effect.ignore);
