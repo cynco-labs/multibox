@@ -4,6 +4,10 @@ Multibox is a bring-your-own-key cloud coding agent platform with web and mobile
 
 Work is done when `pnpm check` (lint, types, comment ban, import boundaries) and `pnpm test` pass.
 
+## Naming
+
+Multibox is becoming Kael ([kael.computer](https://kael.computer)). Read [BRAND_LEXICON.md](BRAND_LEXICON.md) before naming anything a user sees: CLI commands, SDK methods, config keys, UI strings, docs or error messages. Use its terms with its meanings, pair each with its plain meaning in help and errors, and follow its rules for renaming code identifiers and persisted names.
+
 ## Pull requests
 
 - Open a pull request only when the developer asks for one.
