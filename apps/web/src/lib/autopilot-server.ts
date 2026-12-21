@@ -1,16 +1,16 @@
 import "@tanstack/react-start/server-only";
 
-import { shellQuote } from "@multibox/agent/sandbox";
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
+import { shellQuote } from "@kael/agent/sandbox";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import type { ProjectRecord } from "@kael/backend/convex/lib/projectListRow";
 import {
   autopilotPublishOperationId,
   type AutopilotWakeMetadata,
   parsePullRequestKey,
   shouldRequestReview,
-} from "@multibox/backend/convex/lib/autopilot";
-import { isGitLeaseActive } from "@multibox/backend/convex/lib/gitWorkflow";
+} from "@kael/backend/convex/lib/autopilot";
+import { isGitLeaseActive } from "@kael/backend/convex/lib/gitWorkflow";
 import { Cause, Effect, Exit, Layer } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { nanoid } from "nanoid";

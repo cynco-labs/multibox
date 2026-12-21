@@ -1,6 +1,6 @@
 import { SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
 import type { CreateInput, ExecInput, ExecResult, Labels, Provider, SandboxInfo } from "@opencoredev/sandbox-sdk/provider";
-import { sandboxIdPrefix } from "@multibox/shared/sandbox-backends";
+import { sandboxIdPrefix } from "@kael/shared/sandbox-backends";
 import { Schema } from "effect";
 
 import { LenientOptional } from "../internal/schema";
@@ -249,7 +249,7 @@ export function sailProvider(client: SailClient): SailProvider {
       mkdir: files.mkdir,
     },
     previewUrl: async (id) => {
-      throw sailFailure("Port previews are not available on Sail sandboxes in Multibox yet.", "unsupported", id);
+      throw sailFailure("Port previews are not available on Sail sandboxes in Kael yet.", "unsupported", id);
     },
     native: (id) => ({ sailboxId: nativeSailId(id) }),
     snapshot: async (id, options = {}) => {

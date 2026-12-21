@@ -1,4 +1,4 @@
-import { activeRun, type ThreadRun } from "@multibox/shared/thread-run";
+import { activeRun, type ThreadRun } from "@kael/shared/thread-run";
 import { v } from "convex/values";
 
 import type { WorktreeStatus } from "./threadWorktree";

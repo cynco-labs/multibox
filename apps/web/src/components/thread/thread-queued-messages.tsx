@@ -1,4 +1,4 @@
-import { ArrowUp, CircleAlert, ListEnd, Pencil, Picture, X } from "@multibox/ui/components/icons";
+import { ArrowUp, CircleAlert, ListEnd, Pencil, Picture, X } from "@kael/ui/components/icons";
 import type { MouseEvent } from "react";
 
 import {
@@ -6,8 +6,8 @@ import {
   usePromptInputController,
 } from "#/components/ai-elements/prompt-input";
 import type { DiffPromptContext } from "#/lib/thread-diff";
-import { isVideo } from "@multibox/shared/prompt-file-part";
-import { cn } from "@multibox/ui/lib/utils";
+import { isVideo } from "@kael/shared/prompt-file-part";
+import { cn } from "@kael/ui/lib/utils";
 
 export type QueuedPrompt = {
   id: string;
@@ -63,7 +63,7 @@ export function ThreadQueuedMessages({
   return (
     <section
       aria-label="Queued messages"
-      className="multibox-sub-agent-activity relative z-0 -mb-px mx-3 overflow-hidden rounded-t-[16px] border border-b-0"
+      className="kael-sub-agent-activity relative z-0 -mb-px mx-3 overflow-hidden rounded-t-[16px] border border-b-0"
     >
       {held ? (
         <p role="status" className="flex items-center gap-1.5 px-3 pt-2 text-[11.5px] text-amber-600 dark:text-amber-400">

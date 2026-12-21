@@ -1,6 +1,6 @@
-import { isPromptAttachment } from "@multibox/shared/prompt-file-part";
-import { cn } from "@multibox/ui/lib/utils";
-import { Chat, Diff, GitBranch } from "@multibox/ui/components/icons";
+import { isPromptAttachment } from "@kael/shared/prompt-file-part";
+import { cn } from "@kael/ui/lib/utils";
+import { Chat, Diff, GitBranch } from "@kael/ui/components/icons";
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -206,10 +206,10 @@ export function ThreadStartPreview({
             </div>
           </div>
         </div>
-        <div ref={dockRef} inert={!hasPrompt} className="multibox-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 min-w-0 px-(--chat-gutter) pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-10 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div ref={dockRef} inert={!hasPrompt} className="kael-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 min-w-0 px-(--chat-gutter) pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-10 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto w-full min-w-0 max-w-4xl">
             <PromptInputProvider>
-              <PromptInput className="multibox-chat-composer relative z-10 min-w-0 max-w-full" onSubmit={ignore}>
+              <PromptInput className="kael-chat-composer relative z-10 min-w-0 max-w-full" onSubmit={ignore}>
                 <PromptInputBody className="flex w-full min-w-0 items-end">
                   <div className="relative min-w-0 flex-1">
                     <PromptInputTextarea
@@ -217,7 +217,7 @@ export function ThreadStartPreview({
                       placeholder="Ask anything, or describe the next change"
                       rows={1}
                       aria-label="Follow-up prompt"
-                      className="multibox-composer-textarea max-h-50 resize-none py-2.5 pr-2 pl-4 text-[length:calc(14px*var(--chat-text-scale))] leading-relaxed"
+                      className="kael-composer-textarea max-h-50 resize-none py-2.5 pr-2 pl-4 text-[length:calc(14px*var(--chat-text-scale))] leading-relaxed"
                     />
                   </div>
                   <div className="flex shrink-0 items-center gap-1 py-1.5 pr-1.5">

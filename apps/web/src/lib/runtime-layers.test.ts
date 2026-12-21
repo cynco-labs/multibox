@@ -12,6 +12,6 @@ describe("UserAgentHttpClientLayer", () => {
       Effect.provideService(FetchHttpClient.Fetch, fetch),
     ));
     const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers);
-    expect(headers.get("user-agent")).toBe("Multibox");
+    expect(headers.get("user-agent")).toBe("Kael");
   });
 });

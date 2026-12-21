@@ -59,11 +59,11 @@ vi.mock("@tanstack/react-router", () => ({
   useMatchRoute: () => () => false,
 }));
 
-vi.mock("@multibox/ui/components/sidebar", () => ({
+vi.mock("@kael/ui/components/sidebar", () => ({
   SidebarProvider: ({ children }: PropsWithChildren) => <div>{children}</div>,
   SidebarInset: ({ children }: PropsWithChildren) => <div>{children}</div>,
 }));
-vi.mock("@multibox/ui/components/tooltip", () => ({
+vi.mock("@kael/ui/components/tooltip", () => ({
   TooltipProvider: ({ children }: PropsWithChildren) => <div>{children}</div>,
   Tooltip: ({ children }: PropsWithChildren) => <div>{children}</div>,
   TooltipTrigger: ({ children, render: trigger }: { children?: ReactNode; render?: ReactNode }) => (

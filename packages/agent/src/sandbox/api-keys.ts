@@ -1,4 +1,4 @@
-import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@multibox/shared/sandbox-backends";
+import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
 import { SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
 import { Context, Effect, Option } from "effect";
 
@@ -9,7 +9,7 @@ export type ApiKeySource = Effect.Effect<Option.Option<string>, SandboxError>;
 export type ApiKeySources = (backend: ApiKeyBackend) => ApiKeySource;
 
 export const SandboxApiKeys = Context.Reference<Option.Option<ApiKeySources>>(
-  "@multibox/agent/sandbox/SandboxApiKeys",
+  "@kael/agent/sandbox/SandboxApiKeys",
   { defaultValue: Option.none },
 );
 

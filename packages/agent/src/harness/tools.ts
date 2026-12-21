@@ -1,4 +1,4 @@
-import { PATCH_TOOL } from "@multibox/shared/patch";
+import { PATCH_TOOL } from "@kael/shared/patch";
 import { createSandboxTools, type ToolParameters } from "@opencoredev/sandbox-sdk/tools";
 import type { ToolSet } from "ai";
 import { Effect } from "effect";

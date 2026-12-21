@@ -67,7 +67,7 @@ export class R2Storage extends Context.Service<R2Storage, {
     options: { type: string; disposition: string; cacheControl: string },
   ): Effect.Effect<void, R2Error | R2ObjectExists, ActionContext>;
   delete(key: string): Effect.Effect<void, R2Error, ActionContext>;
-}>()("@multibox/backend/R2Storage") {
+}>()("@kael/backend/R2Storage") {
   static readonly layer = Layer.succeed(R2Storage, R2Storage.of({
     url: (key, expiresInSeconds = SIGNED_URL_TTL_SECONDS) =>
       r2Call(key, () => r2.getUrl(key, { expiresIn: expiresInSeconds })),

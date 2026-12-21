@@ -1,6 +1,6 @@
-import { Sandboxes } from "@multibox/agent/sandbox";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { resolveThreadBaseBranch } from "@multibox/backend/convex/lib/threadWorktree";
+import { Sandboxes } from "@kael/agent/sandbox";
+import { api } from "@kael/backend/convex/_generated/api";
+import { resolveThreadBaseBranch } from "@kael/backend/convex/lib/threadWorktree";
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 

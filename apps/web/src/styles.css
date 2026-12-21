@@ -1,4 +1,4 @@
-@import "@multibox/ui/globals.css";
+@import "@kael/ui/globals.css";
 @import "./palettes.css";
 
 .minimal-scrollbar,
@@ -81,42 +81,42 @@
   --diff-orange: oklch(0.74 0.15 58);
 }
 
-.multibox-terminal {
-  --multibox-terminal-bg: color-mix(in srgb, var(--framer-surface-1) 78%, var(--framer-surface-2));
+.kael-terminal {
+  --kael-terminal-bg: color-mix(in srgb, var(--framer-surface-1) 78%, var(--framer-surface-2));
 }
 
-.dark .multibox-terminal {
-  --multibox-terminal-bg: color-mix(in srgb, var(--framer-surface-1) 84%, var(--framer-surface-2));
+.dark .kael-terminal {
+  --kael-terminal-bg: color-mix(in srgb, var(--framer-surface-1) 84%, var(--framer-surface-2));
 }
 
-.multibox-terminal,
-.multibox-terminal .xterm,
-.multibox-terminal .xterm-viewport,
-.multibox-terminal .xterm-screen,
-.multibox-terminal .xterm-scroll-area,
-.multibox-terminal .xterm-rows {
-  background: var(--multibox-terminal-bg) !important;
-  background-color: var(--multibox-terminal-bg) !important;
+.kael-terminal,
+.kael-terminal .xterm,
+.kael-terminal .xterm-viewport,
+.kael-terminal .xterm-screen,
+.kael-terminal .xterm-scroll-area,
+.kael-terminal .xterm-rows {
+  background: var(--kael-terminal-bg) !important;
+  background-color: var(--kael-terminal-bg) !important;
 }
 
-.multibox-terminal .xterm {
+.kael-terminal .xterm {
   height: 100% !important;
   padding: 14px 16px 12px !important;
 }
 
-.multibox-terminal .xterm-screen canvas {
-  background-color: var(--multibox-terminal-bg) !important;
+.kael-terminal .xterm-screen canvas {
+  background-color: var(--kael-terminal-bg) !important;
 }
 
-.multibox-terminal .xterm .xterm-scrollable-element > .scrollbar.vertical {
+.kael-terminal .xterm .xterm-scrollable-element > .scrollbar.vertical {
   width: 6px !important;
 }
 
-.multibox-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider {
+.kael-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider {
   border-radius: 999px;
 }
 
-.multibox-terminal .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+.kael-terminal .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
   left: 0 !important;
   width: 6px !important;
 }
@@ -257,30 +257,30 @@
   border-color: transparent;
 }
 
-.multibox-composer-dock {
+.kael-composer-dock {
   background: linear-gradient(to bottom, transparent, var(--project-bg, var(--background)) 2.25rem);
 }
 
-.multibox-chat-composer,
-.dark .multibox-chat-composer {
+.kael-chat-composer,
+.dark .kael-chat-composer {
   border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
   background-color: var(--project-panel-soft, var(--card));
   color: var(--foreground);
   box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 10px 28px -18px rgb(0 0 0 / 28%);
 }
 
-.dark .multibox-chat-composer {
+.dark .kael-chat-composer {
   border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
   background-color: var(--project-panel-soft, var(--card));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 3%), 0 12px 32px -18px rgb(0 0 0 / 80%);
 }
 
-.multibox-chat-composer:focus-within,
-.dark .multibox-chat-composer:focus-within {
+.kael-chat-composer:focus-within,
+.dark .kael-chat-composer:focus-within {
   border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
 }
 
-.multibox-chat-composer .multibox-composer-textarea {
+.kael-chat-composer .kael-composer-textarea {
   min-height: 2.75rem;
 }
 
@@ -382,7 +382,7 @@
   }
 }
 
-.multibox-sub-agent-activity {
+.kael-sub-agent-activity {
   border-color: color-mix(in srgb, var(--project-strong-line, var(--border)) 72%, transparent);
   background: color-mix(in srgb, var(--project-panel-soft, var(--card)) 88%, transparent);
   box-shadow: inset 0 1px color-mix(in srgb, white 16%, transparent);
@@ -399,18 +399,18 @@
   }
 }
 
-.multibox-subagent-working > span {
+.kael-subagent-working > span {
   animation: subagent-working 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .multibox-subagent-working > span {
+  .kael-subagent-working > span {
     animation: none;
     opacity: 0.8;
   }
 }
 
-.dark .multibox-sub-agent-activity {
+.dark .kael-sub-agent-activity {
   border-color: color-mix(in srgb, white 8%, transparent);
   background: color-mix(in srgb, var(--project-panel-soft, var(--card)) 94%, white 2%);
   box-shadow: inset 0 1px rgb(255 255 255 / 4%);
@@ -835,7 +835,7 @@
     font-size: 16px;
   }
 
-  .multibox-chat-composer .multibox-composer-textarea {
+  .kael-chat-composer .kael-composer-textarea {
     max-height: min(12.5rem, 32dvh);
   }
 }

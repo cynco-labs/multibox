@@ -1,15 +1,15 @@
-import { formatRunDuration } from "@multibox/shared/assistant-message-metadata";
-import { isVideo } from "@multibox/shared/prompt-file-part";
-import { rateLimitedMessage } from "@multibox/shared/rate-limit";
+import { formatRunDuration } from "@kael/shared/assistant-message-metadata";
+import { isVideo } from "@kael/shared/prompt-file-part";
+import { rateLimitedMessage } from "@kael/shared/rate-limit";
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogTrigger,
-} from "@multibox/ui/components/dialog";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/dialog";
+import { cn } from "@kael/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, GitFork } from "@multibox/ui/components/icons";
+import { Check, Copy, GitFork } from "@kael/ui/components/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {

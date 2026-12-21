@@ -1,4 +1,4 @@
-import { activeRun, isThreadBusy } from "@multibox/shared/thread-run";
+import { activeRun, isThreadBusy } from "@kael/shared/thread-run";
 import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 

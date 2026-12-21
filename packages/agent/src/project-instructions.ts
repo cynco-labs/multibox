@@ -1,5 +1,5 @@
-import { PILOT_CREW_RULES_FILE, PILOT_RULES_FILE } from "@multibox/shared/pilot";
-import { DRIVE_INSTRUCTIONS_FILE, driveSandboxDir } from "@multibox/shared/drive";
+import { PILOT_CREW_RULES_FILE, PILOT_RULES_FILE } from "@kael/shared/pilot";
+import { DRIVE_INSTRUCTIONS_FILE, driveSandboxDir } from "@kael/shared/drive";
 import { Effect, Schema } from "effect";
 
 import { type DriveMount, mountScopes } from "./drive";

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { Effect, Option } from "effect";
 
 import { ApiError, runRoute } from "#/lib/api-route-server";

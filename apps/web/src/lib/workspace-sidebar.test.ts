@@ -4,7 +4,7 @@ import {
   partitionSidebarThreads,
   sidebarShortcut,
 } from "./workspace-sidebar";
-import { THREAD_AUTO_SETTLE_DAYS } from "@multibox/shared/thread-settled";
+import { THREAD_AUTO_SETTLE_DAYS } from "@kael/shared/thread-settled";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const NOW = 2_000_000_000_000;

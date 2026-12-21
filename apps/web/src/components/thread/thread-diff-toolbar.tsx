@@ -1,12 +1,12 @@
-import { Button } from "@multibox/ui/components/button";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@multibox/ui/components/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@multibox/ui/components/tooltip";
-import { cn } from "@multibox/ui/lib/utils";
-import { CheckCheck, Columns, Refresh, Rows, Sliders, TextSearch, TextWrap, type IconComponent, X } from "@multibox/ui/components/icons";
+import { Button } from "@kael/ui/components/button";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@kael/ui/components/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kael/ui/components/tooltip";
+import { cn } from "@kael/ui/lib/utils";
+import { CheckCheck, Columns, Refresh, Rows, Sliders, TextSearch, TextWrap, type IconComponent, X } from "@kael/ui/components/icons";
 
 import { usePierreDiffPreferences, type PierreDiffStyle } from "#/components/ai-elements/pierre-diff-view";
 import type { ThreadDiffState } from "#/lib/thread-git-status-query";
-import type { ThreadDiffEntry, ThreadDiffScope } from "@multibox/shared/thread-diff";
+import type { ThreadDiffEntry, ThreadDiffScope } from "@kael/shared/thread-diff";
 import { DiffTotals } from "./thread-diff-panel-states";
 import { ThreadDiffRefreshButton, ThreadDiffScopeMenu } from "./thread-diff-scope-menu";
 

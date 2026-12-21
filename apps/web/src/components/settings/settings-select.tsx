@@ -1,5 +1,5 @@
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multibox/ui/components/select";
-import { cn } from "@multibox/ui/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kael/ui/components/select";
+import { cn } from "@kael/ui/lib/utils";
 
 export function SettingsSelect<T extends string | number>({
   label,

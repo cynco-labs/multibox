@@ -1,6 +1,6 @@
-import type { ThreadDiffEntry } from "@multibox/shared/thread-diff";
-import { activeRun } from "@multibox/shared/thread-run";
-import { pathBasename } from "@multibox/shared/tool-parts";
+import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
+import { activeRun } from "@kael/shared/thread-run";
+import { pathBasename } from "@kael/shared/tool-parts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Effect } from "effect";
 import * as Clipboard from "expo-clipboard";

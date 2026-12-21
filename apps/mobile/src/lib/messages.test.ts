@@ -1,4 +1,4 @@
-import { promptFilePart } from "@multibox/shared/prompt-file-part";
+import { promptFilePart } from "@kael/shared/prompt-file-part";
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
 

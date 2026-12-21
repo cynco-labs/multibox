@@ -5,7 +5,7 @@ import {
   sandboxSession,
   type SandboxHandle,
   type SdkSandboxHandle,
-} from "@multibox/agent/sandbox";
+} from "@kael/agent/sandbox";
 import { getFunctionName } from "convex/server";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientError, type HttpClientRequest, HttpClientResponse } from "effect/http";

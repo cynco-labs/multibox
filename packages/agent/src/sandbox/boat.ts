@@ -126,7 +126,7 @@ export class BoatApi extends Context.Service<BoatApi, {
   request(method: BoatMethod, path: string, options?: BoatRequest): Effect.Effect<unknown, SandboxError>;
   connect(sandboxId: string): Effect.Effect<SdkSandboxHandle, SandboxError>;
   destroy(sandboxId: string): Effect.Effect<void, SandboxError>;
-}>()("@multibox/agent/sandbox/BoatApi") {
+}>()("@kael/agent/sandbox/BoatApi") {
   static readonly layer = Layer.sync(BoatApi, () => {
     const owners = new WeakMap<BoatTokenSource, Option.Option<BoatProvider>>();
 

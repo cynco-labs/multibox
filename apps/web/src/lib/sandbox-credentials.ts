@@ -6,9 +6,9 @@ import {
   SandboxProviderFailure,
   withBoatCredentials,
   withSandboxApiKeys,
-} from "@multibox/agent/sandbox";
-import type { ApiKeyBackend } from "@multibox/shared/sandbox-backends";
-import { api } from "@multibox/backend/convex/_generated/api";
+} from "@kael/agent/sandbox";
+import type { ApiKeyBackend } from "@kael/shared/sandbox-backends";
+import { api } from "@kael/backend/convex/_generated/api";
 import { Effect, Option } from "effect";
 
 import { ConvexServer } from "#/lib/convex-server";

@@ -1,7 +1,7 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { autopilotStatus } from "@multibox/backend/convex/lib/autopilot";
-import type { ThreadGitAction } from "@multibox/backend/convex/lib/threadGitActions";
-import { threadApi } from "@multibox/shared/web-api";
+import { api } from "@kael/backend/convex/_generated/api";
+import { autopilotStatus } from "@kael/backend/convex/lib/autopilot";
+import type { ThreadGitAction } from "@kael/backend/convex/lib/threadGitActions";
+import { threadApi } from "@kael/shared/web-api";
 import { useQuery } from "convex/react";
 import { Effect, Schema } from "effect";
 import {

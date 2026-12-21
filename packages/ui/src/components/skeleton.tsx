@@ -1,4 +1,4 @@
-import { cn } from "@multibox/ui/lib/utils"
+import { cn } from "@kael/ui/lib/utils"
 
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (

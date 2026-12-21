@@ -11,7 +11,7 @@ vi.mock("./lib/r2", async (importOriginal) => {
   };
 });
 
-import { MAX_ATTACHMENT_BYTES } from "@multibox/shared/prompt-file-part";
+import { MAX_ATTACHMENT_BYTES } from "@kael/shared/prompt-file-part";
 
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { UPLOAD_SETTLE_MS } from "./lib/uploads";

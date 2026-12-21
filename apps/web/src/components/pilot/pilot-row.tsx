@@ -1,14 +1,14 @@
-import { activeRun, type ThreadRun } from "@multibox/shared/thread-run";
-import { MAX_PILOT_NAME_LENGTH } from "@multibox/shared/pilot";
+import { activeRun, type ThreadRun } from "@kael/shared/thread-run";
+import { MAX_PILOT_NAME_LENGTH } from "@kael/shared/pilot";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { cn } from "@multibox/ui/lib/utils";
-import { Archive, ArchiveRestore, ChevronDown, ChevronRight, CircleAlert, MoreHorizontal, Pencil, Trash, Undo } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/dropdown-menu";
+import { cn } from "@kael/ui/lib/utils";
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, CircleAlert, MoreHorizontal, Pencil, Trash, Undo } from "@kael/ui/components/icons";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { PilotFace } from "#/components/pilot/pilot-face";

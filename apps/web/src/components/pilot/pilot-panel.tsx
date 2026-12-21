@@ -1,15 +1,15 @@
-import { activeRun } from "@multibox/shared/thread-run";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { autopilotStatus } from "@multibox/backend/convex/lib/autopilot";
-import { MAX_PILOT_AUTOMATIC_TURNS, PILOT_DIGEST_FILE, digestNeedsYou } from "@multibox/shared/pilot";
-import { pilotDriveId } from "@multibox/shared/drive";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
-import { isThreadSettled } from "@multibox/shared/thread-settled";
-import { cn } from "@multibox/ui/lib/utils";
+import { activeRun } from "@kael/shared/thread-run";
+import { api } from "@kael/backend/convex/_generated/api";
+import { autopilotStatus } from "@kael/backend/convex/lib/autopilot";
+import { MAX_PILOT_AUTOMATIC_TURNS, PILOT_DIGEST_FILE, digestNeedsYou } from "@kael/shared/pilot";
+import { pilotDriveId } from "@kael/shared/drive";
+import { formatRelativeTime } from "@kael/shared/relative-time";
+import { isThreadSettled } from "@kael/shared/thread-settled";
+import { cn } from "@kael/ui/lib/utils";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { CircleAlert, Folder, GitPullRequest, X } from "@multibox/ui/components/icons";
+import { CircleAlert, Folder, GitPullRequest, X } from "@kael/ui/components/icons";
 import type { ReactNode } from "react";
 
 import { MessageResponse } from "#/components/ai-elements/message";

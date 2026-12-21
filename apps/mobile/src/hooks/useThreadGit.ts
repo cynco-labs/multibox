@@ -1,11 +1,11 @@
-import { activeRun } from "@multibox/shared/thread-run";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { resolveThreadGitActions, type ThreadGitAction } from "@multibox/backend/convex/lib/threadGitActions";
+import { activeRun } from "@kael/shared/thread-run";
+import { api } from "@kael/backend/convex/_generated/api";
+import { resolveThreadGitActions, type ThreadGitAction } from "@kael/backend/convex/lib/threadGitActions";
 import { useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "convex/react";
 import { useCallback, useMemo } from "react";
 
-import { threadApi } from "@multibox/shared/web-api";
+import { threadApi } from "@kael/shared/web-api";
 import { WebApi } from "../api/WebApi";
 import { GitActionResult, GitStatusResponse } from "../api/schemas";
 import { newId } from "../lib/newId";

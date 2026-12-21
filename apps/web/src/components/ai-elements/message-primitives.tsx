@@ -1,11 +1,11 @@
-import { Button } from "@multibox/ui/components/button";
+import { Button } from "@kael/ui/components/button";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from "@multibox/ui/components/tooltip";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/tooltip";
+import { cn } from "@kael/ui/lib/utils";
 import type { UIMessage } from "ai";
 import type { ComponentProps } from "react";
 

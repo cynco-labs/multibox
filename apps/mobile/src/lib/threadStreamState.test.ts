@@ -1,4 +1,4 @@
-import { RunStreamBadStatus, RunStreamError, RunStreamReadFailed } from "@multibox/shared/run-stream";
+import { RunStreamBadStatus, RunStreamError, RunStreamReadFailed } from "@kael/shared/run-stream";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

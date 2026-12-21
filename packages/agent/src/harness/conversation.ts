@@ -1,6 +1,6 @@
-import { COMPACTION_PART, hasFinalToolState } from "@multibox/shared/assistant-parts";
-import { isMachineToolOutput } from "@multibox/shared/deferred-tool-content";
-import { PATCH_TOOL } from "@multibox/shared/patch";
+import { COMPACTION_PART, hasFinalToolState } from "@kael/shared/assistant-parts";
+import { isMachineToolOutput } from "@kael/shared/deferred-tool-content";
+import { PATCH_TOOL } from "@kael/shared/patch";
 import { getToolName, isToolUIPart, type JSONValue, type ModelMessage, type UIMessage, type UIMessageChunk } from "ai";
 import { Option, Predicate, Schema } from "effect";
 
@@ -49,7 +49,7 @@ export const INTERRUPTED_TOOL_CALL =
   "The worker running this turn restarted before this call finished, so its result is unknown. Check the workspace before you rely on it or repeat it.";
 
 export const RESUME_NOTE =
-  "[Multibox] This turn moved to a new worker. Continue the task from where you left off, and do not repeat work that is already done.";
+  "[Kael] This turn moved to a new worker. Continue the task from where you left off, and do not repeat work that is already done.";
 
 export const note = (text: string): Entry => ({ kind: "note", messages: [{ role: "user", content: text }] });
 
@@ -197,7 +197,7 @@ const fileList = (tag: string, files: readonly string[]) => files.length > 0 ? `
 
 export function compactionText(compaction: Compaction) {
   return [
-    "[Multibox] The conversation before this point was replaced by this summary. Continue the work from it, and do not repeat what is already done. Read a file or run a command again when you need its exact content.",
+    "[Kael] The conversation before this point was replaced by this summary. Continue the work from it, and do not repeat what is already done. Read a file or run a command again when you need its exact content.",
     `<summary>\n${compaction.summary}\n</summary>`,
     fileList("read-files", compaction.readFiles),
     fileList("modified-files", compaction.modifiedFiles),

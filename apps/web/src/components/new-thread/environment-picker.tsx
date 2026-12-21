@@ -1,13 +1,13 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import {
   API_KEY_BACKENDS,
   DEFAULT_SANDBOX_BACKEND,
   SANDBOX_BACKEND_LABELS,
   type SandboxBackendName,
-} from "@multibox/shared/sandbox-backends";
-import { Popover, PopoverContent, PopoverTrigger } from "@multibox/ui/components/popover";
-import { Check, ChevronDown } from "@multibox/ui/components/icons";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/shared/sandbox-backends";
+import { Popover, PopoverContent, PopoverTrigger } from "@kael/ui/components/popover";
+import { Check, ChevronDown } from "@kael/ui/components/icons";
+import { cn } from "@kael/ui/lib/utils";
 import { useConvexAuth, useQuery } from "convex/react";
 import { useState } from "react";
 

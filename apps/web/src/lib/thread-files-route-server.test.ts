@@ -33,8 +33,8 @@ vi.mock("convex/nextjs", async (importOriginal) => {
   };
 });
 
-vi.mock("@multibox/agent/sandbox", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@multibox/agent/sandbox")>();
+vi.mock("@kael/agent/sandbox", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@kael/agent/sandbox")>();
   const { Effect, Layer } = await import("effect");
   const whenAwake = <A>(value: () => A) => Effect.suspend(() => mocks.awake
     ? Effect.succeed(value())

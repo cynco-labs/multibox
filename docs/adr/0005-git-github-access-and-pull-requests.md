@@ -7,10 +7,10 @@
 - Deleting a thread machine deletes its feature branch, so deletion requires a clean checkout whose commits are all pushed.
 - Branch-name clash checks compare lowercase names, so refs stay distinct on case-insensitive filesystems (`packages/backend/convex/lib/threadWorktree.ts`).
 - The `GIT_ASKPASS` helper for server Git operations answers only the exact `https://github.com` prompts, so a remote repointed to another host never receives the token (`apps/web/src/lib/sandbox-git-server.ts`).
-- The Multibox GitHub App needs "Expire user authorization tokens" turned on, so user tokens carry a refresh token and expire.
+- The Kael GitHub App needs "Expire user authorization tokens" turned on, so user tokens carry a refresh token and expire.
 - Disconnecting revokes the access token, not the whole grant, so a token issued by a concurrent reconnect survives and reconnecting skips the consent screen (`apps/web/src/lib/github-app-user-server.ts`).
 - Refreshes take turns under a Vault lease, because GitHub invalidates both the old refresh token and the old access token on every refresh.
-- The agent pushes and opens pull requests as the user ("via Multibox") with a token that expires within eight hours.
+- The agent pushes and opens pull requests as the user ("via Kael") with a token that expires within eight hours.
 - There is no bot fallback when the user has not connected GitHub, because a repository name on a project row does not prove the user has access to it.
 - Any process in the sandbox can read the turn's GitHub token. This is the accepted trade-off for letting the agent run `git` and `gh` directly, bounded by the token's repository reach and lifetime.
 - `create_pr` skips the write-access check, because the push that came before it already verified access (`apps/web/src/lib/thread-git-workflow-server.ts`).

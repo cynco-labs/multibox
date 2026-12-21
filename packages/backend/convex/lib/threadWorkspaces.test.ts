@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { vi } from "vite-plus/test";
 
-import { SandboxError, SandboxNotFound, SandboxProviderFailure, type Sandboxes, type SdkSandboxHandle } from "@multibox/agent/sandbox";
+import { SandboxError, SandboxNotFound, SandboxProviderFailure, type Sandboxes, type SdkSandboxHandle } from "@kael/agent/sandbox";
 
 import { actionContext, fakeActionCtx, fakeHandle, fakeSandboxes, mutationNames } from "./effect.test-helper";
 import { SandboxEnvironmentUpdates } from "./sandboxEnvironmentUpdates";

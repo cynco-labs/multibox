@@ -9,18 +9,18 @@
   "scripts": {
     "dev": "turbo run dev trigger:dev",
     "build": "turbo build",
-    "deploy:web": "pnpm --filter @multibox/backend run deploy:web",
+    "deploy:web": "pnpm --filter @kael/backend run deploy:web",
     "check-types": "turbo check-types",
-    "check": "vp check && pnpm --filter @multibox/backend check-types",
+    "check": "vp check && pnpm --filter @kael/backend check-types",
     "test": "pnpm -r --if-present test",
     "dev:web": "turbo -F web dev",
-    "dev:server": "turbo -F @multibox/backend dev",
-    "dev:setup": "turbo -F @multibox/backend dev:setup",
+    "dev:server": "turbo -F @kael/backend dev",
+    "dev:setup": "turbo -F @kael/backend dev:setup",
     "postinstall": "node scripts/vendor-repos.mjs",
     "vendor-repos": "node scripts/vendor-repos.mjs"
   },
   "devDependencies": {
-    "@multibox/config": "workspace:*",
+    "@kael/config": "workspace:*",
     "@types/node": "^20",
     "turbo": "^2.11.14",
     "typescript": "catalog:",

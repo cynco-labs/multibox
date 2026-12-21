@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
-import { MultiboxIcon, MultiboxWordmark } from "#/components/icons/multibox-logo";
+import { KaelIcon, KaelWordmark } from "#/components/icons/kael-logo";
 import { Mascot, useMascotEyes } from "#/components/landing/mascot";
 
 const signInHref = "/api/auth/sign-in?returnTo=%2Fdashboard";
@@ -12,9 +12,9 @@ function landingSrcSet(name: string, widths: number[]) {
 function Header() {
   return (
     <header className="lp-header">
-      <a href="#top" className="lp-wordmark" aria-label="Multibox home">
-        <MultiboxIcon className="lp-wordmark-icon" />
-        <MultiboxWordmark className="lp-wordmark-text" />
+      <a href="#top" className="lp-wordmark" aria-label="Kael home">
+        <KaelIcon className="lp-wordmark-icon" />
+        <KaelWordmark className="lp-wordmark-text" />
       </a>
       <nav className="lp-nav" aria-label="Primary">
         <a href="#how">How it works</a>
@@ -36,7 +36,7 @@ function Hero() {
         The work keeps going.
       </h1>
       <p className="lp-lede">
-        Multibox is a coding agent that runs on its own cloud computer. Describe a change, go outside, and come back to a pull request.
+        Kael is a coding agent that runs on its own cloud computer. Describe a change, go outside, and come back to a pull request.
       </p>
       <div className="lp-ctas">
         <a href={signInHref} className="lp-btn">
@@ -56,7 +56,7 @@ function Hero() {
             />
             <img
               src="/images/landing/app-thread.webp"
-              alt="A Multibox thread. The agent has rate limited an upload endpoint, tested it and opened pull request 214. The diff is open beside the conversation."
+              alt="A Kael thread. The agent has rate limited an upload endpoint, tested it and opened pull request 214. The diff is open beside the conversation."
               width={2400}
               height={1500}
             />
@@ -72,7 +72,7 @@ function Walk() {
     <section id="how" className="lp-scene lp-walk">
       <div className="lp-scene-text">
         <h2 className="lp-h2">You go for a walk.</h2>
-        <p>Multibox reads your code, writes the change and runs the tests on its own computer.</p>
+        <p>Kael reads your code, writes the change and runs the tests on its own computer.</p>
       </div>
       <div className="lp-stage">
         <div className="lp-perch">

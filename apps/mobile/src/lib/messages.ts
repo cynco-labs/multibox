@@ -1,7 +1,7 @@
 import { Predicate } from "effect";
-import { deferredToolContent, type DeferredToolContent } from "@multibox/shared/deferred-tool-content";
-import { readMachineToolPart } from "@multibox/shared/machine-tool-parts";
-import { r2KeyOf } from "@multibox/shared/prompt-file-part";
+import { deferredToolContent, type DeferredToolContent } from "@kael/shared/deferred-tool-content";
+import { readMachineToolPart } from "@kael/shared/machine-tool-parts";
+import { r2KeyOf } from "@kael/shared/prompt-file-part";
 import type { UIMessage } from "ai";
 
 import { toolHeader } from "./toolPresentation";

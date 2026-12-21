@@ -1,5 +1,5 @@
-import { cn } from "@multibox/ui/lib/utils";
-import { Quote, Split } from "@multibox/ui/components/icons";
+import { cn } from "@kael/ui/lib/utils";
+import { Quote, Split } from "@kael/ui/components/icons";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 

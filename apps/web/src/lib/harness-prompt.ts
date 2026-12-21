@@ -1,7 +1,7 @@
-import type { TurnMachine } from "@multibox/agent";
-import { isVideo } from "@multibox/shared/prompt-file-part";
-import { DRIVE_INSTRUCTIONS_FILE, DRIVE_SANDBOX_DIR, driveSandboxDir, formatDriveBytes } from "@multibox/shared/drive";
-import { PILOT_CREW_OUTPUT_FOLDERS } from "@multibox/shared/pilot";
+import type { TurnMachine } from "@kael/agent";
+import { isVideo } from "@kael/shared/prompt-file-part";
+import { DRIVE_INSTRUCTIONS_FILE, DRIVE_SANDBOX_DIR, driveSandboxDir, formatDriveBytes } from "@kael/shared/drive";
+import { PILOT_CREW_OUTPUT_FOLDERS } from "@kael/shared/pilot";
 
 export interface WorkspaceContext {
   readonly workDir: string;
@@ -46,13 +46,13 @@ function driveLines(machine: WorkspaceContext["machine"]) {
       : pilotRole ? [`${driveSandboxDir(root, "pilot")} (shared by the Pilot and its crew)`] : []),
   ];
   return [
-    `Multibox Drive keeps files outside Git across threads: ${scopes.join(", ")}. Each drive's ${DRIVE_INSTRUCTIONS_FILE} holds instructions for its scope and its skills live at skills/<name>/SKILL.md. Edit files there when the user asks to save something to Drive; changes save when this turn ends. Never commit ${DRIVE_SANDBOX_DIR}.`,
+    `Kael Drive keeps files outside Git across threads: ${scopes.join(", ")}. Each drive's ${DRIVE_INSTRUCTIONS_FILE} holds instructions for its scope and its skills live at skills/<name>/SKILL.md. Edit files there when the user asks to save something to Drive; changes save when this turn ends. Never commit ${DRIVE_SANDBOX_DIR}.`,
     ...(machine?.driveInstructions ?? []).map((file) => `Instructions from ${file.path}:\n${file.content}`),
   ];
 }
 
 function driveStorageLine(drive: TurnMachine["drive"] | undefined) {
-  return drive ? `Multibox Drive storage: ${formatDriveBytes(drive.mount.usedBytes)} of ${formatDriveBytes(drive.mount.quotaBytes)} used.` : undefined;
+  return drive ? `Kael Drive storage: ${formatDriveBytes(drive.mount.usedBytes)} of ${formatDriveBytes(drive.mount.quotaBytes)} used.` : undefined;
 }
 
 function projectInstructionLines(machine: WorkspaceContext["machine"]) {

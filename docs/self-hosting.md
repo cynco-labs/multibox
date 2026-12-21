@@ -1,12 +1,12 @@
-# Self-hosting Multibox
+# Self-hosting Kael
 
-Multibox needs six services: Convex, WorkOS, GitHub, Boat, Cloudflare R2 and Trigger.dev. The web app is a Cloudflare Worker, deployed with `cf`. Local development runs the same Worker in workerd through the Cloudflare Vite plugin.
+Kael needs six services: Convex, WorkOS, GitHub, Boat, Cloudflare R2 and Trigger.dev. The web app is a Cloudflare Worker, deployed with `cf`. Local development runs the same Worker in workerd through the Cloudflare Vite plugin.
 
 ## Where variables go
 
 | Place | Local development | Production |
 | --- | --- | --- |
-| **Convex** | `pnpm --filter @multibox/backend exec convex env set NAME` | the same, with `--prod` |
+| **Convex** | `pnpm --filter @kael/backend exec convex env set NAME` | the same, with `--prod` |
 | **Web** | `apps/web/.env` | Worker secrets, uploaded by `cf deploy --secrets-file` |
 | **Trigger.dev** | `apps/web/.env` | Trigger.dev environment settings |
 
@@ -51,9 +51,9 @@ Set `MULTIBOX_ENV_SECRET` to a long random string before anyone saves an environ
 
 ### ChatGPT plan usage (optional)
 
-WorkOS signs users into Multibox. On the website, **Settings → Models → Continue with ChatGPT** connects a subscription for GPT runs, reviews and related text generation. A user can keep an API key saved and choose which source to charge for new runs. A usage limit pauses plan requests until the user resumes them or selects another source.
+WorkOS signs users into Kael. On the website, **Settings → Models → Continue with ChatGPT** connects a subscription for GPT runs, reviews and related text generation. A user can keep an API key saved and choose which source to charge for new runs. A usage limit pauses plan requests until the user resumes them or selects another source.
 
-**Device sign-in** is available by default when no website client is configured. It uses the [Login with ChatGPT SDK](https://github.com/opencoredev/login-with-chatgpt) and the public Codex client. Users approve a one-time code at OpenAI. Multibox and ChatGPT must have the same verified email to prevent another user from linking the approval to their account. They may need to [enable device code login](https://developers.openai.com/codex/auth/#preferred-device-code-authentication-beta) in their account or workspace. Multibox stores refreshable credentials in WorkOS Vault so its cloud worker can run agents. Disconnect removes them from Multibox and requests revocation from OpenAI.
+**Device sign-in** is available by default when no website client is configured. It uses the [Login with ChatGPT SDK](https://github.com/opencoredev/login-with-chatgpt) and the public Codex client. Users approve a one-time code at OpenAI. Kael and ChatGPT must have the same verified email to prevent another user from linking the approval to their account. They may need to [enable device code login](https://developers.openai.com/codex/auth/#preferred-device-code-authentication-beta) in their account or workspace. Kael stores refreshable credentials in WorkOS Vault so its cloud worker can run agents. Disconnect removes them from Kael and requests revocation from OpenAI.
 
 The SDK relies on Codex endpoints that can change. The Models page shows five-hour and weekly allowances only when Codex reports them. Missing usage data does not block inference. Set `CHATGPT_DEVICE_LOGIN=false` in both the web and Trigger.dev environments to disable this path. Check permission for your hosted deployment with OpenAI before enabling user access. [OpenAI’s open-source registration guide](https://developers.openai.com/siwc/token-sharing-open-source) describes a separate flow for local apps.
 
@@ -72,7 +72,7 @@ Without it, turns call Anthropic and OpenAI directly. With it, calls made with a
 1. Create a gateway in the Cloudflare dashboard under **AI** → **AI Gateway**, and a token for it with **Create token for this gateway**.
 2. Set `AI_GATEWAY_URL` to `https://gateway.ai.cloudflare.com/v1/<account-id>/<gateway-id>` and `AI_GATEWAY_TOKEN` to the token, in both the web and Trigger.dev environments.
 
-Multibox asks the gateway not to cache, because a turn must never get another request's reply, and not to retry, because the harness retries itself. It also asks it not to store request and response bodies, because they hold users' code. Leave the gateway's caching off.
+Kael asks the gateway not to cache, because a turn must never get another request's reply, and not to retry, because the harness retries itself. It also asks it not to store request and response bodies, because they hold users' code. Leave the gateway's caching off.
 
 ### GitHub App
 
@@ -102,7 +102,7 @@ The first line is `MULTIBOX_SERVER_JWT_PRIVATE_KEY`. The second is `MULTIBOX_SER
 Register an OAuth app and set the client ID and secret it returns:
 
 ```bash
-boat app create "Multibox" --redirect-uri https://<your-app>/api/boat/callback
+boat app create "Kael" --redirect-uri https://<your-app>/api/boat/callback
 ```
 
 Each user connects their own Boat account in Settings → Sandboxes. There is no machine image to build. Saved setup snapshots need a paid Boat plan; on the trial, machines start from Boat's stock image.
@@ -122,7 +122,7 @@ Use the Workers Paid plan. Workers Free allows 10 ms of CPU time and 50 subreque
 Deploy in this order, so each part finds what it depends on:
 
 ```bash
-pnpm --filter @multibox/backend run deploy
+pnpm --filter @kael/backend run deploy
 pnpm --filter web run trigger:deploy
 ```
 
@@ -143,7 +143,7 @@ The Worker is served on its `workers.dev` address until you add a custom domain 
 
 | Kind | Name | Value |
 | --- | --- | --- |
-| Secret | `CONVEX_DEPLOY_KEY` | `pnpm --filter @multibox/backend exec convex deployment token create github-actions-deploy --prod` |
+| Secret | `CONVEX_DEPLOY_KEY` | `pnpm --filter @kael/backend exec convex deployment token create github-actions-deploy --prod` |
 | Secret | `TRIGGER_ACCESS_TOKEN` | A Trigger.dev personal access token |
 | Secret | `CLOUDFLARE_API_TOKEN` | An account token with Workers Scripts Write, Account Settings Read and Workers Tail Read on the account, and Workers Routes Write, Zone Read and DNS Write on the app's zone |
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | The account that holds the Worker |
@@ -155,7 +155,7 @@ Worker secrets are not part of the workflow: they carry over between deploys, so
 
 ## Failure alerts
 
-Multibox reports failures through Cloudflare Workers Logs and Trigger.dev alerts, with no other service.
+Kael reports failures through Cloudflare Workers Logs and Trigger.dev alerts, with no other service.
 
 - **Server errors.** Every API response with a 5xx status writes an `ERROR` log line with its method, path and full cause, such as `POST /api/github/webhook failed with 500`. Find them in the Worker's Workers Logs in the Cloudflare dashboard, by searching for `failed with 5`. Expected 4xx answers are not logged.
 - **The `health` task.** Every 15 minutes in production, this Trigger.dev task fails when the site does not answer `GET /` with 200, or when, in the last 60 minutes, at least 5 agent runs failed, on at least 3 threads, and they were at least half of the runs that finished. Its error message gives the numbers. A single failed run is not an alert, because many failures are the user's own, such as a revoked model key. Set `MULTIBOX_WEB_URL` to the app's public URL in the Trigger.dev production environment so the task checks the site; without it, it checks only runs.

@@ -1,6 +1,6 @@
-import { Button } from "@multibox/ui/components/button";
+import { Button } from "@kael/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Check, Copy } from "@multibox/ui/components/icons";
+import { ArrowUpRight, Check, Copy } from "@kael/ui/components/icons";
 import { useEffect, useState } from "react";
 
 import { OpenAILogo } from "#/components/icons/openai-logo";
@@ -96,7 +96,7 @@ export function ChatGPTLogin({ device, disabled, hint }: { device: boolean; disa
       {typeof step === "string" ? (
         <>
           <h3 className="text-sm font-medium">Connect ChatGPT through Codex</h3>
-          <p>Multibox encrypts and stores your Codex credentials. Cloud agents send prompts and files to OpenAI and can use your plan or credits until you disconnect.</p>
+          <p>Kael encrypts and stores your Codex credentials. Cloud agents send prompts and files to OpenAI and can use your plan or credits until you disconnect.</p>
           <p className="text-muted-foreground">Enable device code login in ChatGPT security settings.</p>
           <div className="flex items-center gap-2">
             <Button type="button" size="sm" disabled={step === "starting"} onClick={() => void start()}>

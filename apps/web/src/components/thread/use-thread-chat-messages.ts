@@ -1,11 +1,11 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { mergePersistedAssistantParts } from "@multibox/shared/assistant-parts";
+import { api } from "@kael/backend/convex/_generated/api";
+import { mergePersistedAssistantParts } from "@kael/shared/assistant-parts";
 import {
   firstUserMessageForTitle,
   MAX_THREAD_TITLE_ATTEMPTS,
   threadTitleRetryDelayMs,
-} from "@multibox/shared/thread-title";
+} from "@kael/shared/thread-title";
 import type { UIMessage } from "ai";
 import { useQuery } from "convex/react";
 import { useEffect, useMemo, useState } from "react";

@@ -1,12 +1,12 @@
-# Multibox
+# Kael
 
-Multibox is a bring-your-own-key cloud coding agent platform with web and mobile clients. Multibox's own model loop runs each turn in a Trigger.dev worker and calls its tools in that thread's own VM, on Boat, or on Sail, BoxCompute or Bruny with the user's own key ([ADR 0015](docs/adr/0015-sail-sandboxes.md), [ADR 0016](docs/adr/0016-boxcompute-and-bruny-sandboxes.md)); Convex holds the live read model. The web app is a Cloudflare Worker, so server code must run on Workers ([ADR 0013](docs/adr/0013-web-on-cloudflare-workers.md)).
+Kael is a bring-your-own-key cloud coding agent platform with web and mobile clients. Kael's own model loop runs each turn in a Trigger.dev worker and calls its tools in that thread's own VM, on Boat, or on Sail, BoxCompute or Bruny with the user's own key ([ADR 0015](docs/adr/0015-sail-sandboxes.md), [ADR 0016](docs/adr/0016-boxcompute-and-bruny-sandboxes.md)); Convex holds the live read model. The web app is a Cloudflare Worker, so server code must run on Workers ([ADR 0013](docs/adr/0013-web-on-cloudflare-workers.md)).
 
 Work is done when `pnpm check` (lint, types, comment ban, import boundaries) and `pnpm test` pass.
 
 ## Naming
 
-Multibox is becoming Kael ([kael.computer](https://kael.computer)). Read [BRAND_LEXICON.md](BRAND_LEXICON.md) before naming anything a user sees: CLI commands, SDK methods, config keys, UI strings, docs or error messages. Use its terms with its meanings, pair each with its plain meaning in help and errors, and follow its rules for renaming code identifiers and persisted names.
+Kael was called Multibox until December 2026 ([kael.computer](https://kael.computer)). Names that existing data, deployments or installed apps depend on still say `multibox`: Trigger.dev task ids, `MULTIBOX_*` environment variables, storage keys, sandbox labels, `.multibox/` paths, the mobile bundle id and URL scheme, and `providerMetadata.multibox`. Rename those only with a migration. Read [BRAND_LEXICON.md](BRAND_LEXICON.md) before naming anything a user sees: CLI commands, SDK methods, config keys, UI strings, docs or error messages. Use its terms with its meanings, pair each with its plain meaning in help and errors, and follow its rules for renaming code identifiers and persisted names.
 
 ## Pull requests
 

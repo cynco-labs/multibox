@@ -12,11 +12,11 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@multibox/ui/components",
-    "utils": "@multibox/ui/lib/utils",
-    "hooks": "@multibox/ui/hooks",
-    "lib": "@multibox/ui/lib",
-    "ui": "@multibox/ui/components"
+    "components": "@kael/ui/components",
+    "utils": "@kael/ui/lib/utils",
+    "hooks": "@kael/ui/hooks",
+    "lib": "@kael/ui/lib",
+    "ui": "@kael/ui/components"
   },
   "menuColor": "default",
   "menuAccent": "subtle",

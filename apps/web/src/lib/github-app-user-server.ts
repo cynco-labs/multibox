@@ -59,7 +59,7 @@ export class GithubAppUserOAuth extends Context.Service<GithubAppUserOAuth, {
   exchangeCode(code: string, redirectUri: string): Effect.Effect<GithubUserTokenPair, GithubConnectionError | GithubRequestError>;
   refresh(refreshToken: string): Effect.Effect<GithubUserTokenPair, GithubConnectionError | GithubRequestError | GithubRefreshRejected>;
   revoke(accessToken: string, scope: GithubRevocation): Effect.Effect<void, GithubConnectionError | GithubRequestError>;
-}>()("@multibox/web/lib/github-app-user-server/GithubAppUserOAuth") {
+}>()("@kael/web/lib/github-app-user-server/GithubAppUserOAuth") {
   static readonly layer = Layer.effect(GithubAppUserOAuth, Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
     const clientId = yield* optionalEnv("GITHUB_APP_CLIENT_ID");
@@ -88,7 +88,7 @@ export class GithubAppUserOAuth extends Context.Service<GithubAppUserOAuth, {
       if (!refresh_token || !expires_in || !refresh_token_expires_in) {
         return yield* new GithubTokenRejected({
           code: "non_expiring",
-          message: "Turn on \"Expire user authorization tokens\" for the Multibox GitHub App, then connect GitHub again.",
+          message: "Turn on \"Expire user authorization tokens\" for the Kael GitHub App, then connect GitHub again.",
         });
       }
       const now = yield* Clock.currentTimeMillis;

@@ -1,4 +1,4 @@
-import { threadArtifactsDir } from "@multibox/shared/workspace-artifacts";
+import { threadArtifactsDir } from "@kael/shared/workspace-artifacts";
 
 export const MAX_PR_SCREENSHOTS = 6;
 export const MAX_PR_SCREENSHOT_BYTES = 5 * 1024 * 1024;

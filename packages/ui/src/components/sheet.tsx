@@ -3,9 +3,9 @@
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 
-import { cn } from "@multibox/ui/lib/utils"
-import { Button } from "@multibox/ui/components/button"
-import { X } from "@multibox/ui/components/icons"
+import { cn } from "@kael/ui/lib/utils"
+import { Button } from "@kael/ui/components/button"
+import { X } from "@kael/ui/components/icons"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />

@@ -1,6 +1,6 @@
 # ADR 0003: Run streaming and forks
 
-**Status:** Accepted. Turns run Multibox's own harness in the worker ([ADR 0011](0011-own-harness-outside-the-vm.md)).
+**Status:** Accepted. Turns run Kael's own harness in the worker ([ADR 0011](0011-own-harness-outside-the-vm.md)).
 
 ## Decisions
 

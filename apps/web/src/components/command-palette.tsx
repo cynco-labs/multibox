@@ -5,9 +5,9 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@multibox/ui/components/command";
-import { Dialog, DialogContent, DialogTitle } from "@multibox/ui/components/dialog";
-import { Chat, Compose, Settings } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/command";
+import { Dialog, DialogContent, DialogTitle } from "@kael/ui/components/dialog";
+import { Chat, Compose, Settings } from "@kael/ui/components/icons";
 import { useState, type KeyboardEvent } from "react";
 
 export type CommandPaletteThread = {

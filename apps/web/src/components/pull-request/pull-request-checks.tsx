@@ -1,5 +1,5 @@
-import { cn } from "@multibox/ui/lib/utils";
-import { Check, ChevronDown, CircleAlert, CircleCheck, Clock, ExternalLink, Minus } from "@multibox/ui/components/icons";
+import { cn } from "@kael/ui/lib/utils";
+import { Check, ChevronDown, CircleAlert, CircleCheck, Clock, ExternalLink, Minus } from "@kael/ui/components/icons";
 import { useState } from "react";
 
 import type { GithubPullRequestCheckView } from "#/lib/github-api";

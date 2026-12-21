@@ -1,9 +1,9 @@
-import { threadApi } from "@multibox/shared/web-api";
-import type { ThreadGitStatus } from "@multibox/backend/convex/lib/gitStatus";
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { Button } from "@multibox/ui/components/button";
-import { ButtonGroup } from "@multibox/ui/components/button-group";
+import { threadApi } from "@kael/shared/web-api";
+import type { ThreadGitStatus } from "@kael/backend/convex/lib/gitStatus";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { Button } from "@kael/ui/components/button";
+import { ButtonGroup } from "@kael/ui/components/button-group";
 import {
   Dialog,
   DialogContent,
@@ -11,15 +11,15 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@multibox/ui/components/dialog";
+} from "@kael/ui/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { Textarea } from "@multibox/ui/components/textarea";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/dropdown-menu";
+import { Textarea } from "@kael/ui/components/textarea";
+import { cn } from "@kael/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "convex/react";
 import {
@@ -33,7 +33,7 @@ import {
   GitPullRequest,
   Loader,
   X,
-} from "@multibox/ui/components/icons";
+} from "@kael/ui/components/icons";
 import type { ElementType } from "react";
 import { useMemo, useState } from "react";
 
@@ -45,7 +45,7 @@ import {
   threadGitActionLabels,
   threadGitActions,
   type ThreadGitAction,
-} from "@multibox/backend/convex/lib/threadGitActions";
+} from "@kael/backend/convex/lib/threadGitActions";
 import {
   threadGitStatusQueryKey,
   useThreadGitStatus,

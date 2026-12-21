@@ -34,7 +34,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Deploy Convex
-        run: pnpm --filter @multibox/backend exec convex deploy --yes
+        run: pnpm --filter @kael/backend exec convex deploy --yes
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
 

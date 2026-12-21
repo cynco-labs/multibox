@@ -1,4 +1,4 @@
-import { MOBILE_AUTH_REDIRECT_URI } from "@multibox/shared/web-api";
+import { MOBILE_AUTH_REDIRECT_URI } from "@kael/shared/web-api";
 import { Clock, Context, Deferred, Duration, Effect, Layer, Option, Redacted, Ref, Schema, Semaphore, Stream, SubscriptionRef } from "effect";
 import { HttpClientRequest } from "effect/http";
 
@@ -16,7 +16,7 @@ const JwtExpiry = Schema.StringFromBase64Url.pipe(
   Schema.decodeTo(Schema.fromJsonString(Schema.Struct({ exp: Schema.Finite }))),
 );
 
-export class MobileSession extends Schema.Class<MobileSession>("@multibox/mobile/auth/MobileSession")({
+export class MobileSession extends Schema.Class<MobileSession>("@kael/mobile/auth/MobileSession")({
   accessToken: Schema.RedactedFromValue(Schema.NonEmptyString),
   refreshToken: Schema.RedactedFromValue(Schema.NonEmptyString),
   organizationId: Schema.optionalKey(Schema.String),
@@ -76,7 +76,7 @@ export class Session extends Context.Service<Session, {
   readonly signIn: Effect.Effect<void>;
   readonly signOut: Effect.Effect<void>;
   readonly forget: Effect.Effect<void>;
-}>()("@multibox/mobile/auth/Session") {
+}>()("@kael/mobile/auth/Session") {
   static readonly layer = Layer.effect(Session, Effect.gen(function* () {
     const storage = yield* SecureStorage;
     const browser = yield* AuthBrowser;

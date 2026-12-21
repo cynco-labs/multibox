@@ -11,7 +11,7 @@ export class AuthBrowserError extends Schema.TaggedError<AuthBrowserError>()("Au
 
 export class AuthBrowser extends Context.Service<AuthBrowser, {
   openAuthSession(url: string, redirectUri: string): Effect.Effect<Option.Option<string>, AuthBrowserError>;
-}>()("@multibox/mobile/auth/AuthBrowser") {
+}>()("@kael/mobile/auth/AuthBrowser") {
   static readonly layer = Layer.sync(AuthBrowser)(() => {
     WebBrowser.maybeCompleteAuthSession();
     return AuthBrowser.of({

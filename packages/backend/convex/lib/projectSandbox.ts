@@ -6,7 +6,7 @@ import {
   SANDBOX_HOME,
   Sandboxes,
   type SandboxSession,
-} from "@multibox/agent/sandbox";
+} from "@kael/agent/sandbox";
 import { Effect, Schema } from "effect";
 
 import type { ActionContext } from "./action";

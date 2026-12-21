@@ -17,5 +17,5 @@
 ## Rejected
 
 - Turns in a Durable Object per thread, or in Workflows: it would rewrite the runner, streaming, Stop and hand-over ([ADR 0011](0011-own-harness-outside-the-vm.md)) with no gain for users while Trigger.dev's limits and cost are not a problem.
-- Machines on Cloudflare Containers through the Sandbox SDK: it has no desktop or Chrome, restores only files after sleep where Boat resumes processes, has no forks, and moves compute cost from each user's Boat account to Multibox ([ADR 0001](0001-boat-sandboxes-and-lifecycle.md)).
+- Machines on Cloudflare Containers through the Sandbox SDK: it has no desktop or Chrome, restores only files after sleep where Boat resumes processes, has no forks, and moves compute cost from each user's Boat account to Kael ([ADR 0001](0001-boat-sandboxes-and-lifecycle.md)).
 - Nitro's `cloudflare_module` preset: it builds a Worker, but deploying its output means Wrangler.

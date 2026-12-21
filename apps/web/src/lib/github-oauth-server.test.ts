@@ -21,7 +21,7 @@ function githubLayer(fetchMock: typeof fetch) {
   );
 }
 
-describe("Multibox GitHub App installation access", () => {
+describe("Kael GitHub App installation access", () => {
   it.effect("accepts GitHub's PKCS#1 key and returns install or configure actions", () => {
     const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = urlOf(input) ?? "";

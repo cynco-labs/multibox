@@ -1,6 +1,6 @@
-import { threadApi } from "@multibox/shared/web-api";
+import { threadApi } from "@kael/shared/web-api";
 import { fetchJson } from "#/lib/fetch-json";
-import { encodeThreadDiffScope, type ThreadDiffScope } from "@multibox/shared/thread-diff";
+import { encodeThreadDiffScope, type ThreadDiffScope } from "@kael/shared/thread-diff";
 import type { ThreadDiff, ThreadDiffRead, ThreadGitFileDiff } from "#/lib/thread-git-status-server";
 
 export async function fetchThreadGitFileDiff(options: {

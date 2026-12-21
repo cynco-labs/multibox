@@ -1,4 +1,4 @@
-import { pathBasename } from "@multibox/shared/tool-parts";
+import { pathBasename } from "@kael/shared/tool-parts";
 import type { DynamicToolUIPart, ToolUIPart } from "ai";
 import type { BundledLanguage } from "shiki";
 

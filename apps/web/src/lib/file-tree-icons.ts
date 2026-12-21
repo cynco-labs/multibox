@@ -1,11 +1,11 @@
-import { chevronDown, type IconShape } from "@multibox/ui/lib/icon-shapes";
+import { chevronDown, type IconShape } from "@kael/ui/lib/icon-shapes";
 import type { FileTreeIconConfig } from "@pierre/trees";
 
 import { FILE_ICONS, fileTint, ICON_BY_EXTENSION, ICON_BY_NAME, type FileIconName } from "./file-icons";
 import { shapePaths } from "./icon-markup";
 
 const CHEVRON = "multibox-chevron";
-const symbolId = (name: string) => `multibox-file-${name}`;
+const symbolId = (name: string) => `kael-file-${name}`;
 const symbol = (id: string, shape: IconShape, color: string) => `<symbol id="${id}" viewBox="0 0 16 16">${shapePaths(shape, color)}</symbol>`;
 const rules = (icons: Map<string, FileIconName>) => Object.fromEntries([...icons].map(([key, name]) => [key, symbolId(name)]));
 

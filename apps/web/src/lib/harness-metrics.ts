@@ -1,5 +1,5 @@
-import type { AgentRunMetric } from "@multibox/backend/convex/lib/modelScorecard";
-import { isMachineToolOutput } from "@multibox/shared/deferred-tool-content";
+import type { AgentRunMetric } from "@kael/backend/convex/lib/modelScorecard";
+import { isMachineToolOutput } from "@kael/shared/deferred-tool-content";
 import type { UIMessage } from "ai";
 
 import type { AgentTaskOptions } from "#/lib/trigger-agent-contract";

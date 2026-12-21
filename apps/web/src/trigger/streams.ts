@@ -1,4 +1,4 @@
-import { deferMachineToolOutput, type DeferredToolSource } from "@multibox/shared/deferred-tool-content";
+import { deferMachineToolOutput, type DeferredToolSource } from "@kael/shared/deferred-tool-content";
 import { streams } from "@trigger.dev/sdk";
 import type { UIMessageChunk } from "ai";
 import { Context, Effect, Layer, Schema } from "effect";
@@ -119,7 +119,7 @@ export class AgentStreamError extends Schema.TaggedError<AgentStreamError>()("Ag
 export class AgentUIStream extends Context.Service<AgentUIStream, {
   append(chunk: UIMessageChunk): Effect.Effect<void, AgentStreamError>;
   pipe(stream: ReadableStream<UIMessageChunk>): Effect.Effect<void, AgentStreamError>;
-}>()("@multibox/web/trigger/streams/AgentUIStream") {
+}>()("@kael/web/trigger/streams/AgentUIStream") {
   static readonly layer = Layer.succeed(AgentUIStream, AgentUIStream.of({
     append: (chunk) => {
       const next = stripReasoningMetadata(chunk);

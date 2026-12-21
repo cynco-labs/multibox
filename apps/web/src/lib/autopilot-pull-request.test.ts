@@ -2,7 +2,7 @@ import { vi } from "vite-plus/test";
 
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";

@@ -1,6 +1,6 @@
-import { hasFinalToolState } from "@multibox/shared/assistant-parts";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { isToolUIPart } from "@multibox/shared/ui-message-parts";
+import { hasFinalToolState } from "@kael/shared/assistant-parts";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { isToolUIPart } from "@kael/shared/ui-message-parts";
 import type { UIMessage } from "ai";
 
 export type StoredMessageRow = Pick<

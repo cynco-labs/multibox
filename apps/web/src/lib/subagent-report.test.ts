@@ -1,4 +1,4 @@
-import type { SubagentSummary } from "@multibox/backend/convex/lib/subagent";
+import type { SubagentSummary } from "@kael/backend/convex/lib/subagent";
 import { describe, expect, it } from "vite-plus/test";
 
 import { formatSubagents, subagentReportText } from "./subagent-report";

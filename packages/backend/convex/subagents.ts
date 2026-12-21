@@ -4,7 +4,7 @@ import {
   MAX_SUBAGENTS_PER_THREAD,
   subagentDepth,
   subagentLabel,
-} from "@multibox/shared/subagent";
+} from "@kael/shared/subagent";
 import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 

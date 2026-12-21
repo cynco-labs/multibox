@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { it } from "@effect/vitest";
-import type { PatchOperation } from "@multibox/shared/patch";
+import type { PatchOperation } from "@kael/shared/patch";
 import { Effect } from "effect";
 import { describe, expect, vi } from "vite-plus/test";
 

@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { Effect } from "effect";
 
 import { ApiError, loadThread } from "#/lib/api-route-server";

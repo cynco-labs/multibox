@@ -13,7 +13,7 @@ export class Preferences extends Context.Service<Preferences, {
   setThemePreference(preference: ThemePreference): Effect.Effect<void, KeyValueStore.KeyValueStoreError>;
   readonly diffWrap: Effect.Effect<boolean, KeyValueStore.KeyValueStoreError>;
   setDiffWrap(wrap: boolean): Effect.Effect<void, KeyValueStore.KeyValueStoreError>;
-}>()("@multibox/mobile/storage/Preferences") {
+}>()("@kael/mobile/storage/Preferences") {
   static readonly layer = Layer.effect(Preferences, Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
     return Preferences.of({

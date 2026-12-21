@@ -6,9 +6,9 @@ vi.mock("@trigger.dev/sdk", () => ({
   tasks: { trigger: vi.fn(async () => ({ id: "run-1" })) },
 }));
 
-import { turnSnapshotCommand } from "@multibox/agent";
-import { Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@multibox/agent/sandbox";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
+import { turnSnapshotCommand } from "@kael/agent";
+import { Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@kael/agent/sandbox";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { describe, expect, it } from "@effect/vitest";
 import { tasks } from "@trigger.dev/sdk";
 import { getFunctionName, type FunctionReference } from "convex/server";

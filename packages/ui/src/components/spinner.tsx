@@ -1,5 +1,5 @@
-import { cn } from "@multibox/ui/lib/utils"
-import { Loader } from "@multibox/ui/components/icons"
+import { cn } from "@kael/ui/lib/utils"
+import { Loader } from "@kael/ui/components/icons"
 
 function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
   return (

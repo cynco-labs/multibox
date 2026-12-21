@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { createThreadFeatureBranch, DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
+import { createThreadFeatureBranch, DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { UIMessage } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";

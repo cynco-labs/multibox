@@ -1,4 +1,4 @@
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { memo, useMemo } from "react";
 

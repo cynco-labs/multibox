@@ -1,12 +1,12 @@
-import { activeRun } from "@multibox/shared/thread-run";
+import { activeRun } from "@kael/shared/thread-run";
 import "@tanstack/react-start/server-only";
 
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { catalogModel, PROVIDER_LABELS, selectAgentReasoningEffort } from "@multibox/backend/convex/lib/agentModels";
-import type { AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
-import { machineOwnerId } from "@multibox/backend/convex/lib/subagent";
-import { r2KeyOf, stripMultiboxMetadata } from "@multibox/shared/prompt-file-part";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { catalogModel, PROVIDER_LABELS, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
+import type { AgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import { machineOwnerId } from "@kael/backend/convex/lib/subagent";
+import { r2KeyOf, stripKaelMetadata } from "@kael/shared/prompt-file-part";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
 import type { UIMessage } from "ai";
 import { ConvexError } from "convex/values";
@@ -94,8 +94,8 @@ const refreshR2FileUrlsForMessages = Effect.fnUntraced(function* (messages: Read
     ...message,
     parts: message.parts.map((part) => {
       const key = part.type === "file" ? r2KeyOf(part) : undefined;
-      if (!key || part.type !== "file") return stripMultiboxMetadata(part);
-      return stripMultiboxMetadata({ ...part, url: urls.get(key) ?? part.url });
+      if (!key || part.type !== "file") return stripKaelMetadata(part);
+      return stripKaelMetadata({ ...part, url: urls.get(key) ?? part.url });
     }),
   }));
 });

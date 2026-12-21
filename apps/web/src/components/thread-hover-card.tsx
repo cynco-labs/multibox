@@ -1,14 +1,14 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { catalogModel } from "@multibox/backend/convex/lib/agentModels";
-import type { GithubPullRequestSummary } from "@multibox/backend/convex/lib/gitStatus";
-import { storedAgentProvider } from "@multibox/backend/convex/lib/projectSettings";
-import type { ThreadListRow } from "@multibox/backend/convex/lib/threadListRow";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
-import { SANDBOX_BACKEND_LABELS, threadSandboxBackend } from "@multibox/shared/sandbox-backends";
-import { HoverCard, HoverCardContent, type HoverCardHandle } from "@multibox/ui/components/hover-card";
+import { api } from "@kael/backend/convex/_generated/api";
+import { catalogModel } from "@kael/backend/convex/lib/agentModels";
+import type { GithubPullRequestSummary } from "@kael/backend/convex/lib/gitStatus";
+import { storedAgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import type { ThreadListRow } from "@kael/backend/convex/lib/threadListRow";
+import { formatRelativeTime } from "@kael/shared/relative-time";
+import { SANDBOX_BACKEND_LABELS, threadSandboxBackend } from "@kael/shared/sandbox-backends";
+import { HoverCard, HoverCardContent, type HoverCardHandle } from "@kael/ui/components/hover-card";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { Folder, Sailboat } from "@multibox/ui/components/icons";
+import { Folder, Sailboat } from "@kael/ui/components/icons";
 import { useRef } from "react";
 
 import { UserAvatar } from "#/components/auth/user-avatar";

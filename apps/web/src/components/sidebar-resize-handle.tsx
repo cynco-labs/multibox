@@ -1,4 +1,4 @@
-import { useSidebar } from "@multibox/ui/components/sidebar";
+import { useSidebar } from "@kael/ui/components/sidebar";
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 const STORAGE_KEY = "multibox.sidebarWidth";

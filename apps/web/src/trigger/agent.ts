@@ -12,15 +12,15 @@ import {
   subagentInstructions,
   type HarnessModel,
   type LoopUsage,
-} from "@multibox/agent";
-import { BoatCredentials, keepSandboxAwake, SANDBOX_HOME, SandboxApiKeys, type SandboxError, Sandboxes, writeSandboxFile, type SandboxSession } from "@multibox/agent/sandbox";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { MAX_RUN_RECOVERIES } from "@multibox/backend/convex/lib/agentRun";
-import type { RunOutcome } from "@multibox/backend/convex/lib/autopilot";
-import { MAX_CREW_THREADS } from "@multibox/backend/convex/lib/pilot";
-import { getAssistantRunCost, getAssistantRunUsage } from "@multibox/shared/assistant-message-metadata";
-import { deferMachineToolContent } from "@multibox/shared/deferred-tool-content";
-import { threadArtifactsDir } from "@multibox/shared/workspace-artifacts";
+} from "@kael/agent";
+import { BoatCredentials, keepSandboxAwake, SANDBOX_HOME, SandboxApiKeys, type SandboxError, Sandboxes, writeSandboxFile, type SandboxSession } from "@kael/agent/sandbox";
+import { api } from "@kael/backend/convex/_generated/api";
+import { MAX_RUN_RECOVERIES } from "@kael/backend/convex/lib/agentRun";
+import type { RunOutcome } from "@kael/backend/convex/lib/autopilot";
+import { MAX_CREW_THREADS } from "@kael/backend/convex/lib/pilot";
+import { getAssistantRunCost, getAssistantRunUsage } from "@kael/shared/assistant-message-metadata";
+import { deferMachineToolContent } from "@kael/shared/deferred-tool-content";
+import { threadArtifactsDir } from "@kael/shared/workspace-artifacts";
 import { idempotencyKeys, runs, task, tasks } from "@trigger.dev/sdk";
 import type { FunctionReturnType } from "convex/server";
 import type { ToolSet, UIMessage } from "ai";

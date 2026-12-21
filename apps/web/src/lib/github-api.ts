@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Option, Redacted, Schema, Stream } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
-import { MULTIBOX_REVIEW_MARKER } from "@multibox/backend/convex/lib/autopilot";
+import { MULTIBOX_REVIEW_MARKER } from "@kael/backend/convex/lib/autopilot";
 
 export interface GithubOAuthRepository {
   id: number;
@@ -674,7 +674,7 @@ export class GithubApi extends Context.Service<GithubApi, {
     user: { firstName?: string | null; lastName?: string | null; email?: string | null },
     token: Token,
   ): Effect.Effect<GithubUserIdentity, GithubConnectionError | GithubRequestError>;
-}>()("@multibox/web/lib/github-api/GithubApi") {
+}>()("@kael/web/lib/github-api/GithubApi") {
   static readonly layer = Layer.effect(GithubApi, Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
 

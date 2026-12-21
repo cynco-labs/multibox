@@ -2,7 +2,7 @@ import { vi } from "vite-plus/test";
 
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 
-import { CREW_TOOL_NAMES } from "@multibox/shared/agent-contract";
+import { CREW_TOOL_NAMES } from "@kael/shared/agent-contract";
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 

@@ -1,4 +1,4 @@
-import { GitBranch, GitBranchPlus } from "@multibox/ui/components/icons";
+import { GitBranch, GitBranchPlus } from "@kael/ui/components/icons";
 
 import { ghostPickerClassName } from "#/components/new-thread/new-thread-canvas";
 

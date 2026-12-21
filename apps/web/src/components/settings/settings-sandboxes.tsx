@@ -1,5 +1,5 @@
-import type { api } from "@multibox/backend/convex/_generated/api";
-import type { SandboxRetentionDays } from "@multibox/backend/convex/lib/userPreferences";
+import type { api } from "@kael/backend/convex/_generated/api";
+import type { SandboxRetentionDays } from "@kael/backend/convex/lib/userPreferences";
 import {
   type ApiKeyBackend,
   DEFAULT_SANDBOX_BACKEND,
@@ -7,18 +7,18 @@ import {
   SANDBOX_BACKEND_LABELS,
   SANDBOX_BACKENDS,
   type SandboxBackendName,
-} from "@multibox/shared/sandbox-backends";
-import { Button } from "@multibox/ui/components/button";
+} from "@kael/shared/sandbox-backends";
+import { Button } from "@kael/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { ArrowUpRight, Key, Loader, LogOut, MoreHorizontal, Star, Trash } from "@multibox/ui/components/icons";
-import { Input } from "@multibox/ui/components/input";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/dropdown-menu";
+import { ArrowUpRight, Key, Loader, LogOut, MoreHorizontal, Star, Trash } from "@kael/ui/components/icons";
+import { Input } from "@kael/ui/components/input";
+import { cn } from "@kael/ui/lib/utils";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -54,13 +54,13 @@ const PROVIDERS: Record<SandboxBackendName, { features: readonly string[]; keyUr
     features: ["Persistent disk", "Stops when idle"],
     keyUrl: "https://app.boxcompute.ai/api-keys",
     keyHint: "Give it sandbox read, create, execute and delete access.",
-    note: "Machines live in a BoxCompute workspace named Multibox. A command runs for at most 15 minutes. BoxCompute bills you directly.",
+    note: "Machines live in a BoxCompute workspace named Kael. A command runs for at most 15 minutes. BoxCompute bills you directly.",
   },
   bruny: {
     features: ["Pauses when idle"],
     keyUrl: "https://app.bruny.dev/api-keys",
     keyHint: "Bruny needs a payment card on your account to start machines.",
-    note: "Multibox pauses idle Bruny machines so Bruny keeps them. Bruny bills you directly.",
+    note: "Kael pauses idle Bruny machines so Bruny keeps them. Bruny bills you directly.",
   },
 };
 
@@ -122,7 +122,7 @@ function ProviderMenu({
 
 function boatStatusLine(status: BoatStatus) {
   if (status.connected) return status.email ?? status.login ?? "Connected";
-  return status.revoked ? "Boat disconnected Multibox. Connect it again to keep using it." : "Not connected";
+  return status.revoked ? "Boat disconnected Kael. Connect it again to keep using it." : "Not connected";
 }
 
 function keyStatusLine(status: SandboxKeyStatus[ApiKeyBackend]) {
@@ -140,7 +140,7 @@ function DefaultBadge() {
 
 function FeatureList({ features }: { features: readonly string[] }) {
   return (
-    <ul className="mt-1.5 flex flex-wrap gap-1" aria-label="Works in Multibox">
+    <ul className="mt-1.5 flex flex-wrap gap-1" aria-label="Works in Kael">
       {features.map((feature) => (
         <li key={feature} className="rounded-[5px] border border-border/70 px-1.5 py-px text-[10.5px] leading-4 text-muted-foreground">
           {feature}
@@ -237,7 +237,7 @@ function ApiKeyForm({
           </a>
         ) : null}
         <br />
-        {note} Multibox stores the key encrypted and uses it only for your sandboxes.
+        {note} Kael stores the key encrypted and uses it only for your sandboxes.
       </p>
     </form>
   );

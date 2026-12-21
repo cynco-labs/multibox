@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 
-import { PROVIDER_LABELS } from "@multibox/backend/convex/lib/agentModels";
-import { AGENT_PROVIDERS, type AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
+import { PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
+import { AGENT_PROVIDERS, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import { Effect, Option, Schema } from "effect";
 
 import { ApiError } from "#/lib/api-route-server";

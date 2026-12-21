@@ -62,7 +62,7 @@ const exec = (command: string, chunks: OutputChunk[] = [], extra: { timeoutMs?: 
 });
 
 describe("BoxCompute paths", () => {
-  it("keeps Multibox's home on the workspace disk BoxCompute's file API can reach", () => {
+  it("keeps Kael's home on the workspace disk BoxCompute's file API can reach", () => {
     expect(workspacePath("/home/user")).toBe("/workspace/home");
     expect(workspacePath("/home/user/repo/a.ts")).toBe("/workspace/home/repo/a.ts");
     expect(workspacePath("/workspace/x/")).toBe("/workspace/x");
@@ -122,12 +122,12 @@ describe("BoxCompute provider", () => {
     expect(body.argv.slice(3)).toEqual(["multibox", writes[1]]);
   });
 
-  it("creates in the Multibox workspace, falls back to the small size a free account allows, and prepares the home", async () => {
+  it("creates in the Kael workspace, falls back to the small size a free account allows, and prepares the home", async () => {
     const sizes: string[] = [];
     const { client, requests } = fakeBoxCompute({
       "GET /me": () => Response.json({ account: { id: "a", email: null, name: null }, apiKey: { id: "k", name: "k", scopes: ["sandbox:create"], createdAt: 0, lastUsedAt: null, workspaceId: null } }),
       "GET /workspaces": () => Response.json({ workspaces: [{ id: "ws_other", name: "Personal", createdAt: 0 }] }),
-      "POST /workspaces": () => Response.json({ workspace: { id: "ws_mb", name: "Multibox", createdAt: 0 } }, { status: 201 }),
+      "POST /workspaces": () => Response.json({ workspace: { id: "ws_mb", name: "Kael", createdAt: 0 } }, { status: 201 }),
       "POST /sandboxes": async (request) => {
         const body = await request.json() as { size: string; workspaceId: string; metadata: Record<string, string> };
         sizes.push(body.size);

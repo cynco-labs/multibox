@@ -1,5 +1,5 @@
 {
-  "extends": "@multibox/config/tsconfig.base.json",
+  "extends": "@kael/config/tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true
   },

@@ -1,4 +1,4 @@
-import { ACCOUNT_DELETION_PHRASE, confirmsAccountDeletion } from "@multibox/shared/web-api";
+import { ACCOUNT_DELETION_PHRASE, confirmsAccountDeletion } from "@kael/shared/web-api";
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect, Schema } from "effect";
 

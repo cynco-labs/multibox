@@ -1,12 +1,12 @@
 import "@tanstack/react-start/server-only";
 
-import { keepSandboxAwake, Sandboxes, shellQuote } from "@multibox/agent/sandbox";
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
-import { machineOwnerId } from "@multibox/backend/convex/lib/subagent";
-import { setupSnapshotStale, THREAD_MACHINE_CONTEXT, threadMachineTarget } from "@multibox/backend/convex/lib/threadMachine";
-import { sandboxBackendOf } from "@multibox/shared/sandbox-backends";
+import { keepSandboxAwake, Sandboxes, shellQuote } from "@kael/agent/sandbox";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import type { ProjectRecord } from "@kael/backend/convex/lib/projectListRow";
+import { machineOwnerId } from "@kael/backend/convex/lib/subagent";
+import { setupSnapshotStale, THREAD_MACHINE_CONTEXT, threadMachineTarget } from "@kael/backend/convex/lib/threadMachine";
+import { sandboxBackendOf } from "@kael/shared/sandbox-backends";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
 import { Cause, Clock, Duration, Effect, Fiber } from "effect";
 

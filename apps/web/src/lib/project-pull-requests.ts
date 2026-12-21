@@ -1,4 +1,4 @@
-import { projectApi } from "@multibox/shared/web-api";
+import { projectApi } from "@kael/shared/web-api";
 import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type {

@@ -5,7 +5,7 @@ import { WorkOSClient } from "#/lib/workos-client";
 
 export const UserAgentHttpClientLayer = Layer.effect(
   HttpClient.HttpClient,
-  Effect.map(HttpClient.HttpClient, HttpClient.mapRequest(HttpClientRequest.setHeader("user-agent", "Multibox"))),
+  Effect.map(HttpClient.HttpClient, HttpClient.mapRequest(HttpClientRequest.setHeader("user-agent", "Kael"))),
 ).pipe(Layer.provide(FetchHttpClient.layer));
 
 export const ServiceClientsLayer = WorkOSClient.layer.pipe(Layer.provideMerge(UserAgentHttpClientLayer));

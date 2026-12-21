@@ -1,4 +1,4 @@
-import type { IconShape } from "@multibox/ui/lib/icon-shapes";
+import type { IconShape } from "@kael/ui/lib/icon-shapes";
 
 export function shapePaths({ line, solid }: IconShape, color: string) {
   return [

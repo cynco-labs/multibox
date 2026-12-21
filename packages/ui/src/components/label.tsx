@@ -1,4 +1,4 @@
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 import * as React from "react";
 
 function Label({ className, ...props }: React.ComponentProps<"label">) {

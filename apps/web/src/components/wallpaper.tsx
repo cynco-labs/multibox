@@ -1,5 +1,5 @@
-import type { WallpaperEffect } from "@multibox/backend/convex/lib/userPreferences";
-import { cn } from "@multibox/ui/lib/utils";
+import type { WallpaperEffect } from "@kael/backend/convex/lib/userPreferences";
+import { cn } from "@kael/ui/lib/utils";
 import { useState } from "react";
 
 const DITHER_LEVELS = "0 0.33 0.67 1";

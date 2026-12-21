@@ -1,14 +1,14 @@
-import { Button } from "@multibox/ui/components/button";
+import { Button } from "@kael/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { Skeleton } from "@multibox/ui/components/skeleton";
-import { cn } from "@multibox/ui/lib/utils";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
+} from "@kael/ui/components/dropdown-menu";
+import { Skeleton } from "@kael/ui/components/skeleton";
+import { cn } from "@kael/ui/lib/utils";
+import { formatRelativeTime } from "@kael/shared/relative-time";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -27,7 +27,7 @@ import {
   Refresh,
   Tag,
   Users,
-} from "@multibox/ui/components/icons";
+} from "@kael/ui/components/icons";
 import { lazy, startTransition, Suspense, useState } from "react";
 
 import { MessageResponse } from "#/components/ai-elements/message";
@@ -407,7 +407,7 @@ export function PullRequestDetail({
   number,
   onBack,
   backOnlyOnMobile = false,
-  onOpenInMultibox,
+  onOpenInKael,
   onFixChecks,
   fixChecksDisabled,
 }: {
@@ -415,7 +415,7 @@ export function PullRequestDetail({
   number: number;
   onBack?: () => void;
   backOnlyOnMobile?: boolean;
-  onOpenInMultibox: () => void;
+  onOpenInKael: () => void;
   onFixChecks?: (checkNames: string[]) => void;
   fixChecksDisabled?: boolean;
 }) {
@@ -485,9 +485,9 @@ export function PullRequestDetail({
               <MoreHorizontal className="size-4" aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 rounded-lg p-1 shadow-lg">
-              <DropdownMenuItem className="gap-2.5 rounded-md px-2 py-1.5 text-[13px]" disabled={detail.state !== "open"} onClick={onOpenInMultibox}>
+              <DropdownMenuItem className="gap-2.5 rounded-md px-2 py-1.5 text-[13px]" disabled={detail.state !== "open"} onClick={onOpenInKael}>
                 <ArrowUpRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                Open in Multibox
+                Open in Kael
               </DropdownMenuItem>
               <DropdownMenuSeparator className="mx-0 my-1" />
               <DropdownMenuItem className="gap-2.5 rounded-md px-2 py-1.5 text-[13px]" onClick={() => copyText(detail.headRef)}>

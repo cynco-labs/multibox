@@ -4,11 +4,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@multibox/ui/components/select";
-import { Lightbulb } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/select";
+import { Lightbulb } from "@kael/ui/components/icons";
 
-import { type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
-import { formatReasoningEffort as getCodexReasoningEffortLabel } from "@multibox/backend/convex/lib/agentModels";
+import { type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import { formatReasoningEffort as getCodexReasoningEffortLabel } from "@kael/backend/convex/lib/agentModels";
 
 export function AgentReasoningPicker({
   efforts,

@@ -1,5 +1,5 @@
-import type { CrewSummary } from "@multibox/backend/convex/lib/pilot";
-import { pilotMessageOf } from "@multibox/shared/pilot";
+import type { CrewSummary } from "@kael/backend/convex/lib/pilot";
+import { pilotMessageOf } from "@kael/shared/pilot";
 
 const MAX_REPORT_MESSAGE_CHARS = 3_000;
 const MAX_TRANSCRIPT_MESSAGE_CHARS = 4_000;

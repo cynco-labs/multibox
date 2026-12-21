@@ -1,6 +1,6 @@
 "use node";
 
-import { type SandboxError, Sandboxes } from "@multibox/agent/sandbox";
+import { type SandboxError, Sandboxes } from "@kael/agent/sandbox";
 import { v } from "convex/values";
 import { Duration, Effect, Ref } from "effect";
 

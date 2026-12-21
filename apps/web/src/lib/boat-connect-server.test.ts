@@ -85,7 +85,7 @@ describe("Boat connect", () => {
     expect(calls).toEqual([]);
   });
 
-  it("rejects a callback finished by a different Multibox user than the one who started it", async () => {
+  it("rejects a callback finished by a different Kael user than the one who started it", async () => {
     const { pending, cookie } = await start();
     const { result, calls } = await finish(`code=code-1&state=${pending.state}`, cookie, "user-2");
     if (result._tag !== "Failure") throw new Error("expected a failure");

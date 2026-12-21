@@ -1,4 +1,4 @@
-import { RATE_LIMITED } from "@multibox/shared/rate-limit";
+import { RATE_LIMITED } from "@kael/shared/rate-limit";
 import { ConvexError } from "convex/values";
 import { Effect, Schema } from "effect";
 

@@ -1,4 +1,4 @@
-import type { SandboxCommandResult } from "@multibox/agent/sandbox";
+import type { SandboxCommandResult } from "@kael/agent/sandbox";
 
 type CommandOutput = Partial<Pick<SandboxCommandResult, "stdout" | "stderr" | "output">>;
 

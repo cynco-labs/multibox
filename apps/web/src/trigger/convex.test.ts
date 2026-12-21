@@ -1,4 +1,4 @@
-import { BoatCredentials, SandboxApiKeys } from "@multibox/agent/sandbox";
+import { BoatCredentials, SandboxApiKeys } from "@kael/agent/sandbox";
 import { getFunctionName } from "convex/server";
 import { Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";

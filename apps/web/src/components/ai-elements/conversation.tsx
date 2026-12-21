@@ -2,14 +2,14 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@multibox/ui/components/tooltip";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/tooltip";
+import { cn } from "@kael/ui/lib/utils";
 import {
   MessageScroller,
   useMessageScroller,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller";
-import { ArrowDown } from "@multibox/ui/components/icons";
+import { ArrowDown } from "@kael/ui/components/icons";
 import type { ComponentProps, ReactNode, RefObject } from "react";
 import { Component, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 

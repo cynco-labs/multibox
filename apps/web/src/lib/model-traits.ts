@@ -1,4 +1,4 @@
-import type { AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
+import type { AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 
 export interface ModelTraits {
   readonly bindsThinkingToHistory: boolean;

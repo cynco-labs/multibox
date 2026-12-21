@@ -1,7 +1,7 @@
-import type { SandboxStreamSurface } from "@multibox/agent/sandbox";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { cn } from "@multibox/ui/lib/utils";
-import { Globe, Loader, Maximize, Minimize, Monitor, RotateRight } from "@multibox/ui/components/icons";
+import type { SandboxStreamSurface } from "@kael/agent/sandbox";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { cn } from "@kael/ui/lib/utils";
+import { Globe, Loader, Maximize, Minimize, Monitor, RotateRight } from "@kael/ui/components/icons";
 import { useCallback, useEffect, useState } from "react";
 
 import { useSandboxDesktop } from "./sandbox-desktop";

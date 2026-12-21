@@ -1,4 +1,4 @@
-import type { EnterBehavior, UserPreferences } from "@multibox/backend/convex/lib/userPreferences";
+import type { EnterBehavior, UserPreferences } from "@kael/backend/convex/lib/userPreferences";
 
 export type ComposerKeyBehaviors = Pick<UserPreferences, "enterBehavior" | "modEnterBehavior" | "altEnterBehavior">;
 

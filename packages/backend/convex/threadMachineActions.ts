@@ -1,6 +1,6 @@
 "use node";
 
-import { Sandboxes } from "@multibox/agent/sandbox";
+import { Sandboxes } from "@kael/agent/sandbox";
 import { type Infer, v } from "convex/values";
 import { Clock, Effect } from "effect";
 

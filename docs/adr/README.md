@@ -14,7 +14,7 @@ Each ADR keeps only what the code cannot say: why a subsystem works the way it d
 | [0008](0008-tooling-testing-and-build-configuration.md) | Tooling, testing, and build configuration |
 | [0009](0009-model-run-metrics-and-scorecards.md) | Model run metrics and scorecards |
 | [0010](0010-pilots-and-crews.md) | Pilots and crews |
-| [0011](0011-own-harness-outside-the-vm.md) | Multibox's own harness, outside the VM |
+| [0011](0011-own-harness-outside-the-vm.md) | Kael's own harness, outside the VM |
 | [0012](0012-subagents.md) | Subagents |
 | [0013](0013-web-on-cloudflare-workers.md) | Web app on Cloudflare Workers |
 | [0014](0014-rate-limits.md) | Rate limits |

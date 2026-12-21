@@ -1,4 +1,4 @@
-import { MOBILE_AUTH_REDIRECT_URI } from "@multibox/shared/web-api";
+import { MOBILE_AUTH_REDIRECT_URI } from "@kael/shared/web-api";
 import { createFileRoute } from "@tanstack/react-router";
 import type { WorkOS } from "@workos-inc/node";
 import { Effect, Option, Schema } from "effect";

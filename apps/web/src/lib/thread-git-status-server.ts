@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { shellQuote } from "@multibox/agent/sandbox";
+import { shellQuote } from "@kael/agent/sandbox";
 import {
   attachGitNumstat,
   classifyGitStatus,
@@ -8,9 +8,9 @@ import {
   parseGitStatusPorcelainV2,
   type GithubPullRequestSummary,
   type ThreadGitStatus,
-} from "@multibox/backend/convex/lib/gitStatus";
+} from "@kael/backend/convex/lib/gitStatus";
 
-import { turnSnapshotRefPrefix, type ThreadDiffCommit, type ThreadDiffScope, type ThreadDiffTurn } from "@multibox/shared/thread-diff";
+import { turnSnapshotRefPrefix, type ThreadDiffCommit, type ThreadDiffScope, type ThreadDiffTurn } from "@kael/shared/thread-diff";
 import { Clock, Effect, Redacted, Schema } from "effect";
 
 import { SandboxGitError, type SandboxRepo } from "#/lib/sandbox-git-server";

@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { Sandboxes, shellQuote } from "@multibox/agent/sandbox";
+import { Sandboxes, shellQuote } from "@kael/agent/sandbox";
 import { Effect } from "effect";
 
 import { ApiError } from "#/lib/api-route-server";

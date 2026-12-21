@@ -1,5 +1,5 @@
-import { autopilotStatus, type AutopilotState } from "@multibox/backend/convex/lib/autopilot";
-import type { ThreadGitStatus } from "@multibox/backend/convex/lib/gitStatus";
+import { autopilotStatus, type AutopilotState } from "@kael/backend/convex/lib/autopilot";
+import type { ThreadGitStatus } from "@kael/backend/convex/lib/gitStatus";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,9 +8,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { threadApi } from "@multibox/shared/web-api";
-import { Check, Diff, ExternalLink, Eye, MoreHorizontal, Refresh } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/dropdown-menu";
+import { threadApi } from "@kael/shared/web-api";
+import { Check, Diff, ExternalLink, Eye, MoreHorizontal, Refresh } from "@kael/ui/components/icons";
 
 import { fetchJson } from "#/lib/fetch-json";
 import { resolveThreadBranchLabel, useThreadGitStatus } from "#/lib/thread-git-status-query";

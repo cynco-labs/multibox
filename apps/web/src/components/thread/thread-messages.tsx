@@ -1,23 +1,23 @@
-import type { GitChangedFile } from "@multibox/backend/convex/lib/gitStatus";
-import { isAutopilotWakeMetadata } from "@multibox/backend/convex/lib/autopilot";
-import { pilotMessageOf } from "@multibox/shared/pilot";
-import { subagentLabel, subagentMessageOf } from "@multibox/shared/subagent";
+import type { GitChangedFile } from "@kael/backend/convex/lib/gitStatus";
+import { isAutopilotWakeMetadata } from "@kael/backend/convex/lib/autopilot";
+import { pilotMessageOf } from "@kael/shared/pilot";
+import { subagentLabel, subagentMessageOf } from "@kael/shared/subagent";
 import { CrewReportCard } from "#/components/pilot/crew-report-card";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@multibox/ui/components/collapsible";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/collapsible";
+import { cn } from "@kael/ui/lib/utils";
 import {
   getToolName,
   isFileUIPart,
   isReasoningUIPart,
   isTextUIPart,
   isToolUIPart,
-} from "@multibox/shared/ui-message-parts";
+} from "@kael/shared/ui-message-parts";
 import type { UIMessage } from "ai";
-import { ChevronDown, Search } from "@multibox/ui/components/icons";
+import { ChevronDown, Search } from "@kael/ui/components/icons";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 
 import {
@@ -46,10 +46,10 @@ import {
   getAssistantRunCost,
   getAssistantRunUsage,
   readAssistantRunMetadata,
-} from "@multibox/shared/assistant-message-metadata";
+} from "@kael/shared/assistant-message-metadata";
 import type { EarlierMessages } from "#/lib/thread-messages-query";
-import { readMachineToolPart } from "@multibox/shared/machine-tool-parts";
-import { fileSizeOf, isPromptAttachment } from "@multibox/shared/prompt-file-part";
+import { readMachineToolPart } from "@kael/shared/machine-tool-parts";
+import { fileSizeOf, isPromptAttachment } from "@kael/shared/prompt-file-part";
 import {
   AwaitingAgentIndicator,
   ForkedFromNotice,
@@ -75,8 +75,8 @@ import {
 } from "#/components/ai-elements/tool";
 import type { ToolPart } from "#/lib/tool-parts";
 import { useUserPreferences } from "#/lib/user-preferences";
-import { COMPACTION_PART } from "@multibox/shared/assistant-parts";
-import { toolKind } from "@multibox/shared/tool-parts";
+import { COMPACTION_PART } from "@kael/shared/assistant-parts";
+import { toolKind } from "@kael/shared/tool-parts";
 import { ThreadChangedFiles } from "./thread-changed-files";
 import { SubagentReportCard, subagentRefOf } from "./thread-subagents";
 import {
@@ -84,7 +84,7 @@ import {
   mergeChangedFilesWithWorkspace,
   type ThreadChangedFileSummary,
 } from "#/lib/thread-diff";
-import type { ThreadDiffEntry } from "@multibox/shared/thread-diff";
+import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
 
 function isCompactionNotice(part: UIMessage["parts"][number]) {
   return part.type === COMPACTION_PART;
@@ -641,7 +641,7 @@ export function ThreadMessages({
                 )}
               >
                 {isUser && isAutopilotWakeMetadata(message.metadata) ? (
-                  <p className="text-[11px] text-muted-foreground">Sent automatically by Multibox autopilot</p>
+                  <p className="text-[11px] text-muted-foreground">Sent automatically by Kael autopilot</p>
                 ) : null}
                 {isUser && pilotMessage && !crewReport ? (
                   <p className="text-[11px] text-muted-foreground">

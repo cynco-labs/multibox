@@ -1,4 +1,4 @@
-import { isThreadSettled } from "@multibox/shared/thread-settled";
+import { isThreadSettled } from "@kael/shared/thread-settled";
 
 import type { SidebarThreadRecord } from "#/lib/workspace-sidebar";
 

@@ -43,7 +43,7 @@ vi.mock("#/lib/model-price-server", async (importOriginal) => {
 
 vi.mock("#/lib/harness-catalog-server", async () => {
   const { Effect } = await import("effect");
-  const { parseModelCatalog } = await import("@multibox/backend/convex/lib/agentModels");
+  const { parseModelCatalog } = await import("@kael/backend/convex/lib/agentModels");
   return {
     modelCatalog: Effect.succeed(parseModelCatalog({
       "claude-code": {
@@ -58,8 +58,8 @@ vi.mock("#/lib/harness-catalog-server", async () => {
   };
 });
 
-import { Sandboxes, type SandboxSession } from "@multibox/agent/sandbox";
-import { hostSession } from "@multibox/agent/testing";
+import { Sandboxes, type SandboxSession } from "@kael/agent/sandbox";
+import { hostSession } from "@kael/agent/testing";
 
 import { ConvexServer } from "#/lib/convex-server";
 import { saveHarnessKey, updateChatGPT } from "#/lib/harness-keys-server";
@@ -281,7 +281,7 @@ describe("a turn against each provider's API", () => {
     expect(seen.map((request) => JSON.stringify(request.body.system))).toEqual(Array.from({ length: 4 }, () => JSON.stringify(first.system)));
     expect(seen.map((request) => JSON.stringify(request.body.tools))).toEqual(Array.from({ length: 4 }, () => JSON.stringify(first.tools)));
     expect(JSON.stringify(seen[3]!.body.messages).startsWith(JSON.stringify(seen[2]!.body.messages).slice(0, -1))).toBe(true);
-    expect(JSON.stringify(first.system)).toContain("You are Multibox, a coding agent");
+    expect(JSON.stringify(first.system)).toContain("You are Kael, a coding agent");
     expect(JSON.stringify(first.messages)).toContain("Run `node --test` before you finish.");
     expect((first.tools as Array<{ name: string }>).map((tool) => tool.name)).toEqual(expect.arrayContaining(["bash", "read", "write", "edit", "thread_read", "subagent_draft"]));
     expect(JSON.stringify(seen[3]!.body.messages)).toContain("pass 1");

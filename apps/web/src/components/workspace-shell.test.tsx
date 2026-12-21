@@ -32,12 +32,12 @@ vi.mock("convex/react", () => ({
   useAction: () => mocks.removeProjectWithSandbox,
 }));
 
-vi.mock("@multibox/ui/components/sidebar", () => ({
+vi.mock("@kael/ui/components/sidebar", () => ({
   SidebarInset: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   SidebarProvider: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock("@multibox/ui/components/tooltip", () => ({
+vi.mock("@kael/ui/components/tooltip", () => ({
   TooltipProvider: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 

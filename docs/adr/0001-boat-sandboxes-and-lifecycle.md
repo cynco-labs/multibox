@@ -4,9 +4,9 @@
 
 ## Decisions
 
-- Multibox runs on Boat, because one provider's semantics (desktop, Chrome, hosted ports, a persistent disk, forks, saved snapshots) beat a lowest-common-denominator driver. Daytona, E2B, Freestyle, and Instabox were removed. Sail Research, BoxCompute and Bruny run a thread's machine when the user adds their key and picks them ([ADR 0015](0015-sail-sandboxes.md), [ADR 0016](0016-boxcompute-and-bruny-sandboxes.md)).
-- Multibox does not use `@boatdev/sdk`: it is a generated REST client and adds nothing over the Sandbox SDK's `api.request`.
-- `attachableBoat` (`packages/agent/src/sandbox/boat.ts`) attaches with a plain `GET /sandboxes/{id}`, because the Sandbox SDK only attaches to sandboxes whose name carries its own metadata, and Multibox creates, forks, and boots sandboxes through Boat's API.
+- Kael runs on Boat, because one provider's semantics (desktop, Chrome, hosted ports, a persistent disk, forks, saved snapshots) beat a lowest-common-denominator driver. Daytona, E2B, Freestyle, and Instabox were removed. Sail Research, BoxCompute and Bruny run a thread's machine when the user adds their key and picks them ([ADR 0015](0015-sail-sandboxes.md), [ADR 0016](0016-boxcompute-and-bruny-sandboxes.md)).
+- Kael does not use `@boatdev/sdk`: it is a generated REST client and adds nothing over the Sandbox SDK's `api.request`.
+- `attachableBoat` (`packages/agent/src/sandbox/boat.ts`) attaches with a plain `GET /sandboxes/{id}`, because the Sandbox SDK only attaches to sandboxes whose name carries its own metadata, and Kael creates, forks, and boots sandboxes through Boat's API.
 - Sandboxes are created and forked with `noEnv: true`, `visibility: "private"`, and `monitoring: false`. A Boat environment passes the account's GitHub, agent, and Boat credentials into the VM; an organization's default visibility can be shared; and the Sandbox SDK moves file contents and secrets through command output, which monitoring would keep.
 - Environment variables have two scopes, project and thread, and no personal scope, because a project belongs to one person.
 - Command output is not masked. A command that prints a value puts it in the transcript, and that is an accepted risk.
@@ -16,13 +16,13 @@
 - A failed environment copy fails the turn or the terminal, so a removed variable never reaches the next turn or shell.
 - Stopped machines are never woken for an environment update.
 - Setup scripts read secrets from the environment and never write them to disk, because files the setup script writes land in the saved snapshot.
-- Boat's `ttlSeconds` does not count commands as activity, so Multibox renews it while long work runs.
+- Boat's `ttlSeconds` does not count commands as activity, so Kael renews it while long work runs.
 - Boat's resume is warm (verified live): processes survive a stop and resume.
 - The setup marker lives in Git's directory (`multibox-setup.done`), so it never shows in `git status`.
 - Convex runs no Git. The web route holds the GitHub token and prepares the checkout.
 - Saved snapshots need a paid Boat plan. On the trial the save fails and threads boot from Boat's stock image.
 - Passive reads (status, Git inspection) never wake a stopped VM (`packages/agent/src/sandbox/sandboxes.test.ts`).
-- Each user's sandboxes run on their own Boat account, connected with OAuth. The deployment has no Boat account, so a user who has not connected one, or whose connection Boat revoked, gets "Connect your Boat account" instead of a sandbox. Multibox does not track what sandboxes cost; Boat bills the user.
+- Each user's sandboxes run on their own Boat account, connected with OAuth. The deployment has no Boat account, so a user who has not connected one, or whose connection Boat revoked, gets "Connect your Boat account" instead of a sandbox. Kael does not track what sandboxes cost; Boat bills the user.
 - Boat tokens live in Convex, not Vault, because Convex actions and crons call Boat themselves.
 - Boat ends a connection when two refreshes overlap or an old refresh token is replayed after a minute, so a refresh holds a lease in Convex. A failed refresh is repeated once with the same token and keeps its lease until it expires.
 - Rotation kills the old access token at once, so near expiry every Boat call first asks Convex for the current one.

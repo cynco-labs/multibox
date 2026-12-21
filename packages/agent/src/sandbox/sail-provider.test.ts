@@ -35,7 +35,7 @@ const ndjson = (events: unknown[]) => new Response(events.map((event) => JSON.st
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 
 describe("Sail sandbox names", () => {
-  it("carries Multibox labels in the name, since Sail has no labels", () => {
+  it("carries Kael labels in the name, since Sail has no labels", () => {
     const name = sailBoxName(undefined, { "multibox-project-id": "p1" });
     expect(sailBoxIdentity(name)).toEqual({ name: "multibox", labels: { "multibox-project-id": "p1" } });
     expect(sailBoxIdentity("made in the dashboard")).toEqual({ name: "made in the dashboard", labels: {} });
@@ -64,7 +64,7 @@ describe("Sail provider", () => {
     expect(chunks.map((chunk) => chunk.text).join("")).toBe("café\nwarn\n");
     const body = await requests[0]?.json();
     expect(body).toEqual({ command: "make", cwd: "/home/user/repo", env: { HOME: "/home/user", CI: "1" }, timeout: 2 });
-    expect(requests[0]?.headers.get("user-agent")).toBe("Multibox");
+    expect(requests[0]?.headers.get("user-agent")).toBe("Kael");
     expect(requests[0]?.headers.get("authorization")).toBe("Bearer sk_test");
   });
 
@@ -186,10 +186,10 @@ describe("choosing where a new machine runs", () => {
     expect(yield* sandboxes.previewRoute("sail:sb_new", "desktop")).toBe("relayed");
     expect(yield* sandboxes.previewRoute("sail:sb_new", "terminal")).toBe("relayed");
     const browser = yield* sandboxes.previewRoute("sail:sb_new", "browser").pipe(Effect.flip);
-    expect(browser.message).toBe("Sail sandboxes don't have a live browser in Multibox yet.");
+    expect(browser.message).toBe("Sail sandboxes don't have a live browser in Kael yet.");
     const port = yield* sandboxes.hostPort("sail:sb_new", 7681).pipe(Effect.flip);
     expect(port.reason._tag).toBe("SandboxRefused");
-    expect(port.message).toBe("Sail sandboxes can't share ports in Multibox yet.");
+    expect(port.message).toBe("Sail sandboxes can't share ports in Kael yet.");
     expect(requests.length).toBe(before);
     for (const surface of ["desktop", "browser", "terminal"] as const) {
       expect(yield* sandboxes.previewRoute("boat-7", surface)).toBe("hosted");

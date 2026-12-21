@@ -1,7 +1,7 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { mostRecentProject } from "@multibox/backend/convex/lib/projectRecency";
-import { SidebarInset, SidebarProvider } from "@multibox/ui/components/sidebar";
-import { TooltipProvider } from "@multibox/ui/components/tooltip";
+import { api } from "@kael/backend/convex/_generated/api";
+import { mostRecentProject } from "@kael/backend/convex/lib/projectRecency";
+import { SidebarInset, SidebarProvider } from "@kael/ui/components/sidebar";
+import { TooltipProvider } from "@kael/ui/components/tooltip";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
 import {

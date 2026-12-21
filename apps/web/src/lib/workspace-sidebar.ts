@@ -1,5 +1,5 @@
-import { activeRun, type ThreadRun } from "@multibox/shared/thread-run";
-import { isThreadSettled } from "@multibox/shared/thread-settled";
+import { activeRun, type ThreadRun } from "@kael/shared/thread-run";
+import { isThreadSettled } from "@kael/shared/thread-settled";
 
 export const SETTLED_INITIAL_COUNT = 10;
 export const SETTLED_PAGE_COUNT = 25;

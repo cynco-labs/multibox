@@ -1,16 +1,16 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { useUploadFile } from "@convex-dev/r2/react";
 import { useConvex } from "convex/react";
 import type { FileUIPart } from "ai";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@multibox/ui/components/dropdown-menu";
-import { CircleAlert, Loader, PicturePlus, Plus, X } from "@multibox/ui/components/icons";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@kael/ui/components/dropdown-menu";
+import { CircleAlert, Loader, PicturePlus, Plus, X } from "@kael/ui/components/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import {
   type PromptInputMessage,
   usePromptInputAttachments,
 } from "#/components/ai-elements/prompt-input";
-import { attachmentTooLarge, fileSizeOf, isPromptAttachment, isVideo, r2KeyOf, withR2Key } from "@multibox/shared/prompt-file-part";
+import { attachmentTooLarge, fileSizeOf, isPromptAttachment, isVideo, r2KeyOf, withR2Key } from "@kael/shared/prompt-file-part";
 import { VideoAttachmentCard, videoDetail } from "#/components/thread/video-attachment";
 import { userErrorMessage } from "#/lib/user-error-message";
 

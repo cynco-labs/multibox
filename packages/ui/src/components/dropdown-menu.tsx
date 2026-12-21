@@ -1,8 +1,8 @@
 "use client";
 
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { Check, ChevronRight } from "@multibox/ui/components/icons";
+import { Check, ChevronRight } from "@kael/ui/components/icons";
 import * as React from "react";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {

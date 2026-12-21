@@ -1,4 +1,4 @@
-import type { AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
+import type { AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import { ArrowUp, CircleStop, Plus, SlidersHorizontal } from "lucide-react-native";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";

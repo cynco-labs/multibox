@@ -1,4 +1,4 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
@@ -30,9 +30,9 @@ import { useAppTheme, useAppThemePreference } from "../hooks/useAppTheme";
 import type { ThemePreference } from "../theme";
 import { useHarnessStatus } from "../hooks/useAgentModelChoice";
 import type { RootStackParamList } from "../types";
-import { PROVIDER_LABELS } from "@multibox/backend/convex/lib/agentModels";
-import { AGENT_PROVIDERS, type AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
-import { projectCheckedOutBranch } from "@multibox/backend/convex/lib/threadWorktree";
+import { PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
+import { AGENT_PROVIDERS, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import { projectCheckedOutBranch } from "@kael/backend/convex/lib/threadWorktree";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
@@ -107,7 +107,7 @@ function ProfileCard() {
         )}
       </View>
       <View style={styles.profileCopy}>
-        <Text style={[styles.profileName, { color: theme.ink }]}>{fullName || "Multibox user"}</Text>
+        <Text style={[styles.profileName, { color: theme.ink }]}>{fullName || "Kael user"}</Text>
         <Text numberOfLines={1} style={[styles.profileEmail, { color: theme.muted }]}>{session?.user.email}</Text>
       </View>
     </View>
@@ -256,7 +256,7 @@ function AppearanceGroup() {
         <View style={styles.rowCopy}>
           <Text style={[styles.rowTitle, { color: theme.ink }]}>Color mode</Text>
           <Text style={[styles.rowBody, { color: theme.muted }]}>
-            Uses the same neutral and magenta palette as Multibox web.
+            Uses the same neutral and magenta palette as Kael web.
           </Text>
         </View>
       </View>

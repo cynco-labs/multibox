@@ -1,8 +1,8 @@
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { gitWorkflowProgress } from "@multibox/backend/convex/lib/gitWorkflow";
-import { Button } from "@multibox/ui/components/button";
-import { cn } from "@multibox/ui/lib/utils";
-import { AlertTriangle, Check, Circle, Loader, RotateLeft } from "@multibox/ui/components/icons";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { gitWorkflowProgress } from "@kael/backend/convex/lib/gitWorkflow";
+import { Button } from "@kael/ui/components/button";
+import { cn } from "@kael/ui/lib/utils";
+import { AlertTriangle, Check, Circle, Loader, RotateLeft } from "@kael/ui/components/icons";
 
 import { GitHubLogo } from "#/components/icons/github-logo";
 

@@ -1,4 +1,4 @@
-import { MULTIBOX_SERVER_AUDIENCE, MULTIBOX_SERVER_ISSUER } from "@multibox/backend/convex/lib/serverIdentity";
+import { MULTIBOX_SERVER_AUDIENCE, MULTIBOX_SERVER_ISSUER } from "@kael/backend/convex/lib/serverIdentity";
 import { ConfigProvider, Effect, Redacted } from "effect";
 import { exportPKCS8, exportSPKI, generateKeyPair, importSPKI, jwtVerify } from "jose";
 import { describe, expect, it } from "vite-plus/test";

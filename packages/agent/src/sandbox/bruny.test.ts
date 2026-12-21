@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 describe("Bruny idle machines", () => {
-  it.live("pauses Multibox machines close to their deadline, so Bruny never deletes them, and leaves the rest alone", () => Effect.gen(function* () {
+  it.live("pauses Kael machines close to their deadline, so Bruny never deletes them, and leaves the rest alone", () => Effect.gen(function* () {
     const paused: string[] = [];
     const requests = fakeBruny({
       "GET /v2/sandboxes": (_request, url) => url.searchParams.get("nextToken")
@@ -69,7 +69,7 @@ describe("Bruny backend", () => {
     expect(requests.every((request) => request.method === "GET")).toBe(true);
   }).pipe(key));
 
-  it.effect("creates from Multibox's Bruny size with no hard deadline, through Bruny's E2B API", () => Effect.gen(function* () {
+  it.effect("creates from Kael's Bruny size with no hard deadline, through Bruny's E2B API", () => Effect.gen(function* () {
     const requests = fakeBruny({
       "POST /v2/sandboxes": () => Response.json({ code: 402, message: "card_required" }, { status: 402 }),
     });

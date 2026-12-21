@@ -1,5 +1,5 @@
-import type { GitChangedFile } from "@multibox/backend/convex/lib/gitStatus";
-import { threadGitActionLabels, type ThreadGitAction } from "@multibox/backend/convex/lib/threadGitActions";
+import type { GitChangedFile } from "@kael/backend/convex/lib/gitStatus";
+import { threadGitActionLabels, type ThreadGitAction } from "@kael/backend/convex/lib/threadGitActions";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { CircleCheckBig } from "lucide-react-native";
 import { useCallback, useLayoutEffect, useState } from "react";

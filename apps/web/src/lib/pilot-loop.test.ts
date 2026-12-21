@@ -16,14 +16,14 @@ vi.mock("#/lib/agent-turn-start-server", () => ({
   startThreadAgentTurn: (...args: unknown[]) => (fakes.startTurn as (...args: unknown[]) => unknown)(...args),
 }));
 vi.mock("#/lib/pilot-trigger", () => ({ triggerPilotWake: async () => {} }));
-vi.mock("@multibox/backend/convex/lib/rateLimits", () => import("@multibox/backend/convex/lib/rateLimits.test-helper"));
+vi.mock("@kael/backend/convex/lib/rateLimits", () => import("@kael/backend/convex/lib/rateLimits.test-helper"));
 vi.mock("#/lib/thread-git-workflow-server", () => ({ runThreadGitWorkflow: vi.fn() }));
 vi.mock("#/lib/sandbox-git-server", () => ({ openSandboxRepo: vi.fn() }));
 
-import { fakeDb, handlerOf } from "@multibox/backend/convex/lib/fakeDb.test-helper";
-import { createTurn } from "@multibox/backend/convex/messages";
-import * as pilots from "@multibox/backend/convex/pilots";
-import * as threads from "@multibox/backend/convex/threads";
+import { fakeDb, handlerOf } from "@kael/backend/convex/lib/fakeDb.test-helper";
+import { createTurn } from "@kael/backend/convex/messages";
+import * as pilots from "@kael/backend/convex/pilots";
+import * as threads from "@kael/backend/convex/threads";
 import { describe, expect, it } from "@effect/vitest";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";

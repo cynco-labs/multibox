@@ -12,7 +12,7 @@ export interface BoatAccessToken {
 export type BoatTokenSource = Effect.Effect<Option.Option<BoatAccessToken>, SandboxError>;
 
 export const BoatCredentials = Context.Reference<Option.Option<BoatTokenSource>>(
-  "@multibox/agent/sandbox/BoatCredentials",
+  "@kael/agent/sandbox/BoatCredentials",
   { defaultValue: Option.none },
 );
 

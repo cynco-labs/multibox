@@ -1,7 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
 const config: ExpoConfig = {
-  name: "Multibox",
+  name: "Kael",
   slug: "multibox",
   scheme: "multibox",
   version: "0.1.0",
@@ -18,7 +18,7 @@ const config: ExpoConfig = {
     package: "ai.cynco.multibox",
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
-      backgroundColor: "#0a0a0a",
+      backgroundColor: "#0B0B0F",
     },
     predictiveBackGestureEnabled: true,
   },
@@ -29,7 +29,7 @@ const config: ExpoConfig = {
     [
       "expo-image-picker",
       {
-        photosPermission: "Multibox uses selected photos only when you attach them to an agent task.",
+        photosPermission: "Kael uses selected photos only when you attach them to an agent task.",
       },
     ],
   ],

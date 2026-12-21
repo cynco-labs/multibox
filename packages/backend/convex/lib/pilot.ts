@@ -1,6 +1,6 @@
-import { isPilotFace, MAX_PILOT_AUTOMATIC_TURNS, MAX_PILOT_NAME_LENGTH } from "@multibox/shared/pilot";
-import { activeRun, isThreadBusy } from "@multibox/shared/thread-run";
-import { isThreadSettled } from "@multibox/shared/thread-settled";
+import { isPilotFace, MAX_PILOT_AUTOMATIC_TURNS, MAX_PILOT_NAME_LENGTH } from "@kael/shared/pilot";
+import { activeRun, isThreadBusy } from "@kael/shared/thread-run";
+import { isThreadSettled } from "@kael/shared/thread-settled";
 import { type Infer, v } from "convex/values";
 import { Effect } from "effect";
 

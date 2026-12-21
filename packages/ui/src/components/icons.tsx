@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactElement } from "react"
 
-import * as shapes from "@multibox/ui/lib/icon-shapes"
+import * as shapes from "@kael/ui/lib/icon-shapes"
 
 export type IconProps = ComponentProps<"svg">
 export type IconComponent = (props: IconProps) => ReactElement

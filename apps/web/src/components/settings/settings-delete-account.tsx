@@ -1,5 +1,5 @@
-import { ACCOUNT_API, ACCOUNT_DELETION_PHRASE, confirmsAccountDeletion } from "@multibox/shared/web-api";
-import { Button } from "@multibox/ui/components/button";
+import { ACCOUNT_API, ACCOUNT_DELETION_PHRASE, confirmsAccountDeletion } from "@kael/shared/web-api";
+import { Button } from "@kael/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -7,9 +7,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@multibox/ui/components/dialog";
-import { Loader, Trash } from "@multibox/ui/components/icons";
-import { Input } from "@multibox/ui/components/input";
+} from "@kael/ui/components/dialog";
+import { Loader, Trash } from "@kael/ui/components/icons";
+import { Input } from "@kael/ui/components/input";
 import { useState } from "react";
 
 import { SettingsRow } from "#/components/settings/settings-section";
@@ -63,7 +63,7 @@ export function DeleteAccountRow() {
             <DialogTitle className="text-sm">Delete your account?</DialogTitle>
             <DialogDescription className="text-[12px] leading-5">
               This deletes your projects, threads, Drive files, uploads and saved keys, disconnects GitHub, ChatGPT,
-              Boat, Sail, BoxCompute and Bruny, and deletes the machines Multibox created. Work that was not pushed is lost. This cannot be
+              Boat, Sail, BoxCompute and Bruny, and deletes the machines Kael created. Work that was not pushed is lost. This cannot be
               undone.
             </DialogDescription>
           </DialogHeader>

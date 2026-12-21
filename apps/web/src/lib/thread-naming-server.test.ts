@@ -3,10 +3,10 @@ import { vi } from "vite-plus/test";
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 vi.mock("#/lib/harness-text-server", () => ({ generateHarnessText: vi.fn() }));
 
-import { Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@multibox/agent/sandbox";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { createThreadFeatureBranch, DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
-import { DEFAULT_USER_PREFERENCES, type UserPreferences } from "@multibox/backend/convex/lib/userPreferences";
+import { Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@kael/agent/sandbox";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { createThreadFeatureBranch, DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
+import { DEFAULT_USER_PREFERENCES, type UserPreferences } from "@kael/backend/convex/lib/userPreferences";
 import { describe, expect, it } from "@effect/vitest";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { Effect, Layer, Option, Redacted } from "effect";

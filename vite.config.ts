@@ -9,11 +9,11 @@ export default defineConfig({
     ignorePatterns: ["repos/**", "**/convex/_generated/**", "**/routeTree.gen.ts"],
     jsPlugins: [
       { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
-      { name: "multibox", specifier: "./lint/no-comments-plugin.mjs" },
+      { name: "kael", specifier: "./lint/no-comments-plugin.mjs" },
     ],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
-      "multibox/no-comments": "error",
+      "kael/no-comments": "error",
       "typescript/no-explicit-any": "error",
     },
     overrides: [
@@ -25,13 +25,13 @@ export default defineConfig({
             {
               patterns: [
                 {
-                  regex: "^(node:|react($|/|-)|convex($|/)|@multibox/backend)",
+                  regex: "^(node:|react($|/|-)|convex($|/)|@kael/backend)",
                   message: "packages/shared runs on web and mobile alike: no Node, React, or Convex imports.",
                 },
                 {
                   regex: "^(ai|@ai-sdk/react)$",
                   allowTypeImports: true,
-                  message: "Values from `ai` bring its zod schemas into the first page load. Use @multibox/shared/ui-message-parts, or a lazily loaded module.",
+                  message: "Values from `ai` bring its zod schemas into the first page load. Use @kael/shared/ui-message-parts, or a lazily loaded module.",
                 },
               ],
             },
@@ -52,7 +52,7 @@ export default defineConfig({
                 {
                   regex: "^(ai|@ai-sdk/react)$",
                   allowTypeImports: true,
-                  message: "Values from `ai` bring its zod schemas into the first page load. Use @multibox/shared/ui-message-parts, or a lazily loaded module.",
+                  message: "Values from `ai` bring its zod schemas into the first page load. Use @kael/shared/ui-message-parts, or a lazily loaded module.",
                 },
               ],
             },
@@ -67,7 +67,7 @@ export default defineConfig({
             {
               patterns: [
                 {
-                  regex: "^(node:|react($|/|-)|convex($|/)|@multibox/backend)",
+                  regex: "^(node:|react($|/|-)|convex($|/)|@kael/backend)",
                   message: "Lazily loaded client modules: no Node, React, or Convex imports.",
                 },
               ],

@@ -5,10 +5,10 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@multibox/ui/components/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@multibox/ui/components/popover";
-import { cn } from "@multibox/ui/lib/utils";
-import { ChevronDown, ChevronsUpDown, GitBranch, GitPullRequest, Loader, Lock } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@kael/ui/components/popover";
+import { cn } from "@kael/ui/lib/utils";
+import { ChevronDown, ChevronsUpDown, GitBranch, GitPullRequest, Loader, Lock } from "@kael/ui/components/icons";
 import { useMemo, useState } from "react";
 
 import type { GithubOAuthBranch } from "#/lib/github-api";

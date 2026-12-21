@@ -1,4 +1,4 @@
-import { assistantPieces } from "@multibox/shared/assistant-pieces";
+import { assistantPieces } from "@kael/shared/assistant-pieces";
 import { Effect, Predicate } from "effect";
 
 import type { Id, TableNames } from "../_generated/dataModel";

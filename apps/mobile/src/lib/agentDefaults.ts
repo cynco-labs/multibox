@@ -3,8 +3,8 @@ import {
   selectAgentModel,
   selectAgentReasoningEffort,
   type AgentModelOption,
-} from "@multibox/backend/convex/lib/agentModels";
-import { storedModelSelection, type ProjectSettings } from "@multibox/backend/convex/lib/projectSettings";
+} from "@kael/backend/convex/lib/agentModels";
+import { storedModelSelection, type ProjectSettings } from "@kael/backend/convex/lib/projectSettings";
 
 export function resolveAgentDefaults({ savedModel, modelChoice, reasoningChoice, options }: {
   savedModel?: ProjectSettings["model"];

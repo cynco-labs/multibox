@@ -1,4 +1,4 @@
-import { ACCOUNT_API } from "@multibox/shared/web-api";
+import { ACCOUNT_API } from "@kael/shared/web-api";
 import { Duration, Effect, Schema } from "effect";
 
 import { Session } from "../auth/Session";

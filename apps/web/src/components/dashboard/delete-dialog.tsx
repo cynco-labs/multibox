@@ -1,4 +1,4 @@
-import { Button } from "@multibox/ui/components/button";
+import { Button } from "@kael/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -7,8 +7,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@multibox/ui/components/dialog";
-import { Loader, Trash } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/dialog";
+import { Loader, Trash } from "@kael/ui/components/icons";
 
 interface DeleteDialogProps {
   open: boolean;

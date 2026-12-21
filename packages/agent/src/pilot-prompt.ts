@@ -4,8 +4,8 @@ import {
   PILOT_NOTES_FILE,
   PILOT_RULES_FILE,
   type PilotRole,
-} from "@multibox/shared/pilot";
-import { driveSandboxDir, driveSandboxRoot } from "@multibox/shared/drive";
+} from "@kael/shared/pilot";
+import { driveSandboxDir, driveSandboxRoot } from "@kael/shared/drive";
 
 export interface PilotPromptOptions {
   role: PilotRole;

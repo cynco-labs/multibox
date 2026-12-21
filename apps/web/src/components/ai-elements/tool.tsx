@@ -2,16 +2,16 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@multibox/ui/components/collapsible";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/collapsible";
+import { cn } from "@kael/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useConvex } from "convex/react";
-import { Bot, Chat, File, Pencil, Plus, Terminal, Users, Wrench, X, type IconComponent } from "@multibox/ui/components/icons";
+import { Bot, Chat, File, Pencil, Plus, Terminal, Users, Wrench, X, type IconComponent } from "@kael/ui/components/icons";
 import type { ComponentProps, ReactNode } from "react";
 import { Fragment, isValidElement, useEffect, useRef, useState } from "react";
 import type { BundledLanguage } from "shiki";
 
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import {
   deferredToolContent,
   DeferredToolContentPendingError,
@@ -19,8 +19,8 @@ import {
   deferredToolRetryDelay,
   loadToolContentArgs,
   type DeferredToolContent,
-} from "@multibox/shared/deferred-tool-content";
-import { fileToolInput, type FileToolInput } from "@multibox/shared/machine-tool-parts";
+} from "@kael/shared/deferred-tool-content";
+import { fileToolInput, type FileToolInput } from "@kael/shared/machine-tool-parts";
 import {
   commandFromInput,
   displayToolLabel,
@@ -33,7 +33,7 @@ import {
   shallowEntries,
   type ToolDiffPayload,
   toolKind,
-} from "@multibox/shared/tool-parts";
+} from "@kael/shared/tool-parts";
 
 import { FileTypeIcon, pathParts } from "#/lib/file-type-icon";
 import { Predicate } from "effect";

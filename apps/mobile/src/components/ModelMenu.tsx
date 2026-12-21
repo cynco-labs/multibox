@@ -4,8 +4,8 @@ import {
   formatReasoningEffort,
   PROVIDER_LABELS,
   type AgentModelOption,
-} from "@multibox/backend/convex/lib/agentModels";
-import { type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+} from "@kael/backend/convex/lib/agentModels";
+import { type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { MenuSheet, type MenuAnchor, type MenuOption } from "./MenuSheet";
 
 const NO_MODEL_ID = "none";

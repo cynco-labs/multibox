@@ -1,6 +1,6 @@
-import type { SandboxStreamSurface } from "@multibox/agent/sandbox";
-import { cn } from "@multibox/ui/lib/utils";
-import { Globe, Monitor } from "@multibox/ui/components/icons";
+import type { SandboxStreamSurface } from "@kael/agent/sandbox";
+import { cn } from "@kael/ui/lib/utils";
+import { Globe, Monitor } from "@kael/ui/components/icons";
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 

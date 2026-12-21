@@ -1,6 +1,6 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { ProjectListRow } from "@multibox/backend/convex/lib/projectListRow";
-import { projectCheckedOutBranch } from "@multibox/backend/convex/lib/threadWorktree";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { ProjectListRow } from "@kael/backend/convex/lib/projectListRow";
+import { projectCheckedOutBranch } from "@kael/backend/convex/lib/threadWorktree";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "convex/react";
 import { ChevronRight, Folder, Plus, Search } from "lucide-react-native";

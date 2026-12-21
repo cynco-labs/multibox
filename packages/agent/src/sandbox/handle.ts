@@ -1,4 +1,4 @@
-import type { SandboxBackendName } from "@multibox/shared/sandbox-backends";
+import type { SandboxBackendName } from "@kael/shared/sandbox-backends";
 import type { Capability, Sandbox as SdkSandbox } from "@opencoredev/sandbox-sdk";
 import type { Effect } from "effect";
 

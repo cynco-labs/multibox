@@ -1,5 +1,5 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { assembleAssistantParts, missingAssistantPieces } from "@multibox/shared/assistant-pieces";
+import { api } from "@kael/backend/convex/_generated/api";
+import { assembleAssistantParts, missingAssistantPieces } from "@kael/shared/assistant-pieces";
 import { useQueries } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
 import { useAction, useQuery } from "convex/react";

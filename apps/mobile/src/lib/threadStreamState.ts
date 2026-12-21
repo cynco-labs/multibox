@@ -1,6 +1,6 @@
-import { mergePersistedAssistantParts } from "@multibox/shared/assistant-parts";
-import { isRetryableStatus } from "@multibox/shared/retryable-status";
-import type { RunStreamError } from "@multibox/shared/run-stream";
+import { mergePersistedAssistantParts } from "@kael/shared/assistant-parts";
+import { isRetryableStatus } from "@kael/shared/retryable-status";
+import type { RunStreamError } from "@kael/shared/run-stream";
 import type { UIMessage } from "ai";
 
 export type ThreadDisplayMessage = {

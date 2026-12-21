@@ -2,7 +2,7 @@ import { vi } from "vite-plus/test";
 
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 
-import { Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@multibox/agent/sandbox";
+import { Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@kael/agent/sandbox";
 import { assert, describe, it } from "@effect/vitest";
 import { Clock, Deferred, Effect, Fiber, Layer } from "effect";
 import { beforeEach } from "vite-plus/test";

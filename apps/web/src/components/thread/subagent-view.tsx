@@ -1,9 +1,9 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { subagentLabel } from "@multibox/shared/subagent";
-import { Button } from "@multibox/ui/components/button";
+import { api } from "@kael/backend/convex/_generated/api";
+import { subagentLabel } from "@kael/shared/subagent";
+import { Button } from "@kael/ui/components/button";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
-import { ExternalLink, GitBranch, GitPullRequest, Network } from "@multibox/ui/components/icons";
+import { ExternalLink, GitBranch, GitPullRequest, Network } from "@kael/ui/components/icons";
 import { useState } from "react";
 
 import { SideThreadView } from "./side-thread-view";

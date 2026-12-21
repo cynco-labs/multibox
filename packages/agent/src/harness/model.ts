@@ -1,4 +1,4 @@
-import type { PatchOperation } from "@multibox/shared/patch";
+import type { PatchOperation } from "@kael/shared/patch";
 import type { LanguageModel, LanguageModelUsage, streamText, Tool } from "ai";
 import type { Effect } from "effect";
 

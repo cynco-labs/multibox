@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Sandboxes } from "@multibox/agent/sandbox";
+import { Sandboxes } from "@kael/agent/sandbox";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 

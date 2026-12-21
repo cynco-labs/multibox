@@ -1,9 +1,9 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
-import { promptFilePart, type PromptFilePart } from "@multibox/shared/prompt-file-part";
-import { rateLimitedMessage } from "@multibox/shared/rate-limit";
-import type { RunStreamError } from "@multibox/shared/run-stream";
-import { activeRun } from "@multibox/shared/thread-run";
+import { api } from "@kael/backend/convex/_generated/api";
+import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
+import { promptFilePart, type PromptFilePart } from "@kael/shared/prompt-file-part";
+import { rateLimitedMessage } from "@kael/shared/rate-limit";
+import type { RunStreamError } from "@kael/shared/run-stream";
+import { activeRun } from "@kael/shared/thread-run";
 import { useUploadFile } from "@convex-dev/r2/react";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { UIMessage } from "ai";
@@ -23,7 +23,7 @@ import {
   View,
 } from "react-native";
 
-import { threadApi } from "@multibox/shared/web-api";
+import { threadApi } from "@kael/shared/web-api";
 import { GeneratedTitle } from "../api/schemas";
 import { WebApi } from "../api/WebApi";
 import { ErrorNotice, LoadingState } from "../components/ui";
@@ -46,9 +46,9 @@ import {
   firstUserMessageForTitle,
   MAX_THREAD_TITLE_ATTEMPTS,
   threadTitleRetryDelayMs,
-} from "@multibox/shared/thread-title";
-import { type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
-import { formatReasoningEffort } from "@multibox/backend/convex/lib/agentModels";
+} from "@kael/shared/thread-title";
+import { type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import { formatReasoningEffort } from "@kael/backend/convex/lib/agentModels";
 import { newId } from "../lib/newId";
 import { useAppRuntime } from "../runtime";
 import { ThreadStorage } from "../storage/ThreadStorage";

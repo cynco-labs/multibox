@@ -1,6 +1,6 @@
 "use node";
 
-import { SANDBOX_HOME, Sandboxes, sandboxSession } from "@multibox/agent/sandbox";
+import { SANDBOX_HOME, Sandboxes, sandboxSession } from "@kael/agent/sandbox";
 import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 

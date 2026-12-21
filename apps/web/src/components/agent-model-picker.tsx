@@ -5,14 +5,14 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@multibox/ui/components/command";
+} from "@kael/ui/components/command";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@multibox/ui/components/popover";
-import { cn } from "@multibox/ui/lib/utils";
-import { ChevronDown, ChevronUp, Plus, Star } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/popover";
+import { cn } from "@kael/ui/lib/utils";
+import { ChevronDown, ChevronUp, Plus, Star } from "@kael/ui/components/icons";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref, type RefObject } from "react";
 
 import { AnthropicLogo } from "#/components/icons/anthropic-logo";
@@ -25,8 +25,8 @@ import {
   PROVIDER_LABELS,
   selectAgentReasoningEffort,
   type AgentModelOption,
-} from "@multibox/backend/convex/lib/agentModels";
-import { AGENT_PROVIDERS, type AgentProvider, type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+} from "@kael/backend/convex/lib/agentModels";
+import { AGENT_PROVIDERS, type AgentProvider, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 
 const FAVORITE_PREFIX = "favorite:";
 const AIM_DELAY_MS = 250;

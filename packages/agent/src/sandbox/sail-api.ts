@@ -1,5 +1,5 @@
 import { SandboxError as SdkError, type ErrorCode } from "@opencoredev/sandbox-sdk";
-import { readUpTo } from "@multibox/shared/read-up-to";
+import { readUpTo } from "@kael/shared/read-up-to";
 import { Schema } from "effect";
 
 export const SAIL_SANDBOX_API = "https://sailbox-api.sailresearch.com/v1";
@@ -110,7 +110,7 @@ export function makeSailClient(options: SailClientOptions): SailClient {
   const platformApi = options.platformApi ?? SAIL_PLATFORM_API;
   const headers = (extra: Record<string, string> = {}) => ({
     authorization: `Bearer ${options.apiKey}`,
-    "user-agent": "Multibox",
+    "user-agent": "Kael",
     ...extra,
   });
 

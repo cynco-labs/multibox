@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest";
-import type { AssistantSaveResult } from "@multibox/shared/assistant-pieces";
+import type { AssistantSaveResult } from "@kael/shared/assistant-pieces";
 import type { UIMessage } from "ai";
 import { Effect } from "effect";
 import { describe, expect } from "vite-plus/test";

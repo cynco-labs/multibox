@@ -1,4 +1,4 @@
-import { MULTIBOX_SERVER_ISSUER } from "@multibox/backend/convex/lib/serverIdentity";
+import { MULTIBOX_SERVER_ISSUER } from "@kael/backend/convex/lib/serverIdentity";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
 import { Effect, Layer, Redacted } from "effect";

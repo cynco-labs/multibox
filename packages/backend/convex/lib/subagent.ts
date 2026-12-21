@@ -1,5 +1,5 @@
-import { type SubagentStatus } from "@multibox/shared/subagent";
-import { isThreadBusy } from "@multibox/shared/thread-run";
+import { type SubagentStatus } from "@kael/shared/subagent";
+import { isThreadBusy } from "@kael/shared/thread-run";
 import { type Infer, v } from "convex/values";
 import { Effect } from "effect";
 

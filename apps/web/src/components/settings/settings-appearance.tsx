@@ -3,9 +3,9 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { cn } from "@multibox/ui/lib/utils";
-import { ChevronDown } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/dropdown-menu";
+import { cn } from "@kael/ui/lib/utils";
+import { ChevronDown } from "@kael/ui/components/icons";
 import { useTheme } from "next-themes";
 import type { ComponentProps } from "react";
 
@@ -63,7 +63,7 @@ function ThemeSettings() {
       <SettingsSection title="Mode">
         <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
           <p className="min-w-0 flex-1 text-xs leading-5 text-muted-foreground">
-            Follow your system, or keep Multibox light or dark.
+            Follow your system, or keep Kael light or dark.
           </p>
           <div role="radiogroup" aria-label="Mode" className="flex gap-2.5">
             {MODE_OPTIONS.map((option) => (

@@ -1,6 +1,6 @@
-import { cn } from "@multibox/ui/lib/utils";
-import type { ThreadDiffEntry } from "@multibox/shared/thread-diff";
-import { ChevronRight, CircleAlert, Diff, GitPullRequest } from "@multibox/ui/components/icons";
+import { cn } from "@kael/ui/lib/utils";
+import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
+import { ChevronRight, CircleAlert, Diff, GitPullRequest } from "@kael/ui/components/icons";
 import { useMemo, type ReactNode } from "react";
 
 import { FileTypeIcon, pathParts } from "#/lib/file-type-icon";

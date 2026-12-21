@@ -1,6 +1,6 @@
 import type { CodeViewItem, CodeViewOptions } from "@pierre/diffs";
 import { CodeView } from "@pierre/diffs/react";
-import { Check, Code, Copy, Eye, X } from "@multibox/ui/components/icons";
+import { Check, Code, Copy, Eye, X } from "@kael/ui/components/icons";
 import { useTheme } from "next-themes";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 

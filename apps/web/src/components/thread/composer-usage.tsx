@@ -1,5 +1,5 @@
-import { formatTokens, latestContextUsage } from "@multibox/shared/assistant-message-metadata";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@multibox/ui/components/tooltip";
+import { formatTokens, latestContextUsage } from "@kael/shared/assistant-message-metadata";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kael/ui/components/tooltip";
 import type { UIMessage } from "ai";
 import { useMemo } from "react";
 

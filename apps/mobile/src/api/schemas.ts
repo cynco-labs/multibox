@@ -1,5 +1,5 @@
-import type { ThreadGitStatus as BackendThreadGitStatus } from "@multibox/backend/convex/lib/gitStatus";
-import { REASONING_EFFORTS } from "@multibox/backend/convex/lib/projectSettings";
+import type { ThreadGitStatus as BackendThreadGitStatus } from "@kael/backend/convex/lib/gitStatus";
+import { REASONING_EFFORTS } from "@kael/backend/convex/lib/projectSettings";
 import { Effect, Schema } from "effect";
 
 const lenient = <S extends Schema.Constraint>(schema: S) =>

@@ -1,4 +1,4 @@
-import type { PilotWake } from "@multibox/backend/convex/lib/pilot";
+import type { PilotWake } from "@kael/backend/convex/lib/pilot";
 import { tasks } from "@trigger.dev/sdk";
 
 import { PILOT_TASK_ID } from "#/lib/trigger-agent-contract";

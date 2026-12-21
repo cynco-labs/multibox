@@ -2,8 +2,8 @@ import "@tanstack/react-start/server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 
-import type { ProviderModels } from "@multibox/backend/convex/lib/agentModels";
-import { isReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+import type { ProviderModels } from "@kael/backend/convex/lib/agentModels";
+import { isReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { ChatGPTAuthError, createCodexFetch, DEFAULT_CLIENT_ID, refreshTokens, resolveConfig } from "@opencoredev/loginwithchatgpt-core";
 import { APICallError, type LanguageModelMiddleware } from "ai";
 import { Clock, Effect, Option, Schedule, Schema } from "effect";

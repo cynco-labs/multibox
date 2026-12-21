@@ -1,6 +1,6 @@
 {
-  "short_name": "Multibox",
-  "name": "Multibox",
+  "short_name": "Kael",
+  "name": "Kael",
   "icons": [
     {
       "src": "favicon.ico",
@@ -8,18 +8,25 @@
       "type": "image/x-icon"
     },
     {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
       "src": "logo192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any maskable"
     },
     {
       "src": "logo512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any maskable"
     }
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "theme_color": "#0B0B0F",
+  "background_color": "#0B0B0F"
 }

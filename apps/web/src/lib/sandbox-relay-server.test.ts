@@ -1,4 +1,4 @@
-import type { ExecEvent, SailClient } from "@multibox/agent/sandbox";
+import type { ExecEvent, SailClient } from "@kael/agent/sandbox";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@tanstack/react-start/server-only", () => ({}));

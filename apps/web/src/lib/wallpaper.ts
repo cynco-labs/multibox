@@ -1,4 +1,4 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { useConvexAuth, useQuery } from "convex/react";
 
 export function useWallpaper() {

@@ -4,8 +4,8 @@ import type {
   GitWorkflowPhase,
   GitWorkflowPhaseResult,
   GitWorkflowPushResult,
-} from "@multibox/backend/convex/lib/gitWorkflow";
-import { phasesForGitWorkflowAction } from "@multibox/backend/convex/lib/gitWorkflow";
+} from "@kael/backend/convex/lib/gitWorkflow";
+import { phasesForGitWorkflowAction } from "@kael/backend/convex/lib/gitWorkflow";
 import { Cause, Clock, Effect, Schema } from "effect";
 
 export type GitWorkflowCheckpoint = {

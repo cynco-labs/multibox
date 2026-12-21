@@ -1,4 +1,4 @@
-import { extractThreadDiffEntries, type ThreadDiffEntry } from "@multibox/shared/thread-diff";
+import { extractThreadDiffEntries, type ThreadDiffEntry } from "@kael/shared/thread-diff";
 
 import type { ThreadDisplayMessage } from "./threadStreamState";
 import { computeWordDiffRanges, toSegments, type DiffSegment } from "./wordDiff";

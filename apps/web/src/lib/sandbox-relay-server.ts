@@ -1,8 +1,8 @@
-import { decodeOutput, type ExecEvent, loadSandboxEnv, makeSailClient, SAIL_SANDBOX_API, SANDBOX_HOME, type SailClient, shellQuote } from "@multibox/agent/sandbox";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { DESKTOP_VNC_PORT } from "@multibox/backend/convex/lib/sandboxRelayTicket";
-import { MULTIBOX_SERVER_SUBJECT } from "@multibox/backend/convex/lib/serverIdentity";
-import type { RelayTarget } from "@multibox/backend/convex/sandboxRelay";
+import { decodeOutput, type ExecEvent, loadSandboxEnv, makeSailClient, SAIL_SANDBOX_API, SANDBOX_HOME, type SailClient, shellQuote } from "@kael/agent/sandbox";
+import { api } from "@kael/backend/convex/_generated/api";
+import { DESKTOP_VNC_PORT } from "@kael/backend/convex/lib/sandboxRelayTicket";
+import { MULTIBOX_SERVER_SUBJECT } from "@kael/backend/convex/lib/serverIdentity";
+import type { RelayTarget } from "@kael/backend/convex/sandboxRelay";
 import { fetchAction } from "convex/nextjs";
 import { Effect, Option, Redacted } from "effect";
 
@@ -221,7 +221,7 @@ const failureMessage = (cause: unknown) => {
 
 async function openTunnel(target: RelayTarget, port: number) {
   const response = await fetch(`${SAIL_SANDBOX_API}/sailboxes/${encodeURIComponent(target.sailboxId)}/tunnel?port=${port}`, {
-    headers: { upgrade: "websocket", authorization: `Bearer ${target.apiKey}`, "user-agent": "Multibox" },
+    headers: { upgrade: "websocket", authorization: `Bearer ${target.apiKey}`, "user-agent": "Kael" },
   });
   const socket = response.webSocket;
   if (!socket) throw new Error(`Sail could not open the desktop (HTTP ${response.status}).`);

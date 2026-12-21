@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { parseModelCatalog, type ModelCatalog } from "@multibox/backend/convex/lib/agentModels";
+import { parseModelCatalog, type ModelCatalog } from "@kael/backend/convex/lib/agentModels";
 import { Clock, Effect, Schema } from "effect";
 
 const PROVIDER_MODELS_URL = "https://boat.dev/api/provider-models";

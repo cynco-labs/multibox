@@ -1,4 +1,4 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { ArrowDown, Pencil, RefreshCw, Settings2, TerminalSquare } from "lucide-react-native";
 import type { RefObject } from "react";

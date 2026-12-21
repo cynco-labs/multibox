@@ -1,5 +1,5 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { userPreferencesFrom, type UserPreferences } from "@multibox/backend/convex/lib/userPreferences";
+import { api } from "@kael/backend/convex/_generated/api";
+import { userPreferencesFrom, type UserPreferences } from "@kael/backend/convex/lib/userPreferences";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useCallback, useMemo } from "react";
 

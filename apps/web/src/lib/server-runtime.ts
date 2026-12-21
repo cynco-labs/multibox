@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { SandboxLayer } from "@multibox/agent/sandbox";
+import { SandboxLayer } from "@kael/agent/sandbox";
 import { Layer, ManagedRuntime } from "effect";
 
 import { ConvexServer } from "#/lib/convex-server";

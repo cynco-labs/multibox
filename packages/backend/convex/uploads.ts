@@ -1,4 +1,4 @@
-import { MAX_ATTACHMENT_BYTES } from "@multibox/shared/prompt-file-part";
+import { MAX_ATTACHMENT_BYTES } from "@kael/shared/prompt-file-part";
 import { v } from "convex/values";
 import { Clock, Effect, Exit } from "effect";
 

@@ -1,5 +1,5 @@
-import { type PilotFace as Face, DEFAULT_PILOT_FACE, isPilotFace } from "@multibox/shared/pilot";
-import { cn } from "@multibox/ui/lib/utils";
+import { type PilotFace as Face, DEFAULT_PILOT_FACE, isPilotFace } from "@kael/shared/pilot";
+import { cn } from "@kael/ui/lib/utils";
 import { type ReactNode, useId } from "react";
 
 import { MASCOT_BODY_PATH, MASCOT_PAW_PATH } from "#/lib/mascot-paths";

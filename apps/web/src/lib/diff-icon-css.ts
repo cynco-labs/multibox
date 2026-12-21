@@ -1,4 +1,4 @@
-import { chevronDown, chevronsUpDown, plus, type IconShape } from "@multibox/ui/lib/icon-shapes";
+import { chevronDown, chevronsUpDown, plus, type IconShape } from "@kael/ui/lib/icon-shapes";
 
 import { shapePaths } from "./icon-markup";
 

@@ -1,9 +1,9 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { WallpaperEffect } from "@multibox/backend/convex/lib/userPreferences";
-import { MAX_WALLPAPER_BYTES, MAX_WALLPAPERS, WALLPAPER_ACCEPT } from "@multibox/backend/convex/lib/wallpapers";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { WallpaperEffect } from "@kael/backend/convex/lib/userPreferences";
+import { MAX_WALLPAPER_BYTES, MAX_WALLPAPERS, WALLPAPER_ACCEPT } from "@kael/backend/convex/lib/wallpapers";
 import { useUploadFile } from "@convex-dev/r2/react";
 import { useMutation, useQuery } from "convex/react";
-import { Ban, Trash, Upload } from "@multibox/ui/components/icons";
+import { Ban, Trash, Upload } from "@kael/ui/components/icons";
 import { useRef, useState } from "react";
 
 import { SettingsRow, SettingsSection } from "#/components/settings/settings-section";

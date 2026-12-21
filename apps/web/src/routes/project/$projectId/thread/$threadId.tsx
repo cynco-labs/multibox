@@ -1,12 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
-import { cn } from "@multibox/ui/lib/utils";
-import { useSidebar } from "@multibox/ui/components/sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@multibox/ui/components/tooltip";
+import { api } from "@kael/backend/convex/_generated/api";
+import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
+import { cn } from "@kael/ui/lib/utils";
+import { useSidebar } from "@kael/ui/components/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kael/ui/components/tooltip";
 import { useMutation } from "convex/react";
-import { activeRun } from "@multibox/shared/thread-run";
-import { PanelRight, Plus } from "@multibox/ui/components/icons";
+import { activeRun } from "@kael/shared/thread-run";
+import { PanelRight, Plus } from "@kael/ui/components/icons";
 import { type ReactNode, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { PilotFace } from "#/components/pilot/pilot-face";
@@ -21,7 +21,7 @@ import { ThreadCommitButton } from "#/components/thread/thread-commit-button";
 import type { ThreadSideThreadLink } from "#/components/thread/thread-diff-panel";
 import { CHANGES_PANEL_SHORTCUT, isChangesPanelShortcut, ThreadHeaderMenu } from "#/components/thread/thread-header-menu";
 import { ThreadHeaderBar, ThreadHeaderTitle, ThreadStartPreview, ThreadViewTabs } from "#/components/thread/thread-start-preview";
-import { isAgentProvider, isReasoningEffort, type AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
+import { isAgentProvider, isReasoningEffort, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import { ThreadCost } from "#/components/thread/thread-cost";
 import type { ComposerInsert } from "#/lib/composer-quote";
 import { changeCountLabel } from "#/lib/thread-diff";

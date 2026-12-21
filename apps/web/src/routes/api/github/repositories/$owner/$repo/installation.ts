@@ -20,7 +20,7 @@ export const Route = createFileRoute("/api/github/repositories/$owner/$repo/inst
       GET: ({ request, params }) => runRoute(request, installationStatus(params.owner, params.repo).pipe(withRouteLimit("githubApi")), {
         status: 502,
         code: "GITHUB_INSTALLATION_UNAVAILABLE",
-        message: "Could not check the Multibox GitHub App's access.",
+        message: "Could not check the Kael GitHub App's access.",
       }),
     },
   },

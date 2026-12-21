@@ -57,7 +57,7 @@ const noCommentsRule = defineRule({
 });
 
 const plugin = definePlugin({
-  meta: { name: "multibox" },
+  meta: { name: "kael" },
   rules: {
     "no-comments": noCommentsRule,
   },

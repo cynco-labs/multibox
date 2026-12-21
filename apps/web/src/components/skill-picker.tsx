@@ -1,8 +1,8 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Skill } from "@multibox/shared/skills";
-import { cn } from "@multibox/ui/lib/utils";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Skill } from "@kael/shared/skills";
+import { cn } from "@kael/ui/lib/utils";
 import { useQuery } from "convex/react";
-import { Book } from "@multibox/ui/components/icons";
+import { Book } from "@kael/ui/components/icons";
 import { useId, useLayoutEffect, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -84,7 +84,7 @@ export function useSkillPicker({
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     if (!open || !textarea) return;
-    const rect = (textarea.closest(".multibox-chat-composer") ?? textarea).getBoundingClientRect();
+    const rect = (textarea.closest(".kael-chat-composer") ?? textarea).getBoundingClientRect();
     setAnchor({ left: rect.left, width: rect.width, bottom: window.innerHeight - rect.top + 8 });
   }, [open, key, textareaRef]);
 

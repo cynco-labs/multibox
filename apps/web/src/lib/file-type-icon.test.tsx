@@ -37,11 +37,11 @@ describe("FileTypeIcon", () => {
   it("gives the Files tab the same icon for every name", () => {
     const { resolveIcon } = createFileTreeIconResolver(FILE_TREE_ICONS as FileTreeIcons);
     for (const name of names) {
-      expect(resolveIcon("file-tree-icon-file", `src/${name}`).name, name).toBe(`multibox-file-${fileIconName(name)}`);
+      expect(resolveIcon("file-tree-icon-file", `src/${name}`).name, name).toBe(`kael-file-${fileIconName(name)}`);
     }
   });
 
   it("puts every icon in the Files tab sheet", () => {
-    for (const name of Object.keys(FILE_ICONS)) expect(FILE_TREE_ICONS.spriteSheet).toContain(`id="multibox-file-${name}"`);
+    for (const name of Object.keys(FILE_ICONS)) expect(FILE_TREE_ICONS.spriteSheet).toContain(`id="kael-file-${name}"`);
   });
 });

@@ -24,8 +24,19 @@ export const Route = createRootRoute({
         content: 'width=device-width, initial-scale=1, interactive-widget=resizes-content',
       },
       {
-        title: 'multibox',
+        title: 'Kael',
       },
+      {
+        name: 'description',
+        content: 'Kael is a coding agent that runs on its own cloud computer. Any model, any sandbox, any tools.',
+      },
+      { name: 'theme-color', content: '#0B0B0F' },
+      { property: 'og:title', content: 'Kael' },
+      { property: 'og:description', content: 'A coding agent that runs on its own cloud computer. Any model, any sandbox, any tools.' },
+      { property: 'og:image', content: '/og.png' },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      { name: 'twitter:card', content: 'summary_large_image' },
     ],
     links: [
       ...(isLanding(matches) ? [] : [{ rel: 'stylesheet', href: appCss }]),
@@ -33,6 +44,11 @@ export const Route = createRootRoute({
         rel: 'icon',
         href: '/favicon.ico',
         sizes: '16x16 32x32 48x48',
+      },
+      {
+        rel: 'icon',
+        type: 'image/svg+xml',
+        href: '/favicon.svg',
       },
       {
         rel: 'icon',

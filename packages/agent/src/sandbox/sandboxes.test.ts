@@ -293,7 +293,7 @@ describe("forking a Boat machine", () => {
 });
 
 describe("Boat provider for Sandbox SDK", () => {
-  it("attaches to sandboxes Multibox created through Boat's API, not only SDK-named ones", async () => {
+  it("attaches to sandboxes Kael created through Boat's API, not only SDK-named ones", async () => {
     const request = vi.fn(async () => ({
       sandbox: { id: "bx_1", name: "multibox-p1", state: "idle", labels: { "multibox-project-id": "p1" }, createdAt: "2026-11-28T21:06:41.829Z" },
     }));

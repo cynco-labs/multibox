@@ -1,7 +1,7 @@
-import type { ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+import type { ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { Predicate } from "effect";
 import type { FileUIPart } from "ai";
-import type { AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
+import type { AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 
 type ThreadStartNavigationOptions = {
   projectId: string;

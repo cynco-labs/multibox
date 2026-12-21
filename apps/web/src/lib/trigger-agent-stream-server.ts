@@ -1,4 +1,4 @@
-import { activeRun, type ThreadRun } from "@multibox/shared/thread-run";
+import { activeRun, type ThreadRun } from "@kael/shared/thread-run";
 import "@tanstack/react-start/server-only";
 
 import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";

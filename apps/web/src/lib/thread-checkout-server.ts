@@ -1,10 +1,10 @@
 import "@tanstack/react-start/server-only";
 
-import { shellQuote } from "@multibox/agent/sandbox";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
-import { awaitsForkedMachine } from "@multibox/backend/convex/lib/threadWorktree";
-import { TURN_SNAPSHOT_REFS } from "@multibox/shared/thread-diff";
+import { shellQuote } from "@kael/agent/sandbox";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import type { ProjectRecord } from "@kael/backend/convex/lib/projectListRow";
+import { awaitsForkedMachine } from "@kael/backend/convex/lib/threadWorktree";
+import { TURN_SNAPSHOT_REFS } from "@kael/shared/thread-diff";
 import { Effect, Option, type Redacted } from "effect";
 
 import { GithubApi } from "#/lib/github-api";

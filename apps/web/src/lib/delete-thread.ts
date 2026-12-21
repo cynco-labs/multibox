@@ -1,4 +1,4 @@
-import { threadApi } from "@multibox/shared/web-api";
+import { threadApi } from "@kael/shared/web-api";
 import { fetchJson } from "#/lib/fetch-json";
 
 export async function deleteThreadWithCleanup(projectId: string, threadId: string) {

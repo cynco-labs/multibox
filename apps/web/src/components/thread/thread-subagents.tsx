@@ -1,12 +1,12 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { isAgentProvider } from "@multibox/backend/convex/lib/projectSettings";
-import { isSubagentTool } from "@multibox/shared/agent-contract";
-import { subagentLabel, type SubagentReportEntry, type SubagentStatus } from "@multibox/shared/subagent";
-import { cn } from "@multibox/ui/lib/utils";
+import { api } from "@kael/backend/convex/_generated/api";
+import { isAgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import { isSubagentTool } from "@kael/shared/agent-contract";
+import { subagentLabel, type SubagentReportEntry, type SubagentStatus } from "@kael/shared/subagent";
+import { cn } from "@kael/ui/lib/utils";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
-import { ChevronDown, ChevronRight, CornerDownRight, GitPullRequest } from "@multibox/ui/components/icons";
+import { formatRelativeTime } from "@kael/shared/relative-time";
+import { ChevronDown, ChevronRight, CornerDownRight, GitPullRequest } from "@kael/ui/components/icons";
 import { type ReactNode, useMemo, useState } from "react";
 
 import { AnthropicLogo } from "#/components/icons/anthropic-logo";
@@ -37,7 +37,7 @@ export function SubagentStatusMark({ status, className }: { status: SubagentStat
   return (
     <span role="img" aria-label={STATUS[status].label} title={STATUS[status].label} className={cn("inline-flex size-3 shrink-0 items-center justify-center", className)}>
       {status === "working" ? (
-        <span className="multibox-subagent-working grid grid-cols-3 gap-[2px]">
+        <span className="kael-subagent-working grid grid-cols-3 gap-[2px]">
           {WORKING_DOTS.map((step, index) => (
             <span key={index} className="size-[2px] rounded-full bg-amber-500" style={{ animationDelay: `${step * 140}ms` }} />
           ))}
@@ -174,7 +174,7 @@ export function ThreadSubagentsPanel({ subagents, onOpen }: { subagents: Readonl
   const expanded = expandedOverride ?? working.length > 0;
 
   return (
-    <div className="multibox-sub-agent-activity relative z-0 -mb-px mx-3 overflow-hidden rounded-t-[16px] border border-b-0">
+    <div className="kael-sub-agent-activity relative z-0 -mb-px mx-3 overflow-hidden rounded-t-[16px] border border-b-0">
       <button
         type="button"
         aria-expanded={expanded}

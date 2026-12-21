@@ -1,11 +1,11 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { activeRun } from "@multibox/shared/thread-run";
-import { mergeThreadLists } from "@multibox/shared/thread-settled";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@multibox/ui/components/tooltip";
-import { cn } from "@multibox/ui/lib/utils";
+import { api } from "@kael/backend/convex/_generated/api";
+import { activeRun } from "@kael/shared/thread-run";
+import { mergeThreadLists } from "@kael/shared/thread-settled";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kael/ui/components/tooltip";
+import { cn } from "@kael/ui/lib/utils";
 import { useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { useConvex, useConvexAuth, useQuery } from "convex/react";
-import { Chat, Compose, Plus, X } from "@multibox/ui/components/icons";
+import { Chat, Compose, Plus, X } from "@kael/ui/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { PilotFace } from "#/components/pilot/pilot-face";
 

@@ -1,5 +1,5 @@
-import type { SandboxBackendName } from "@multibox/shared/sandbox-backends";
-import { cn } from "@multibox/ui/lib/utils";
+import type { SandboxBackendName } from "@kael/shared/sandbox-backends";
+import { cn } from "@kael/ui/lib/utils";
 import type { SVGProps } from "react";
 
 import { BoatLogo } from "#/components/icons/boat-logo";

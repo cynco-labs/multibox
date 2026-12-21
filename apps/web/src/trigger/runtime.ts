@@ -1,4 +1,4 @@
-import { AgentLayer } from "@multibox/agent";
+import { AgentLayer } from "@kael/agent";
 import { logger } from "@trigger.dev/sdk";
 import { Layer, Logger, ManagedRuntime } from "effect";
 

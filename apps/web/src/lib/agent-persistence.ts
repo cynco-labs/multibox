@@ -1,4 +1,4 @@
-import { hashAgentPersistenceToken } from "@multibox/backend/convex/lib/agentPersistence";
+import { hashAgentPersistenceToken } from "@kael/backend/convex/lib/agentPersistence";
 import { Effect } from "effect";
 import { nanoid } from "nanoid";
 
