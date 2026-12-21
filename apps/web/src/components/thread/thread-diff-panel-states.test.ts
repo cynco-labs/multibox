@@ -1,4 +1,4 @@
-import type { ThreadDiffEntry } from "@multibox/shared/thread-diff";
+import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
 import { describe, expect, it } from "vite-plus/test";
 
 import { groupEntriesByFile } from "./thread-diff-panel-states";

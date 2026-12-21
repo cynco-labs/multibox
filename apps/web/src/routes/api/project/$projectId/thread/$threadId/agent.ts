@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { ASSISTANT_MESSAGE_ID_HEADER, TRIGGER_RUN_ID_HEADER } from "@multibox/shared/run-stream-headers";
+import { ASSISTANT_MESSAGE_ID_HEADER, TRIGGER_RUN_ID_HEADER } from "@kael/shared/run-stream-headers";
 import type { UIMessage } from "ai";
 import { Effect, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";

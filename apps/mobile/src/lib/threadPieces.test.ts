@@ -1,5 +1,5 @@
-import type { AssistantPieceRequest } from "@multibox/shared/assistant-pieces";
-import { promptFilePart } from "@multibox/shared/prompt-file-part";
+import type { AssistantPieceRequest } from "@kael/shared/assistant-pieces";
+import { promptFilePart } from "@kael/shared/prompt-file-part";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vite-plus/test";
 

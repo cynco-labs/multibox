@@ -1,4 +1,4 @@
-import { archive, file, fileText, gitBranch, key, lock, picture, sliders, terminal, type IconShape } from "@multibox/ui/lib/icon-shapes";
+import { archive, file, fileText, gitBranch, key, lock, picture, sliders, terminal, type IconShape } from "@kael/ui/lib/icon-shapes";
 
 type Tint = "amber" | "blue" | "cyan" | "gray" | "green" | "orange" | "purple" | "red";
 type FileIcon = IconShape & { tint: Tint };

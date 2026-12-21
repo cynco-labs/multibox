@@ -3,9 +3,9 @@ import {
   RunStreamError,
   RunStreamReadFailed,
   type RunStreamStatus,
-} from "@multibox/shared/run-stream";
-import { ASSISTANT_MESSAGE_ID_HEADER, TRIGGER_RUN_ID_HEADER } from "@multibox/shared/run-stream-headers";
-import { threadApi } from "@multibox/shared/web-api";
+} from "@kael/shared/run-stream";
+import { ASSISTANT_MESSAGE_ID_HEADER, TRIGGER_RUN_ID_HEADER } from "@kael/shared/run-stream-headers";
+import { threadApi } from "@kael/shared/web-api";
 import { readUIMessageStream, type UIMessage } from "ai";
 import { Effect, Option, Schema, Stream } from "effect";
 import { HttpClientRequest } from "effect/http";

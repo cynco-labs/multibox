@@ -1,6 +1,6 @@
-import { runChunks } from "@multibox/shared/run-stream";
-import { TRIGGER_RUN_ID_HEADER } from "@multibox/shared/run-stream-headers";
-import { responseErrorMessage } from "@multibox/shared/web-api";
+import { runChunks } from "@kael/shared/run-stream";
+import { TRIGGER_RUN_ID_HEADER } from "@kael/shared/run-stream-headers";
+import { responseErrorMessage } from "@kael/shared/web-api";
 import {
   type ChatRequestOptions,
   type ChatTransport,

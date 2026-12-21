@@ -1,4 +1,4 @@
-import { turnSnapshotRefPrefix } from "@multibox/shared/thread-diff";
+import { turnSnapshotRefPrefix } from "@kael/shared/thread-diff";
 import { Clock, Effect } from "effect";
 
 import type { SandboxSession } from "./sandbox/handle";
@@ -22,7 +22,7 @@ export function turnSnapshotCommand(snapshot: TurnSnapshot, startedAt: number) {
     "GIT_INDEX_FILE=\"$index\" git add -A",
     "tree=$(GIT_INDEX_FILE=\"$index\" git write-tree)",
     "parent=$(git rev-parse -q --verify HEAD || true)",
-    `commit=$(printf '%s\\n' ${shellQuote(label)} | git -c user.name=Multibox -c user.email=noreply@multibox.com commit-tree "$tree" \${parent:+-p "$parent"})`,
+    `commit=$(printf '%s\\n' ${shellQuote(label)} | git -c user.name=Kael -c user.email=noreply@multibox.com commit-tree "$tree" \${parent:+-p "$parent"})`,
     `git update-ref ${shellQuote(`${turnSnapshotRefPrefix(snapshot.threadId)}/${startedAt}`)} "$commit"`,
   ].join("\n");
 }

@@ -1,4 +1,4 @@
-import { rateLimitedMessage } from "@multibox/shared/rate-limit";
+import { rateLimitedMessage } from "@kael/shared/rate-limit";
 import { ConvexError, type Value } from "convex/values";
 import { Predicate } from "effect";
 

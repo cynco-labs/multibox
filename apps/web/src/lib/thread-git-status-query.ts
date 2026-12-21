@@ -1,6 +1,6 @@
-import { countPatchLines, encodeThreadDiffScope, type ThreadDiffEntry, type ThreadDiffScope } from "@multibox/shared/thread-diff";
-import { threadApi } from "@multibox/shared/web-api";
-import type { ThreadGitStatus } from "@multibox/backend/convex/lib/gitStatus";
+import { countPatchLines, encodeThreadDiffScope, type ThreadDiffEntry, type ThreadDiffScope } from "@kael/shared/thread-diff";
+import { threadApi } from "@kael/shared/web-api";
+import type { ThreadGitStatus } from "@kael/backend/convex/lib/gitStatus";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 

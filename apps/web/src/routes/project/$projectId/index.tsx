@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { DEFAULT_THREAD_TITLE, projectCheckedOutBranch } from "@multibox/backend/convex/lib/threadWorktree";
+import { api } from "@kael/backend/convex/_generated/api";
+import { DEFAULT_THREAD_TITLE, projectCheckedOutBranch } from "@kael/backend/convex/lib/threadWorktree";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,10 +9,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
+} from "@kael/ui/components/dropdown-menu";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import type { FileUIPart } from "ai";
-import { ArrowUp, CircleAlert, Loader, PicturePlus, Plus, X } from "@multibox/ui/components/icons";
+import { ArrowUp, CircleAlert, Loader, PicturePlus, Plus, X } from "@kael/ui/components/icons";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { nanoid } from "nanoid";
 import {
@@ -32,15 +32,15 @@ import {
   type PromptImageUploadState,
 } from "#/components/thread/prompt-image-uploads";
 import { VideoAttachmentCard } from "#/components/thread/video-attachment";
-import { isPromptAttachment, isVideo, PROMPT_ATTACHMENT_ACCEPT } from "@multibox/shared/prompt-file-part";
+import { isPromptAttachment, isVideo, PROMPT_ATTACHMENT_ACCEPT } from "@kael/shared/prompt-file-part";
 import { MobileSidebarTrigger } from "#/components/mobile-sidebar-trigger";
 import { ModelConnectionNotice } from "#/components/model-connection-notice";
-import { storedModelSelection, type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+import { storedModelSelection, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import {
   agentModelKey,
   selectAgentModel,
   selectAgentReasoningEffort,
-} from "@multibox/backend/convex/lib/agentModels";
+} from "@kael/backend/convex/lib/agentModels";
 import type { GithubOAuthBranch } from "#/lib/github-api";
 import { useGithubBranches } from "#/lib/github-branches";
 import { useModelProviders } from "#/lib/model-providers";
@@ -275,7 +275,7 @@ function ProjectOverviewPage() {
             disabled={promptControlsDisabled}
             onChange={handlePromptImageInputChange}
           />
-          <div className="multibox-chat-composer overflow-hidden rounded-[var(--radius-xl)] border shadow-[0_12px_40px_-24px_rgb(0_0_0/0.45)]">
+          <div className="kael-chat-composer overflow-hidden rounded-[var(--radius-xl)] border shadow-[0_12px_40px_-24px_rgb(0_0_0/0.45)]">
             <ModelConnectionNotice issue={modelConnectionIssue} className="rounded-t-[var(--radius-xl)] border-b-border/40 bg-transparent px-3.5" />
             <PromptImageStrip images={promptImages} disabled={promptControlsDisabled} onRemove={removePromptImage} />
 

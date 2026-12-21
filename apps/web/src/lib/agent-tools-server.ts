@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 
-import { agentTool, crewTools, modelTools, subagentTools, type AgentTool } from "@multibox/agent";
-import { api } from "@multibox/backend/convex/_generated/api";
+import { agentTool, crewTools, modelTools, subagentTools, type AgentTool } from "@kael/agent";
+import { api } from "@kael/backend/convex/_generated/api";
 import type { ToolSet } from "ai";
 import { Effect, Schema } from "effect";
 
@@ -48,7 +48,7 @@ export function threadHistory(heading: string, page: Parameters<typeof crewTrans
 export function turnAgentTools(context: TurnToolsContext): AgentTool<AgentConvex>[] {
   const threadRead = agentTool(
     "thread_read",
-    "Read a Multibox thread's conversation as the user sees it: their messages and the replies, newest last. Page back through older history with skip. Use it for history that is not in this conversation, or to read the main thread from a side thread.",
+    "Read a Kael thread's conversation as the user sees it: their messages and the replies, newest last. Page back through older history with skip. Use it for history that is not in this conversation, or to read the main thread from a side thread.",
     ThreadReadInput,
     ({ threadId, messages, skip }) => Effect.gen(function* () {
       const from = Math.max(0, Math.floor(skip));

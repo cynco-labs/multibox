@@ -2,9 +2,9 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@multibox/ui/components/collapsible";
-import { cn } from "@multibox/ui/lib/utils";
-import { ChevronRight, Loader } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/collapsible";
+import { cn } from "@kael/ui/lib/utils";
+import { ChevronRight, Loader } from "@kael/ui/components/icons";
 
 import { FileTypeIcon, pathParts } from "#/lib/file-type-icon";
 import type { ThreadChangedFileSummary } from "#/lib/thread-diff";

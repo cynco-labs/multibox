@@ -4,7 +4,7 @@ import { Schema } from "effect";
 import { LenientOptional } from "../internal/schema";
 
 export const BOXCOMPUTE_API = "https://api.boxcompute.ai/api/v2";
-export const BOXCOMPUTE_WORKSPACE_NAME = "Multibox";
+export const BOXCOMPUTE_WORKSPACE_NAME = "Kael";
 export const BOXCOMPUTE_FILE_LIMIT = 8 * 1024 * 1024;
 
 const REQUEST_TIMEOUT_MS = 90_000;
@@ -124,7 +124,7 @@ export function makeBoxComputeClient(options: BoxComputeClientOptions): BoxCompu
   const baseUrl = options.baseUrl ?? BOXCOMPUTE_API;
   const headers = (extra: Record<string, string> = {}) => ({
     authorization: `Bearer ${options.apiKey}`,
-    "user-agent": "Multibox",
+    "user-agent": "Kael",
     ...extra,
   });
 

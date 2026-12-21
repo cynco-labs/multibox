@@ -1,5 +1,5 @@
-import type { ThreadGitStatus } from "@multibox/backend/convex/lib/gitStatus";
-import { resolveThreadGitActions } from "@multibox/backend/convex/lib/threadGitActions";
+import type { ThreadGitStatus } from "@kael/backend/convex/lib/gitStatus";
+import { resolveThreadGitActions } from "@kael/backend/convex/lib/threadGitActions";
 import { describe, expect, it } from "vite-plus/test";
 
 import { rowAction, rowLabel } from "./gitActions";

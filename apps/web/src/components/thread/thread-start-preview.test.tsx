@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { SidebarProvider } from "@multibox/ui/components/sidebar";
+import { SidebarProvider } from "@kael/ui/components/sidebar";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { UIMessage } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";

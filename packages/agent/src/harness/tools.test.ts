@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { it } from "@effect/vitest";
-import type { MachineToolOutput } from "@multibox/shared/deferred-tool-content";
+import type { MachineToolOutput } from "@kael/shared/deferred-tool-content";
 import type { Provider } from "@opencoredev/sandbox-sdk/provider";
 import { asSchema } from "ai";
 import { Effect } from "effect";

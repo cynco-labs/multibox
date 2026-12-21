@@ -1,4 +1,4 @@
-import { createThreadFeatureBranch } from "@multibox/backend/convex/lib/threadWorktree";
+import { createThreadFeatureBranch } from "@kael/backend/convex/lib/threadWorktree";
 import { describe, expect, it } from "vite-plus/test";
 
 import { shouldRequestThreadMetadata } from "./thread-title-generation";

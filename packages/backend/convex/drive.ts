@@ -1,6 +1,6 @@
-import { digestNeedsYou, isPilotCrewOutputPath, PILOT_DIGEST_FILE, type PilotRole } from "@multibox/shared/pilot";
-import { DRIVE_SCOPES, type DriveScope } from "@multibox/shared/drive";
-import { clampSkillDescription, mergeSkills, parseSkillFrontmatter, type Skill } from "@multibox/shared/skills";
+import { digestNeedsYou, isPilotCrewOutputPath, PILOT_DIGEST_FILE, type PilotRole } from "@kael/shared/pilot";
+import { DRIVE_SCOPES, type DriveScope } from "@kael/shared/drive";
+import { clampSkillDescription, mergeSkills, parseSkillFrontmatter, type Skill } from "@kael/shared/skills";
 import { ConvexError, v } from "convex/values";
 import { Clock, Effect, Exit } from "effect";
 

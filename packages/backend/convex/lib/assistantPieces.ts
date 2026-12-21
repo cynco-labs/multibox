@@ -1,4 +1,4 @@
-import { assistantPieces, settledPartsCount } from "@multibox/shared/assistant-pieces";
+import { assistantPieces, settledPartsCount } from "@kael/shared/assistant-pieces";
 import type { UIMessage } from "ai";
 
 import type { Doc } from "../_generated/dataModel";

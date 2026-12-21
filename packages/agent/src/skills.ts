@@ -1,5 +1,5 @@
-import { driveSandboxDir } from "@multibox/shared/drive";
-import { clampSkillDescription, mergeSkills, parseSkillFrontmatter, SKILL_FILE, type Skill } from "@multibox/shared/skills";
+import { driveSandboxDir } from "@kael/shared/drive";
+import { clampSkillDescription, mergeSkills, parseSkillFrontmatter, SKILL_FILE, type Skill } from "@kael/shared/skills";
 import { Effect } from "effect";
 
 import type { SandboxSession } from "./sandbox/handle";

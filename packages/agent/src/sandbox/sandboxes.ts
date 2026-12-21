@@ -1,4 +1,4 @@
-import { sandboxBackendOf, type SandboxBackendName } from "@multibox/shared/sandbox-backends";
+import { sandboxBackendOf, type SandboxBackendName } from "@kael/shared/sandbox-backends";
 import { Cache, Context, Duration, Effect, Exit, Layer } from "effect";
 
 import type { SandboxBackend } from "./backend";
@@ -24,10 +24,10 @@ const CONNECTION_CACHE = Duration.seconds(5);
 const CACHE_CAPACITY = 1_024;
 
 const UNSUPPORTED: Record<PreviewSurface | "ports" | SandboxFeature, (label: string) => string> = {
-  desktop: (label) => `${label} sandboxes don't have a live desktop in Multibox yet.`,
-  browser: (label) => `${label} sandboxes don't have a live browser in Multibox yet.`,
-  terminal: (label) => `${label} sandboxes can't open a terminal in Multibox yet.`,
-  ports: (label) => `${label} sandboxes can't share ports in Multibox yet.`,
+  desktop: (label) => `${label} sandboxes don't have a live desktop in Kael yet.`,
+  browser: (label) => `${label} sandboxes don't have a live browser in Kael yet.`,
+  terminal: (label) => `${label} sandboxes can't open a terminal in Kael yet.`,
+  ports: (label) => `${label} sandboxes can't share ports in Kael yet.`,
   fork: (label) => `${label} sandboxes can't be forked, so this thread can't start from its parent's machine.`,
   snapshot: (label) => `${label} sandboxes can't save snapshots.`,
 };
@@ -51,7 +51,7 @@ export class Sandboxes extends Context.Service<Sandboxes, {
   streamUrl(sandboxId: string, surface: SandboxStreamSurface): Effect.Effect<string, SandboxError>;
   hostPort(sandboxId: string, port: number): Effect.Effect<string, SandboxError>;
   readFile(sandboxId: string, path: string): Effect.Effect<Uint8Array, SandboxError>;
-}>()("@multibox/agent/sandbox/Sandboxes") {
+}>()("@kael/agent/sandbox/Sandboxes") {
   static readonly layerNoDeps = Layer.effect(Sandboxes, Effect.gen(function* () {
     const backends: Record<SandboxBackendName, SandboxBackend> = {
       boat: boatBackend(yield* BoatApi),

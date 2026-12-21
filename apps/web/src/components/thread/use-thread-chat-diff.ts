@@ -1,8 +1,8 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { GitChangedFile } from "@multibox/backend/convex/lib/gitStatus";
-import { hasFinalToolState } from "@multibox/shared/assistant-parts";
-import { toolSlugFromPart } from "@multibox/shared/tool-parts";
-import { extractThreadDiffEntries, type ThreadDiffEntry, type ThreadDiffScope } from "@multibox/shared/thread-diff";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { GitChangedFile } from "@kael/backend/convex/lib/gitStatus";
+import { hasFinalToolState } from "@kael/shared/assistant-parts";
+import { toolSlugFromPart } from "@kael/shared/tool-parts";
+import { extractThreadDiffEntries, type ThreadDiffEntry, type ThreadDiffScope } from "@kael/shared/thread-diff";
 import type { UIMessage } from "ai";
 import { useQuery as useConvexQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

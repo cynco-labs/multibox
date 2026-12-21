@@ -15,16 +15,16 @@
 - BoxCompute's native API is used, not an SDK. Its exec takes an argv and a cwd confined to `/workspace`, so every command runs as `bash -c` with `HOME=/home/user` and a `cd` into the requested directory. `/home/user` is a symlink to `/workspace/home`, created when the machine is made, so files under the agent's home are on BoxCompute's persistent disk and its file API.
 - Commands run as BoxCompute operations whose output is read by offset; it is not streamed. A command runs for at most 900 seconds, BoxCompute's limit, and a longer request is capped there. stdin and scripts over 8,000 characters are written through the file API first, because an argv item is capped at 8,192 characters.
 - Files outside `/workspace` are copied into a staging folder under `/workspace` with a command, then read through the file API, which only serves `/workspace`.
-- Every machine lives in a BoxCompute workspace named Multibox, created on first use unless the key is scoped to one workspace already.
+- Every machine lives in a BoxCompute workspace named Kael, created on first use unless the key is scoped to one workspace already.
 - BoxCompute stops an idle machine on its own and keeps its disk, but not its processes. File and exec calls count as activity, so `keepAlive` stats `/workspace`. Status reads never wake a machine.
-- BoxCompute has no snapshots, no forks and no public ports in Multibox, so its machines have no desktop, terminal or previews.
+- BoxCompute has no snapshots, no forks and no public ports in Kael, so its machines have no desktop, terminal or previews.
 
 ## Bruny
 
 - Bruny is driven through its E2B-compatible API at `https://app.bruny.dev/e2b-api`, with the Sandbox SDK's `e2b` adapter and the `medium-8g` template (4 vCPU, 8 GB).
-- Bruny deletes a running sandbox at its timeout (24 hours at most) and never pauses API sandboxes itself. Multibox creates sandboxes without the adapter's `timeoutMs`, which would plant a hard deadline the adapter enforces later, then sets a 15-minute timeout and extends it on every `keepAlive`. A Convex cron every two minutes pauses Multibox's running Bruny machines that are within six minutes of their deadline, for every user with a Bruny key, so an idle machine is paused instead of deleted.
+- Bruny deletes a running sandbox at its timeout (24 hours at most) and never pauses API sandboxes itself. Kael creates sandboxes without the adapter's `timeoutMs`, which would plant a hard deadline the adapter enforces later, then sets a 15-minute timeout and extends it on every `keepAlive`. A Convex cron every two minutes pauses Kael's running Bruny machines that are within six minutes of their deadline, for every user with a Bruny key, so an idle machine is paused instead of deleted.
 - Status reads use a raw `GET /sandboxes/{id}`, because the adapter's `connect` resumes a paused sandbox.
-- Bruny has no snapshots or forks and no public ports in Multibox, so its machines have no desktop, terminal or previews.
+- Bruny has no snapshots or forks and no public ports in Kael, so its machines have no desktop, terminal or previews.
 
 ## Not verified live yet
 

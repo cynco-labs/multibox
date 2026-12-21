@@ -1,5 +1,5 @@
-import { SEMANTIC_BRANCH_PREFIXES } from "@multibox/backend/convex/lib/threadWorktree";
-import { DEFAULT_USER_PREFERENCES, type GitConventions } from "@multibox/backend/convex/lib/userPreferences";
+import { SEMANTIC_BRANCH_PREFIXES } from "@kael/backend/convex/lib/threadWorktree";
+import { DEFAULT_USER_PREFERENCES, type GitConventions } from "@kael/backend/convex/lib/userPreferences";
 
 const CONVENTIONAL_TYPES = "feat, fix, refactor, perf, docs, test, build, ci, chore, style, or revert";
 const CONVENTIONAL_SUBJECT = `a Conventional Commit prefix, type(optional scope): description, where type is ${CONVENTIONAL_TYPES}, followed by a lowercase imperative description`;

@@ -1,4 +1,4 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useAction } from "convex/react";
 import { ExternalLink, RefreshCw } from "lucide-react-native";

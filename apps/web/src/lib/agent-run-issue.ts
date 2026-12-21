@@ -1,4 +1,4 @@
-import type { RunIssue } from "@multibox/backend/convex/lib/agentRun";
+import type { RunIssue } from "@kael/backend/convex/lib/agentRun";
 import { Predicate } from "effect";
 
 export type AgentRunIssue = RunIssue;

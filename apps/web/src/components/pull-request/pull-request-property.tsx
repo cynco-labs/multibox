@@ -1,4 +1,4 @@
-import type { IconComponent } from "@multibox/ui/components/icons";
+import type { IconComponent } from "@kael/ui/components/icons";
 import type { ReactNode } from "react";
 
 export function PullRequestProperty({ icon: Icon, label, children }: { icon: IconComponent; label: string; children: ReactNode }) {

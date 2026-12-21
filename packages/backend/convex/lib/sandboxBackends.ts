@@ -1,4 +1,4 @@
-import { API_KEY_BACKENDS, SANDBOX_BACKENDS } from "@multibox/shared/sandbox-backends";
+import { API_KEY_BACKENDS, SANDBOX_BACKENDS } from "@kael/shared/sandbox-backends";
 import { v } from "convex/values";
 
 const [boat, sail, boxcompute, bruny] = SANDBOX_BACKENDS;

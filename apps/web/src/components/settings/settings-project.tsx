@@ -1,6 +1,6 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Loader } from "@multibox/ui/components/icons";
+import { ArrowLeft, Loader } from "@kael/ui/components/icons";
 
 import { ProjectAgentSettingsForm } from "#/components/project-agent-settings";
 import { ENVIRONMENT_DESCRIPTION, SandboxEnvironmentView } from "#/components/thread/sandbox-environment-view";

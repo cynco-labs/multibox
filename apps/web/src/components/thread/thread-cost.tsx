@@ -1,6 +1,6 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { formatRunCost, modelCostTotals, threadModelCost } from "@multibox/shared/assistant-message-metadata";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@multibox/ui/components/tooltip";
+import { api } from "@kael/backend/convex/_generated/api";
+import { formatRunCost, modelCostTotals, threadModelCost } from "@kael/shared/assistant-message-metadata";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kael/ui/components/tooltip";
 import { useQuery } from "convex/react";
 
 export function ThreadCost({ threadId, since }: { threadId: string; since: number }) {

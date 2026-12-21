@@ -1,4 +1,4 @@
-import type { ThreadGitStatus } from "@multibox/backend/convex/lib/gitStatus";
+import type { ThreadGitStatus } from "@kael/backend/convex/lib/gitStatus";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveThreadBranchLabel } from "./thread-git-status-query";

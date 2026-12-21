@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { Duration, Effect, Option, type Redacted } from "effect";
 
 import {

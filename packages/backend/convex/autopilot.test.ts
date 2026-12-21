@@ -68,7 +68,7 @@ const userTurn = (messageId: string) => ({
 });
 
 describe("autopilot", () => {
-  it("turns on for pull requests Multibox opens and maps the repository and number back to the thread", async () => {
+  it("turns on for pull requests Kael opens and maps the repository and number back to the thread", async () => {
     const { owner, server, stranger } = context();
     await created({ ...owner, auth: { getUserIdentity: async () => ({ subject: "owner", org_id: "org_1" }) } }, {
       threadId: "thread-1", branch: "feature", url: "https://github.com/Acme/App/pull/7", number: 7,

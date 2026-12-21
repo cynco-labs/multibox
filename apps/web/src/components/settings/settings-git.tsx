@@ -3,9 +3,9 @@ import {
   type BranchNaming,
   type CommitStyle,
   type UserPreferences,
-} from "@multibox/backend/convex/lib/userPreferences";
-import { Textarea } from "@multibox/ui/components/textarea";
-import { RotateLeft } from "@multibox/ui/components/icons";
+} from "@kael/backend/convex/lib/userPreferences";
+import { Textarea } from "@kael/ui/components/textarea";
+import { RotateLeft } from "@kael/ui/components/icons";
 import { useId, useState, type ReactNode } from "react";
 
 import { useUserPreferences } from "#/lib/user-preferences";
@@ -34,7 +34,7 @@ const BRANCH_NAMING_OPTIONS = [
 ] as const satisfies readonly { value: BranchNaming; label: string }[];
 
 const BRANCH_NAMING_DESCRIPTIONS: Record<BranchNaming, string> = {
-  static: "Every branch starts with multibox/, such as multibox/add-search or multibox/login-timeout.",
+  static: "Every branch starts with kael/, such as kael/add-search or kael/login-timeout.",
   semantic: "The model chooses a prefix that describes the work, such as feat/add-search, fix/login-timeout, or refactor/auth.",
   custom: "The model follows your instructions below.",
 };

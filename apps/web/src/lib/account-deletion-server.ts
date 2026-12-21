@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { getAuthkit } from "@workos/authkit-tanstack-react-start";
 import { Cause, Duration, Effect } from "effect";
 

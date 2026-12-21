@@ -1,5 +1,5 @@
-import { activeRun } from "@multibox/shared/thread-run";
-import { api } from "@multibox/backend/convex/_generated/api";
+import { activeRun } from "@kael/shared/thread-run";
+import { api } from "@kael/backend/convex/_generated/api";
 import { useUploadFile } from "@convex-dev/r2/react";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Image } from "expo-image";
@@ -41,15 +41,15 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import { MODEL_ISSUE_COPY, useAgentModelChoice } from "../hooks/useAgentModelChoice";
 import { useAppRuntime } from "../runtime";
 import { ThreadStorage } from "../storage/ThreadStorage";
-import { formatReasoningEffort } from "@multibox/backend/convex/lib/agentModels";
+import { formatReasoningEffort } from "@kael/backend/convex/lib/agentModels";
 import type { RootStackParamList } from "../types";
-import { promptFilePart, type PromptFilePart } from "@multibox/shared/prompt-file-part";
-import { rateLimitedMessage } from "@multibox/shared/rate-limit";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
-import { isThreadSettled } from "@multibox/shared/thread-settled";
-import { DEFAULT_THREAD_TITLE, projectCheckedOutBranch } from "@multibox/backend/convex/lib/threadWorktree";
-import { autopilotStatus } from "@multibox/backend/convex/lib/autopilot";
-import type { ThreadListRow } from "@multibox/backend/convex/lib/threadListRow";
+import { promptFilePart, type PromptFilePart } from "@kael/shared/prompt-file-part";
+import { rateLimitedMessage } from "@kael/shared/rate-limit";
+import { formatRelativeTime } from "@kael/shared/relative-time";
+import { isThreadSettled } from "@kael/shared/thread-settled";
+import { DEFAULT_THREAD_TITLE, projectCheckedOutBranch } from "@kael/backend/convex/lib/threadWorktree";
+import { autopilotStatus } from "@kael/backend/convex/lib/autopilot";
+import type { ThreadListRow } from "@kael/backend/convex/lib/threadListRow";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Project">;
 
@@ -640,7 +640,7 @@ function ThreadList({
         <EmptyState
           icon={MessageSquare}
           title="No conversations yet"
-          body="Describe a change in the box above and Multibox will prepare a branch, run the agent, and collect the diff."
+          body="Describe a change in the box above and Kael will prepare a branch, run the agent, and collect the diff."
         />
       </View>
     );

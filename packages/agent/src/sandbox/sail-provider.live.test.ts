@@ -12,8 +12,8 @@ if (apiKey) {
     timeoutMs: 240_000,
     snapshotExpiry: "honored",
     unsupported: {
-      previews: "Multibox keeps Sail listeners closed until they can be made private.",
-      httpProbe: "Multibox keeps Sail listeners closed until they can be made private.",
+      previews: "Kael keeps Sail listeners closed until they can be made private.",
+      httpProbe: "Kael keeps Sail listeners closed until they can be made private.",
     },
   });
 } else {

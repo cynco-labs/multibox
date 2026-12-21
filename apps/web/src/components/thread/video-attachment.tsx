@@ -1,5 +1,5 @@
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@multibox/ui/components/dialog";
-import { Play } from "@multibox/ui/components/icons";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@kael/ui/components/dialog";
+import { Play } from "@kael/ui/components/icons";
 import type { ReactNode } from "react";
 
 export function videoDetail(filename: string | undefined, mediaType: string, size: number | null) {

@@ -1,4 +1,4 @@
-import { responseErrorMessage } from "@multibox/shared/web-api";
+import { responseErrorMessage } from "@kael/shared/web-api";
 
 export class FetchJsonError extends Error {
   constructor(message: string, readonly status: number) {

@@ -4,9 +4,9 @@ import { gzipSync } from "node:zlib";
 
 import { anthropicModelCapabilities, createAnthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import { createOpenAI, type OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
-import type { HarnessModel } from "@multibox/agent";
-import { catalogModel } from "@multibox/backend/convex/lib/agentModels";
-import type { AgentProvider, ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+import type { HarnessModel } from "@kael/agent";
+import { catalogModel } from "@kael/backend/convex/lib/agentModels";
+import type { AgentProvider, ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { createCodexFetch, DEFAULT_CODEX_BASE_URL } from "@opencoredev/loginwithchatgpt-core";
 import { wrapLanguageModel } from "ai";
 import { Effect, Option } from "effect";
@@ -187,7 +187,7 @@ const planModel = Effect.fnUntraced(function* (userId: string, session: ChatGPTS
     apiKey: accessToken,
     fetch: (url, init) => fetch(url, { ...init, redirect: "error" }),
   });
-  const namespace = { name: "multibox", description: "Multibox coding tools" };
+  const namespace = { name: "multibox", description: "Kael coding tools" };
   const model = wrapLanguageModel({
     model: provider.responses(selection.model),
     middleware: {

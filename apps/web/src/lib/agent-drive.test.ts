@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest";
-import { DriveSyncError, type MountedDrive } from "@multibox/agent";
+import { DriveSyncError, type MountedDrive } from "@kael/agent";
 import { getFunctionName } from "convex/server";
 import { Effect, Layer } from "effect";
 import { createServer, type Server } from "node:http";

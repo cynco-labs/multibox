@@ -51,7 +51,7 @@ export function attachmentTooLarge(file: { readonly type: string; readonly size:
   return isVideo(file.type) ? "Videos can be at most 50 MB." : "Images can be at most 50 MB.";
 }
 
-export function stripMultiboxMetadata(part: MessagePart): MessagePart {
+export function stripKaelMetadata(part: MessagePart): MessagePart {
   if (part.type !== "file" || !Predicate.isObject(part.providerMetadata)) return part;
 
   const providerMetadata = { ...part.providerMetadata };

@@ -1,5 +1,5 @@
-import type { SidebarPage } from "@multibox/backend/convex/lib/userPreferences";
-import { Drive, GitPullRequest, type IconComponent } from "@multibox/ui/components/icons";
+import type { SidebarPage } from "@kael/backend/convex/lib/userPreferences";
+import { Drive, GitPullRequest, type IconComponent } from "@kael/ui/components/icons";
 
 export const SIDEBAR_PAGE_DISPLAY = {
   pulls: { label: "Pull requests", Icon: GitPullRequest },

@@ -1,4 +1,4 @@
-import { Glyph } from "@multibox/ui/components/icons";
+import { Glyph } from "@kael/ui/components/icons";
 
 import { FILE_ICONS, fileIconName, fileTint } from "./file-icons";
 

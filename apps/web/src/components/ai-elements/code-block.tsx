@@ -1,4 +1,4 @@
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 import type { CSSProperties, HTMLAttributes } from "react";
 import { memo, useEffect, useMemo, useState } from "react";
 import type { BundledLanguage, ThemedToken } from "shiki";

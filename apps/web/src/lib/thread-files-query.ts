@@ -1,4 +1,4 @@
-import { threadApi } from "@multibox/shared/web-api";
+import { threadApi } from "@kael/shared/web-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 

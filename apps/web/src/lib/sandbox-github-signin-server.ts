@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { installGithubCredentials, removeGithubCredentials, SANDBOX_HOME, Sandboxes } from "@multibox/agent/sandbox";
+import { installGithubCredentials, removeGithubCredentials, SANDBOX_HOME, Sandboxes } from "@kael/agent/sandbox";
 import { type Duration, Effect, Option, Ref, Schedule, type Scope, Semaphore } from "effect";
 
 import { githubAppUserToken, TURN_TOKEN_MIN_LIFETIME } from "#/lib/github-app-user-server";
@@ -14,7 +14,7 @@ export interface SandboxGithubLogin {
 export function githubTurnContext(login: string | undefined) {
   return login
     ? `GitHub: git and gh are signed in as @${login} for this turn, so pushes and pull requests appear as the user.`
-    : "GitHub: the user has not connected GitHub in Multibox's Settings, so git push and gh cannot authenticate. If the user asks for a push or pull request, ask them to connect GitHub in Settings, or to use the Create PR button.";
+    : "GitHub: the user has not connected GitHub in Kael's Settings, so git push and gh cannot authenticate. If the user asks for a push or pull request, ask them to connect GitHub in Settings, or to use the Create PR button.";
 }
 
 const session = (sandboxId: string) => Sandboxes.use((sandboxes) => sandboxes.session({ sandboxId, workDir: SANDBOX_HOME }));

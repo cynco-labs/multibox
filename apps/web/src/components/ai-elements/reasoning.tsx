@@ -2,9 +2,9 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@multibox/ui/components/collapsible";
-import { cn } from "@multibox/ui/lib/utils";
-import { Lightbulb } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/collapsible";
+import { cn } from "@kael/ui/lib/utils";
+import { Lightbulb } from "@kael/ui/components/icons";
 import type { ComponentProps } from "react";
 import {
   createContext,

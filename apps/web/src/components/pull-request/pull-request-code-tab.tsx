@@ -3,10 +3,10 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { Skeleton } from "@multibox/ui/components/skeleton";
-import { cn } from "@multibox/ui/lib/utils";
-import { Check, CheckCheck, ChevronDown, Columns, ExternalLink, Rows, Refresh, TextWrap } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/dropdown-menu";
+import { Skeleton } from "@kael/ui/components/skeleton";
+import { cn } from "@kael/ui/lib/utils";
+import { Check, CheckCheck, ChevronDown, Columns, ExternalLink, Rows, Refresh, TextWrap } from "@kael/ui/components/icons";
 import { useMemo, useState } from "react";
 
 import { usePierreDiffPreferences } from "#/components/ai-elements/pierre-diff-view";

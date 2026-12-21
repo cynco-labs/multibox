@@ -1,4 +1,4 @@
-import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@multibox/shared/sandbox-backends";
+import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
 import { v } from "convex/values";
 import { Clock, Effect, Option } from "effect";
 

@@ -1,4 +1,4 @@
-import type { PromptFilePart } from "@multibox/shared/prompt-file-part";
+import type { PromptFilePart } from "@kael/shared/prompt-file-part";
 
 export type RootStackParamList = {
   Projects: undefined;

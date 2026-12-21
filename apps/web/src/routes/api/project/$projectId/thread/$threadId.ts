@@ -1,15 +1,15 @@
-import { parseThreadDiffScope } from "@multibox/shared/thread-diff";
-import { MAX_THREAD_TITLE_MESSAGE_LENGTH } from "@multibox/shared/thread-title";
+import { parseThreadDiffScope } from "@kael/shared/thread-diff";
+import { MAX_THREAD_TITLE_MESSAGE_LENGTH } from "@kael/shared/thread-title";
 import { createFileRoute } from "@tanstack/react-router";
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import type { GithubPullRequestSummary } from "@multibox/backend/convex/lib/gitStatus";
-import { threadGitActions, type ThreadGitAction } from "@multibox/backend/convex/lib/threadGitActions";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import type { GithubPullRequestSummary } from "@kael/backend/convex/lib/gitStatus";
+import { threadGitActions, type ThreadGitAction } from "@kael/backend/convex/lib/threadGitActions";
 import {
   readyThreadWorktree,
   resolveThreadBaseBranch,
-} from "@multibox/backend/convex/lib/threadWorktree";
-import { Sandboxes, type SandboxRuntimeNotStartedError } from "@multibox/agent/sandbox";
+} from "@kael/backend/convex/lib/threadWorktree";
+import { Sandboxes, type SandboxRuntimeNotStartedError } from "@kael/agent/sandbox";
 import { Clock, Effect, type Redacted, Schema } from "effect";
 
 import {

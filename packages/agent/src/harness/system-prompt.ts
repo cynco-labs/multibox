@@ -1,4 +1,4 @@
-import { WORKSPACE_ARTIFACTS_DIR } from "@multibox/shared/workspace-artifacts";
+import { WORKSPACE_ARTIFACTS_DIR } from "@kael/shared/workspace-artifacts";
 
 import { SUBAGENT_TOOL_GUIDELINES } from "../subagents";
 
@@ -65,7 +65,7 @@ export function harnessSystemPrompt(options: {
 }) {
   const rules = options.rules?.trim();
   return [
-    "You are Multibox, a coding agent. You work in a cloud VM that holds a checkout of the user's repository, and every tool acts on that VM, never on the user's own computer. Handle the user's request end to end.",
+    "You are Kael, a coding agent. You work in a cloud VM that holds a checkout of the user's repository, and every tool acts on that VM, never on the user's own computer. Handle the user's request end to end.",
     section("work", [...WORK, ...(options.family ? FINISHING[options.family] : [])]),
     section("tools", options.toolNames.flatMap((name) => TOOLS[name] ?? [])),
     section("git", GIT),

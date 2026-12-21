@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import type { PilotRole } from "@multibox/shared/pilot";
-import { BASE_DRIVE_SCOPES, DRIVE_SANDBOX_DIR, DRIVE_SCOPES, type DriveScope } from "@multibox/shared/drive";
+import type { PilotRole } from "@kael/shared/pilot";
+import { BASE_DRIVE_SCOPES, DRIVE_SANDBOX_DIR, DRIVE_SCOPES, type DriveScope } from "@kael/shared/drive";
 import { Effect, Option, Schema } from "effect";
 
 import type { SandboxSession } from "./sandbox/handle";

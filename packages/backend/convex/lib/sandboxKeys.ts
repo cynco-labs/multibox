@@ -1,4 +1,4 @@
-import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@multibox/shared/sandbox-backends";
+import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
 import { Effect, Option, Schema } from "effect";
 
 import { internal } from "../_generated/api";
@@ -73,7 +73,7 @@ const BoxComputeMe = Schema.Struct({
 const BOXCOMPUTE_SCOPES = ["sandbox:read", "sandbox:create", "sandbox:execute", "sandbox:delete"];
 
 const verify = async (url: string, headers: Record<string, string>) => {
-  const response = await fetch(url, { headers: { "user-agent": "Multibox", ...headers }, signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS) });
+  const response = await fetch(url, { headers: { "user-agent": "Kael", ...headers }, signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS) });
   if (response.status === 401 || response.status === 403) return { rejected: true as const };
   if (!response.ok) return { rejected: false as const };
   return { body: await response.json() as unknown };

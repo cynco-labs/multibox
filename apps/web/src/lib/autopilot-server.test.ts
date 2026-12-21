@@ -11,7 +11,7 @@ vi.mock("convex/nextjs", () => {
   return { fetchQuery: record, fetchMutation: record, fetchAction: record };
 });
 
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { decodeJwt, exportPKCS8, generateKeyPair } from "jose";
 import { describe, expect, it } from "vite-plus/test";
 

@@ -1,6 +1,6 @@
 "use node";
 
-import { SandboxLayer, type Sandboxes } from "@multibox/agent/sandbox";
+import { SandboxLayer, type Sandboxes } from "@kael/agent/sandbox";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 

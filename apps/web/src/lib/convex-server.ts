@@ -29,7 +29,7 @@ export class ConvexServer extends Context.Service<ConvexServer, {
   readonly actingMutation: ConvexCall<"mutation">;
   readonly action: ConvexCall<"action">;
   readonly actingAction: ConvexCall<"action">;
-}>()("@multibox/web/lib/convex-server/ConvexServer") {
+}>()("@kael/web/lib/convex-server/ConvexServer") {
   static readonly layer = Layer.effect(ConvexServer, Effect.gen(function* () {
     const session = yield* WorkOSSession;
     const configuredUrl = yield* optionalEnv("VITE_CONVEX_URL");

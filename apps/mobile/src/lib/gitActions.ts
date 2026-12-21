@@ -1,9 +1,9 @@
-import type { ThreadGitStatus } from "@multibox/backend/convex/lib/gitStatus";
+import type { ThreadGitStatus } from "@kael/backend/convex/lib/gitStatus";
 import {
   threadGitActionLabels,
   type ThreadGitAction,
   type ThreadGitActionResolution,
-} from "@multibox/backend/convex/lib/threadGitActions";
+} from "@kael/backend/convex/lib/threadGitActions";
 
 export type GitOverviewRow = "commit" | "push" | "pr" | "pull";
 

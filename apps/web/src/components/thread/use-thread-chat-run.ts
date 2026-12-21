@@ -1,7 +1,7 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
-import { withAssistantRunMetadata } from "@multibox/shared/assistant-message-metadata";
-import { TRIGGER_RUN_ID_HEADER } from "@multibox/shared/run-stream-headers";
-import { threadApi } from "@multibox/shared/web-api";
+import { withAssistantRunMetadata } from "@kael/shared/assistant-message-metadata";
+import { TRIGGER_RUN_ID_HEADER } from "@kael/shared/run-stream-headers";
+import { threadApi } from "@kael/shared/web-api";
 import { useAccessToken } from "@workos/authkit-tanstack-react-start/client";
 import type { ChatStatus, PrepareReconnectToStreamRequest, UIMessage } from "ai";
 import {

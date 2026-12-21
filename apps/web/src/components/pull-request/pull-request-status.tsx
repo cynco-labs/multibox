@@ -1,5 +1,5 @@
-import { cn } from "@multibox/ui/lib/utils";
-import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "@multibox/ui/components/icons";
+import { cn } from "@kael/ui/lib/utils";
+import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "@kael/ui/components/icons";
 
 const STATES = {
   open: { label: "Open", Icon: GitPullRequest, tone: "text-emerald-600 dark:text-emerald-400" },

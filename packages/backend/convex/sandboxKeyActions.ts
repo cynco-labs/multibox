@@ -1,6 +1,6 @@
 "use node";
 
-import { pauseIdleBrunySandboxes } from "@multibox/agent/sandbox";
+import { pauseIdleBrunySandboxes } from "@kael/agent/sandbox";
 import { v } from "convex/values";
 import { Effect, Option } from "effect";
 

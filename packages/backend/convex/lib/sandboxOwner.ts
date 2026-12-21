@@ -1,7 +1,7 @@
 "use node";
 
-import { SandboxError, SandboxProviderFailure, SandboxRefused, withBoatCredentials, withSandboxApiKeys } from "@multibox/agent/sandbox";
-import type { ApiKeyBackend } from "@multibox/shared/sandbox-backends";
+import { SandboxError, SandboxProviderFailure, SandboxRefused, withBoatCredentials, withSandboxApiKeys } from "@kael/agent/sandbox";
+import type { ApiKeyBackend } from "@kael/shared/sandbox-backends";
 import { Effect } from "effect";
 
 import type { ActionContext } from "./action";

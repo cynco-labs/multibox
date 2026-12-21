@@ -1,8 +1,8 @@
 import "@tanstack/react-start/server-only";
 
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
-import { parsePullRequestKey, pullRequestKey } from "@multibox/backend/convex/lib/autopilot";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import type { ProjectRecord } from "@kael/backend/convex/lib/projectListRow";
+import { parsePullRequestKey, pullRequestKey } from "@kael/backend/convex/lib/autopilot";
 import { Effect } from "effect";
 
 import { resolveThreadWorkspace } from "#/lib/api-route-server";

@@ -8,7 +8,7 @@ export class WebApi extends Context.Service<WebApi, {
   get<S extends Schema.Decoder<unknown>>(path: string, schema: S, options?: JsonRequestOptions): Effect.Effect<S["Type"], WebApiError>;
   post<S extends Schema.Decoder<unknown>>(path: string, body: unknown, schema: S, options?: JsonRequestOptions): Effect.Effect<S["Type"], WebApiError>;
   execute(request: HttpClientRequest.HttpClientRequest): Effect.Effect<HttpClientResponse.HttpClientResponse, WebApiError>;
-}>()("@multibox/mobile/api/WebApi") {
+}>()("@kael/mobile/api/WebApi") {
   static readonly layer = Layer.effect(WebApi, Effect.gen(function* () {
     const session = yield* Session;
     const send = yield* makeWebClient;

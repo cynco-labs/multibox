@@ -1,4 +1,4 @@
-import { nativeSandboxId, prefixSandboxId } from "@multibox/shared/sandbox-backends";
+import { nativeSandboxId, prefixSandboxId } from "@kael/shared/sandbox-backends";
 import { connectSandbox, SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
 import { e2b, type E2BProvider } from "@opencoredev/sandbox-sdk/e2b";
 import { Clock, Context, Effect, Layer, Schema } from "effect";
@@ -46,7 +46,7 @@ export const brunyProvider = (apiKey: string) => e2b({
 const brunyCall = apiKeyCall("bruny");
 const native = (sandboxId: string) => nativeSandboxId("bruny", sandboxId);
 
-const multiboxLabels = (metadata: Readonly<Record<string, string>> | undefined) =>
+const kaelLabels = (metadata: Readonly<Record<string, string>> | undefined) =>
   Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => key.startsWith(MULTIBOX_LABEL_PREFIX)));
 
 const detail = (provider: E2BProvider, sandboxId: string) => brunyCall(sandboxId, async () =>
@@ -58,7 +58,7 @@ const extend = (provider: E2BProvider, sandboxId: string) => brunyCall(sandboxId
     body: { timeout: BRUNY_ACTIVE_SECONDS },
   })).pipe(Effect.asVoid);
 
-export class BrunyApi extends Context.Service<BrunyApi, ApiKeyAccounts<BrunyAccount>>()("@multibox/agent/sandbox/BrunyApi") {
+export class BrunyApi extends Context.Service<BrunyApi, ApiKeyAccounts<BrunyAccount>>()("@kael/agent/sandbox/BrunyApi") {
   static readonly make = () => BrunyApi.of(apiKeyAccounts("bruny", (apiKey): BrunyAccount => ({ provider: brunyProvider(apiKey) })));
 
   static readonly layer = Layer.sync(BrunyApi, () => BrunyApi.make());
@@ -99,14 +99,14 @@ export function brunyBackend(api: BrunyApi["Service"]): SandboxBackend {
       }
       const info = yield* brunyCall(undefined, () => account.provider.create({ labels: options.labels ?? {} }));
       const sandboxId = prefixSandboxId("bruny", info.id);
-      return yield* started(account, sandboxId, multiboxLabels(info.labels)).pipe(
+      return yield* started(account, sandboxId, kaelLabels(info.labels)).pipe(
         Effect.onError(() => brunyCall(sandboxId, () => account.provider.destroy(info.id)).pipe(Effect.ignore)),
       );
     }),
     start: (sandboxId) => Effect.gen(function* () {
       const account = yield* api.account;
       const box = yield* detail(account.provider, sandboxId);
-      return yield* started(account, sandboxId, multiboxLabels(box.metadata));
+      return yield* started(account, sandboxId, kaelLabels(box.metadata));
     }),
     status: (sandboxId) => Effect.gen(function* () {
       const account = yield* api.account;
@@ -118,13 +118,13 @@ export function brunyBackend(api: BrunyApi["Service"]): SandboxBackend {
     inspect: (sandboxId) => Effect.gen(function* () {
       const account = yield* api.account;
       const box = yield* awake(account, sandboxId);
-      return yield* handle(account, sandboxId, multiboxLabels(box.metadata));
+      return yield* handle(account, sandboxId, kaelLabels(box.metadata));
     }),
     delete: (sandboxId) => Effect.flatMap(api.account, (account) => brunyCall(sandboxId, () => account.provider.destroy(native(sandboxId)))),
     readFile: (sandboxId, path) => Effect.gen(function* () {
       const account = yield* api.account;
       const box = yield* awake(account, sandboxId);
-      const sandbox = yield* handle(account, sandboxId, multiboxLabels(box.metadata));
+      const sandbox = yield* handle(account, sandboxId, kaelLabels(box.metadata));
       const info = yield* brunyCall(sandboxId, () => sandbox.sdk.files.stat(path));
       if (info.size > FILE_LIMIT_BYTES) {
         return yield* new SandboxError({ sandboxId, reason: new SandboxFileTooLarge({ message: "This file is over 5 MB." }) });
@@ -139,7 +139,7 @@ const idleSince = (box: BrunySandbox, now: number) => {
   return Number.isFinite(endAt) && endAt - now < BRUNY_PAUSE_MARGIN_MS;
 };
 
-async function runningMultiboxSandboxes(provider: E2BProvider) {
+async function runningKaelSandboxes(provider: E2BProvider) {
   const boxes: BrunySandbox[] = [];
   let nextToken: string | undefined;
   do {
@@ -149,13 +149,13 @@ async function runningMultiboxSandboxes(provider: E2BProvider) {
     boxes.push(...decodeSandboxes(await response.json()));
     nextToken = response.headers.get("x-next-token") ?? undefined;
   } while (nextToken);
-  return boxes.filter((box) => box.state !== "paused" && Object.keys(multiboxLabels(box.metadata)).length > 0);
+  return boxes.filter((box) => box.state !== "paused" && Object.keys(kaelLabels(box.metadata)).length > 0);
 }
 
 export const pauseIdleBrunySandboxes = Effect.fn("Bruny.pauseIdleSandboxes")(function* (apiKey: string) {
   const provider = brunyProvider(apiKey);
   const now = yield* Clock.currentTimeMillis;
-  const idle = (yield* brunyCall(undefined, () => runningMultiboxSandboxes(provider))).filter((box) => idleSince(box, now));
+  const idle = (yield* brunyCall(undefined, () => runningKaelSandboxes(provider))).filter((box) => idleSince(box, now));
   yield* Effect.forEach(idle, (box) => brunyCall(prefixSandboxId("bruny", box.sandboxID), async () => {
     try {
       await provider.api.request("POST", "/sandboxes/{sandboxId}/pause", { params: { sandboxId: box.sandboxID }, body: {} });

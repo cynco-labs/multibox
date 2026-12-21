@@ -9,10 +9,10 @@ import {
   sandboxSession,
   shellQuote,
   type SandboxHandle,
-} from "@multibox/agent/sandbox";
-import { sandboxCommandOutput, sandboxCommandStdout } from "@multibox/backend/convex/lib/sandboxCommandOutput";
-import { parseGitRemoteHeadNames, resolveAvailableThreadFeatureBranch } from "@multibox/backend/convex/lib/threadWorktree";
-import { WORKSPACE_ARTIFACTS_DIR } from "@multibox/shared/workspace-artifacts";
+} from "@kael/agent/sandbox";
+import { sandboxCommandOutput, sandboxCommandStdout } from "@kael/backend/convex/lib/sandboxCommandOutput";
+import { parseGitRemoteHeadNames, resolveAvailableThreadFeatureBranch } from "@kael/backend/convex/lib/threadWorktree";
+import { WORKSPACE_ARTIFACTS_DIR } from "@kael/shared/workspace-artifacts";
 import { Effect, Exit, Redacted, Schema } from "effect";
 
 import { redactGitDiagnostic } from "#/lib/git-diagnostics";

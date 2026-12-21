@@ -1,4 +1,4 @@
-import { MAX_SUBAGENT_DEPTH, MAX_SUBAGENTS_PER_THREAD, type SubagentPlacement } from "@multibox/shared/subagent";
+import { MAX_SUBAGENT_DEPTH, MAX_SUBAGENTS_PER_THREAD, type SubagentPlacement } from "@kael/shared/subagent";
 import { Effect, Schema } from "effect";
 
 import { TrimmedText } from "./internal/schema";

@@ -6,7 +6,7 @@ export function DriveFullNotice({ action }: { action?: ReactNode }) {
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium text-destructive">Drive is full</p>
         <p className="text-muted-foreground">
-          Multibox can't save new Drive changes until you free space. Deleting files frees space immediately.
+          Kael can't save new Drive changes until you free space. Deleting files frees space immediately.
         </p>
       </div>
       {action}

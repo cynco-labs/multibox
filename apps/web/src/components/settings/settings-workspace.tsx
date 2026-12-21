@@ -1,13 +1,13 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@multibox/ui/components/dialog";
+import { api } from "@kael/backend/convex/_generated/api";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@kael/ui/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { Switch } from "@multibox/ui/components/switch";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/dropdown-menu";
+import { Switch } from "@kael/ui/components/switch";
+import { cn } from "@kael/ui/lib/utils";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
@@ -24,7 +24,7 @@ import {
   Sliders,
   Sparkle,
   type IconComponent,
-} from "@multibox/ui/components/icons";
+} from "@kael/ui/components/icons";
 import { useState } from "react";
 
 import { WorkOSUserButton } from "#/components/auth/workos-user-button";
@@ -39,7 +39,7 @@ import {
   type EnterBehavior,
   type SendBehavior,
   type UserPreferences,
-} from "@multibox/backend/convex/lib/userPreferences";
+} from "@kael/backend/convex/lib/userPreferences";
 
 import { SettingsAppearance } from "./settings-appearance";
 import { SettingsDrive } from "./settings-drive";
@@ -73,7 +73,7 @@ const SETTINGS_TABS = [
     id: "appearance",
     label: "Appearance",
     group: "Account",
-    description: "How Multibox looks on this device. Wallpapers follow your account.",
+    description: "How Kael looks on this device. Wallpapers follow your account.",
     keywords: "theme dark light system mode palette color colors accent background wallpaper image gif dither blur chat text font size code diff split unified color blind markdown preview hidden tests generated",
     icon: Contrast,
   },
@@ -106,7 +106,7 @@ const SETTINGS_TABS = [
     label: "Git",
     group: "Agents",
     description: "How agents write commits and pull requests, and name branches.",
-    keywords: "git commit commits pull request pr conventional commits branch branches naming prefix multibox semantic custom instructions",
+    keywords: "git commit commits pull request pr conventional commits branch branches naming prefix kael semantic custom instructions",
     icon: GitBranch,
   },
   {

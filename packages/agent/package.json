@@ -1,5 +1,5 @@
 {
-  "name": "@multibox/agent",
+  "name": "@kael/agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,11 +14,11 @@
     "test": "vp test run"
   },
   "dependencies": {
-    "@multibox/config": "workspace:*",
+    "@kael/config": "workspace:*",
     "@opencoredev/sandbox-sdk": "1.6.0",
     "ai": "^7.0.189",
     "effect": "catalog:",
-    "@multibox/shared": "workspace:*"
+    "@kael/shared": "workspace:*"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

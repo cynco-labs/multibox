@@ -1,6 +1,6 @@
-import { responseErrorMessage, threadApi } from "@multibox/shared/web-api";
-import { isRetryableStatus } from "@multibox/shared/retryable-status";
-import { DEFAULT_THREAD_TITLE, isTemporaryThreadFeatureBranch } from "@multibox/backend/convex/lib/threadWorktree";
+import { responseErrorMessage, threadApi } from "@kael/shared/web-api";
+import { isRetryableStatus } from "@kael/shared/retryable-status";
+import { DEFAULT_THREAD_TITLE, isTemporaryThreadFeatureBranch } from "@kael/backend/convex/lib/threadWorktree";
 
 
 export class ThreadTitleRequestError extends Error {

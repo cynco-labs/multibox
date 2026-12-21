@@ -21,7 +21,7 @@ export interface SailAccount {
 
 const sailCall = apiKeyCall("sail");
 
-export class SailApi extends Context.Service<SailApi, ApiKeyAccounts<SailAccount>>()("@multibox/agent/sandbox/SailApi") {
+export class SailApi extends Context.Service<SailApi, ApiKeyAccounts<SailAccount>>()("@kael/agent/sandbox/SailApi") {
   static readonly make = (fetch?: typeof globalThis.fetch) => SailApi.of(apiKeyAccounts("sail", (apiKey): SailAccount => {
     const client = makeSailClient({ apiKey, fetch });
     return { client, provider: sailProvider(client) };

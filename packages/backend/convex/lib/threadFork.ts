@@ -1,5 +1,5 @@
-import { sandboxBackendOf } from "@multibox/shared/sandbox-backends";
-import { isThreadBusy } from "@multibox/shared/thread-run";
+import { sandboxBackendOf } from "@kael/shared/sandbox-backends";
+import { isThreadBusy } from "@kael/shared/thread-run";
 import { Clock, Effect } from "effect";
 
 import type { Doc } from "../_generated/dataModel";

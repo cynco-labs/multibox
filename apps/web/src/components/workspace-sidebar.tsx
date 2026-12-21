@@ -1,6 +1,6 @@
-import { activeRun } from "@multibox/shared/thread-run";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { Button } from "@multibox/ui/components/button";
+import { activeRun } from "@kael/shared/thread-run";
+import { api } from "@kael/backend/convex/_generated/api";
+import { Button } from "@kael/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -8,7 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@multibox/ui/components/dialog";
+} from "@kael/ui/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,8 +18,8 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { createHoverCardHandle, HoverCardTrigger, type HoverCardHandle } from "@multibox/ui/components/hover-card";
+} from "@kael/ui/components/dropdown-menu";
+import { createHoverCardHandle, HoverCardTrigger, type HoverCardHandle } from "@kael/ui/components/hover-card";
 import {
   Sidebar,
   SidebarContent,
@@ -28,12 +28,12 @@ import {
   SidebarMenu,
   SidebarMenuItem,
   useSidebar,
-} from "@multibox/ui/components/sidebar";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/sidebar";
+import { cn } from "@kael/ui/lib/utils";
 import { PilotDialog, type PilotDialogTarget } from "#/components/pilot/pilot-dialog";
 import { PilotRow } from "#/components/pilot/pilot-row";
 import { CommandPalette } from "#/components/command-palette";
-import { MultiboxIcon } from "#/components/icons/multibox-logo";
+import { KaelIcon } from "#/components/icons/kael-logo";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useConvex, useConvexAuth, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -63,7 +63,7 @@ import {
   Search,
   Trash,
   X,
-} from "@multibox/ui/components/icons";
+} from "@kael/ui/components/icons";
 import {
   useCallback,
   useEffect,
@@ -86,10 +86,10 @@ import { OpenAILogo } from "#/components/icons/openai-logo";
 import { ThreadHoverCard } from "#/components/thread-hover-card";
 import { deleteThreadWithCleanup } from "#/lib/delete-thread";
 import { fetchJson } from "#/lib/fetch-json";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
-import { threadApi } from "@multibox/shared/web-api";
-import { isThreadSettled, mergeThreadLists } from "@multibox/shared/thread-settled";
-import type { PullRequestSignal, ThreadActivity } from "@multibox/backend/convex/lib/threadListRow";
+import { formatRelativeTime } from "@kael/shared/relative-time";
+import { threadApi } from "@kael/shared/web-api";
+import { isThreadSettled, mergeThreadLists } from "@kael/shared/thread-settled";
+import type { PullRequestSignal, ThreadActivity } from "@kael/backend/convex/lib/threadListRow";
 import { sidebarSettledBefore } from "#/lib/sidebar-threads";
 import { prefetchThread } from "#/lib/thread-messages-query";
 import { requestGeneratedThreadTitle } from "#/lib/thread-title-generation";
@@ -110,8 +110,8 @@ import { PullRequestStatus } from "#/components/pull-request/pull-request-status
 import type { SettingsTab } from "#/components/settings/settings-tab";
 import { SIDEBAR_PAGE_DISPLAY } from "#/lib/sidebar-pages";
 import { useUserPreferences } from "#/lib/user-preferences";
-import { isAgentProvider, type AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
-import { orderedSidebarPages, type SidebarPage } from "@multibox/backend/convex/lib/userPreferences";
+import { isAgentProvider, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import { orderedSidebarPages, type SidebarPage } from "@kael/backend/convex/lib/userPreferences";
 
 const MOBILE_PREFETCH_THREADS = 10;
 const THREAD_MENU_ITEM = "gap-2.5 rounded-md px-2 py-1.5 text-[13px]";
@@ -1682,7 +1682,7 @@ export function WorkspaceSidebar({
               title="Toggle sidebar (⌘B)"
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] transition hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/50"
             >
-              <MultiboxIcon className="size-6 text-sidebar-foreground" />
+              <KaelIcon className="size-6 text-sidebar-foreground" />
             </button>
             <span className="flex-1 group-data-[collapsible=icon]:hidden" />
             <button

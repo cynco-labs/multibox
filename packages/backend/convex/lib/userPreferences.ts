@@ -1,4 +1,4 @@
-import { DEFAULT_SANDBOX_BACKEND } from "@multibox/shared/sandbox-backends";
+import { DEFAULT_SANDBOX_BACKEND } from "@kael/shared/sandbox-backends";
 import { v, type Infer } from "convex/values";
 
 import { sandboxBackendValidator } from "./sandboxBackends";

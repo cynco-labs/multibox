@@ -1,10 +1,10 @@
-import { activeRun } from "@multibox/shared/thread-run";
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { ProjectListRow } from "@multibox/backend/convex/lib/projectListRow";
-import { storedAgentProvider } from "@multibox/backend/convex/lib/projectSettings";
-import type { ThreadListRow } from "@multibox/backend/convex/lib/threadListRow";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
-import { isThreadSettled, mergeThreadLists, settledThreadsBefore } from "@multibox/shared/thread-settled";
+import { activeRun } from "@kael/shared/thread-run";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { ProjectListRow } from "@kael/backend/convex/lib/projectListRow";
+import { storedAgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import type { ThreadListRow } from "@kael/backend/convex/lib/threadListRow";
+import { formatRelativeTime } from "@kael/shared/relative-time";
+import { isThreadSettled, mergeThreadLists, settledThreadsBefore } from "@kael/shared/thread-settled";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import {

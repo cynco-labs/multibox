@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { TooltipProvider } from "@multibox/ui/components/tooltip";
+import { TooltipProvider } from "@kael/ui/components/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vite-plus/test";

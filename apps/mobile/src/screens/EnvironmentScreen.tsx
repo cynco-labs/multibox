@@ -1,5 +1,5 @@
-import { MAX_ENV_IMPORT_COUNT } from "@multibox/backend/convex/lib/sandboxEnvironment";
-import { api } from "@multibox/backend/convex/_generated/api";
+import { MAX_ENV_IMPORT_COUNT } from "@kael/backend/convex/lib/sandboxEnvironment";
+import { api } from "@kael/backend/convex/_generated/api";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useAction, useQuery } from "convex/react";
 import { ClipboardPaste, Eye, EyeOff, KeyRound, Pencil, Plus, Trash2 } from "lucide-react-native";
@@ -8,7 +8,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 
 import { EmptyState, ErrorNotice, PrimaryButton, SectionLabel } from "../components/ui";
 import { useAppTheme } from "../hooks/useAppTheme";
-import { validateEnvImport } from "@multibox/shared/env-file";
+import { validateEnvImport } from "@kael/shared/env-file";
 import type { RootStackParamList } from "../types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Environment">;
@@ -71,7 +71,7 @@ export function EnvironmentScreen({ route }: Props) {
       <View style={[styles.notice, { backgroundColor: theme.accentSoft }]}>
         <KeyRound color={theme.accentOn} size={18} />
         <Text style={[styles.noticeText, { color: theme.muted }]}>
-          Values are stored in the Boat sandbox environment, not the Multibox database.
+          Values are stored in the Boat sandbox environment, not the Kael database.
         </Text>
       </View>
       <SectionLabel>Paste a .env file</SectionLabel>

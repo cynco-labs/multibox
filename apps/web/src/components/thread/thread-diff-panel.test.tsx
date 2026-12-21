@@ -10,7 +10,7 @@ vi.mock("convex/react", () => ({
   useMutation: () => vi.fn(),
   useQuery: () => undefined,
 }));
-vi.mock("@multibox/ui/hooks/use-media-query", () => ({ useMediaQuery: () => false }));
+vi.mock("@kael/ui/hooks/use-media-query", () => ({ useMediaQuery: () => false }));
 vi.mock("#/components/ai-elements/pierre-diff-view", () => ({ usePierreDiffPreferences: () => ({}) }));
 vi.mock("./side-thread-view", () => ({ SideThreadView: () => null }));
 vi.mock("./subagent-view", () => ({ SubagentView: () => null }));

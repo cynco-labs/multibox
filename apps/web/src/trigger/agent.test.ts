@@ -36,7 +36,7 @@ vi.mock("@tanstack/react-start/server-only", () => ({}));
 const signInBoatTokens = vi.hoisted(() => [] as unknown[]);
 vi.mock("#/lib/sandbox-github-signin-server", async () => {
   const { Effect, Option } = await import("effect");
-  const { BoatCredentials } = await import("@multibox/agent/sandbox");
+  const { BoatCredentials } = await import("@kael/agent/sandbox");
   return {
     githubTurnContext: () => "GitHub: git and gh are signed in as @octocat for this turn.",
     holdGithubLogin: ({ signIn }: { signIn: Effect.Effect<string> }) => signIn,
@@ -49,8 +49,8 @@ vi.mock("#/lib/sandbox-github-signin-server", async () => {
   };
 });
 
-import { Sandboxes, type SandboxSession } from "@multibox/agent/sandbox";
-import { memorySession, promptText, scriptedModel } from "@multibox/agent/testing";
+import { Sandboxes, type SandboxSession } from "@kael/agent/sandbox";
+import { memorySession, promptText, scriptedModel } from "@kael/agent/testing";
 
 import { fakeWorkOSLayer } from "#/lib/workos-vault-store.fake";
 import { AgentConvex, AgentConvexError, PersistenceGrantInvalid, withAgentSandboxes } from "#/trigger/convex";
@@ -293,7 +293,7 @@ describe("streamAgentTurn", () => {
     expect(new TextDecoder().decode(yield* Effect.promise(() => session.sdk.files.read("/workspace/notes.txt", { as: "bytes" })))).toBe("remember\n");
 
     const first = promptText(model, 0);
-    expect(first).toContain("You are Multibox, a coding agent");
+    expect(first).toContain("You are Kael, a coding agent");
     expect(first).toContain("What does the widget do?");
     expect(first).toContain("It renders the dashboard.");
     expect(first).toContain("old-tool-output");

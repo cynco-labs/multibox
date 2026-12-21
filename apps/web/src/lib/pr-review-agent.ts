@@ -1,4 +1,4 @@
-import { MULTIBOX_REVIEW_MARKER, type ReviewFinding } from "@multibox/backend/convex/lib/autopilot";
+import { MULTIBOX_REVIEW_MARKER, type ReviewFinding } from "@kael/backend/convex/lib/autopilot";
 import { Option, Schema } from "effect";
 
 import type { GithubPullRequestFile, GithubPullRequestReviewInput } from "#/lib/github-api";
@@ -7,7 +7,7 @@ const MAX_DIFF_CHARS = 120_000;
 const MAX_FINDINGS = 20;
 const MAX_FINDING_CHARS = 2_000;
 
-export const PR_REVIEW_SYSTEM_PROMPT = `You are Multibox's pull request reviewer. Another agent wrote this change; you only review it.
+export const PR_REVIEW_SYSTEM_PROMPT = `You are Kael's pull request reviewer. Another agent wrote this change; you only review it.
 
 Find real defects the change introduces: wrong behaviour, crashes, broken callers, security holes, data loss, missing handling of an intended case, and tests that do not test what they claim. Skip style, naming and preferences. A finding is blocking only when merging it would ship a bug; everything else is a nit, and most reviews have no nits worth reporting.
 
@@ -93,7 +93,7 @@ export function pullRequestReviewOutcome(result: PullRequestReviewResult, files:
   const blocking = findings.filter((finding) => finding.severity === "blocking");
 
   const body = (bodyFindings: typeof findings) => marked([
-    `Multibox review agent: ${blocking.length > 0 ? `${blocking.length} blocking ${blocking.length === 1 ? "issue" : "issues"}` : "no blocking issues"}.`,
+    `Kael review agent: ${blocking.length > 0 ? `${blocking.length} blocking ${blocking.length === 1 ? "issue" : "issues"}` : "no blocking issues"}.`,
     result.summary.trim(),
     ...bodyFindings.map((finding) =>
       `- ${label(finding.severity)}${finding.path ? ` \`${finding.path}${finding.line ? `:${finding.line}` : ""}\`` : ""}: ${finding.body}`),

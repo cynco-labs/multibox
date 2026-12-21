@@ -1,8 +1,8 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { selectAgentModel, selectAgentReasoningEffort } from "@multibox/backend/convex/lib/agentModels";
-import { type ProjectSettings, type ReasoningEffort, storedModelSelection } from "@multibox/backend/convex/lib/projectSettings";
-import { PILOT_FACES, type PilotFace as Face, DEFAULT_PILOT_FACE, MAX_PILOT_NAME_LENGTH } from "@multibox/shared/pilot";
-import { Button } from "@multibox/ui/components/button";
+import { api } from "@kael/backend/convex/_generated/api";
+import { selectAgentModel, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
+import { type ProjectSettings, type ReasoningEffort, storedModelSelection } from "@kael/backend/convex/lib/projectSettings";
+import { PILOT_FACES, type PilotFace as Face, DEFAULT_PILOT_FACE, MAX_PILOT_NAME_LENGTH } from "@kael/shared/pilot";
+import { Button } from "@kael/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -10,11 +10,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@multibox/ui/components/dialog";
-import { Input } from "@multibox/ui/components/input";
-import { Label } from "@multibox/ui/components/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multibox/ui/components/select";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/dialog";
+import { Input } from "@kael/ui/components/input";
+import { Label } from "@kael/ui/components/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kael/ui/components/select";
+import { cn } from "@kael/ui/lib/utils";
 import { useMutation } from "convex/react";
 import { type FormEvent, useState } from "react";
 

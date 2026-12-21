@@ -1,6 +1,6 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { isThreadCompatibleWithGithubPullRequest } from "@multibox/backend/convex/lib/githubPullRequest";
-import type { ThreadListRow } from "@multibox/backend/convex/lib/threadListRow";
+import { api } from "@kael/backend/convex/_generated/api";
+import { isThreadCompatibleWithGithubPullRequest } from "@kael/backend/convex/lib/githubPullRequest";
+import type { ThreadListRow } from "@kael/backend/convex/lib/threadListRow";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "convex/react";
 import { Effect, type Schema } from "effect";
@@ -8,7 +8,7 @@ import { Check, ChevronRight, GitFork, GitPullRequest, Search } from "lucide-rea
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { projectApi } from "@multibox/shared/web-api";
+import { projectApi } from "@kael/shared/web-api";
 import { EmptyState, ErrorNotice, LoadingState, PrimaryButton, StatusPill } from "../components/ui";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { InvalidInput, useWebMutation, useWebQuery } from "../hooks/useWebQuery";

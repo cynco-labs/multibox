@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { createHoverCardHandle, HoverCardTrigger } from "@multibox/ui/components/hover-card";
-import type { ThreadListRow } from "@multibox/backend/convex/lib/threadListRow";
+import { createHoverCardHandle, HoverCardTrigger } from "@kael/ui/components/hover-card";
+import type { ThreadListRow } from "@kael/backend/convex/lib/threadListRow";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";

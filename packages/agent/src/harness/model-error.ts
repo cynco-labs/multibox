@@ -71,11 +71,11 @@ export function modelError(cause: unknown, now = 0): ModelError {
   });
 }
 
-export const FirstRetryDelay = Context.Reference<Duration.Duration>("@multibox/agent/harness/FirstRetryDelay", {
+export const FirstRetryDelay = Context.Reference<Duration.Duration>("@kael/agent/harness/FirstRetryDelay", {
   defaultValue: () => Duration.seconds(2),
 });
 
-export const RetryUntil = Context.Reference<number | undefined>("@multibox/agent/harness/RetryUntil", {
+export const RetryUntil = Context.Reference<number | undefined>("@kael/agent/harness/RetryUntil", {
   defaultValue: () => undefined,
 });
 

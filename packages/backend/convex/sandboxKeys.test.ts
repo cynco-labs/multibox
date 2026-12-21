@@ -107,7 +107,7 @@ describe("sandbox API keys", () => {
     expect(store.keys()).toEqual([]);
   });
 
-  it("gives a key only to Multibox's own server acting for its owner, never to a browser session", async () => {
+  it("gives a key only to Kael's own server acting for its owner, never to a browser session", async () => {
     const owner = keyStore();
     await handlerOf(save)(owner.ctx, { backend: "boxcompute", apiKey: BOXCOMPUTE_KEY });
     const asServer = (identity: Record<string, string>) => ({ ...owner.ctx, auth: { getUserIdentity: async () => identity } });

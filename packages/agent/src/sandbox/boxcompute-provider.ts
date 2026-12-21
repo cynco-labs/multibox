@@ -1,4 +1,4 @@
-import { nativeSandboxId, prefixSandboxId } from "@multibox/shared/sandbox-backends";
+import { nativeSandboxId, prefixSandboxId } from "@kael/shared/sandbox-backends";
 import { SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
 import type { ExecInput, ExecResult, Labels, Provider, SandboxInfo } from "@opencoredev/sandbox-sdk/provider";
 
@@ -293,7 +293,7 @@ export function boxComputeProvider(client: BoxComputeClient): BoxComputeProvider
       mkdir: files.mkdir,
     },
     previewUrl: async (id) => {
-      throw boxComputeFailure("Port previews are not available on BoxCompute sandboxes in Multibox yet.", "unsupported", id);
+      throw boxComputeFailure("Port previews are not available on BoxCompute sandboxes in Kael yet.", "unsupported", id);
     },
     native: (id) => ({ sandboxId: native(id) }),
   };

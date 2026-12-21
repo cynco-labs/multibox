@@ -25,7 +25,7 @@ export class WorkOSClient extends Context.Service<WorkOSClient, {
   readonly clientId: Effect.Effect<string, WorkOSError>;
   use<A>(f: (workos: WorkOS) => Promise<A>): Effect.Effect<A, WorkOSError>;
   vault<A>(f: (vault: WorkOS["vault"]) => Promise<A>): Effect.Effect<A, WorkOSError>;
-}>()("@multibox/web/lib/workos-client/WorkOSClient") {
+}>()("@kael/web/lib/workos-client/WorkOSClient") {
   static readonly make = (options: { workos: Option.Option<WorkOS>; apiKey: Option.Option<Redacted.Redacted<string>>; clientId: Option.Option<string> }) => {
     const workos = Option.match(options.workos, {
       onNone: () => Effect.fail(notConfigured("WorkOS is not configured. Set WORKOS_API_KEY.")),

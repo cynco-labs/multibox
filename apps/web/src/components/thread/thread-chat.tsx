@@ -1,14 +1,14 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import type { GithubPullRequestSummary } from "@multibox/backend/convex/lib/gitStatus";
-import { SANDBOX_BACKEND_LABELS, type SandboxBackendName, threadSandboxBackend } from "@multibox/shared/sandbox-backends";
-import { activeRun } from "@multibox/shared/thread-run";
-import { useMediaQuery } from "@multibox/ui/hooks/use-media-query";
-import { cn } from "@multibox/ui/lib/utils";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import type { GithubPullRequestSummary } from "@kael/backend/convex/lib/gitStatus";
+import { SANDBOX_BACKEND_LABELS, type SandboxBackendName, threadSandboxBackend } from "@kael/shared/sandbox-backends";
+import { activeRun } from "@kael/shared/thread-run";
+import { useMediaQuery } from "@kael/ui/hooks/use-media-query";
+import { cn } from "@kael/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { ChatStatus, UIMessage } from "ai";
-import { CircleAlert, GitBranch, Sailboat, Split, X } from "@multibox/ui/components/icons";
+import { CircleAlert, GitBranch, Sailboat, Split, X } from "@kael/ui/components/icons";
 import {
   type Dispatch,
   lazy,
@@ -45,7 +45,7 @@ import {
   type PromptImageUploadManager,
 } from "#/components/thread/prompt-image-uploads";
 import { ModelConnectionNotice } from "#/components/model-connection-notice";
-import { PROMPT_ATTACHMENT_ACCEPT } from "@multibox/shared/prompt-file-part";
+import { PROMPT_ATTACHMENT_ACCEPT } from "@kael/shared/prompt-file-part";
 import { DriveFullNotice } from "#/components/settings/drive-full-notice";
 import { useSkillPicker } from "#/components/skill-picker";
 import { AgentModelPicker } from "#/components/agent-model-picker";
@@ -90,7 +90,7 @@ import {
   type ThreadChangedFileSummary,
   type ThreadDiffDeepLink,
 } from "#/lib/thread-diff";
-import type { ThreadDiffEntry } from "@multibox/shared/thread-diff";
+import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
 import { CHATGPT_LIMIT_MESSAGE, CHATGPT_USAGE_URL } from "#/lib/chatgpt-usage";
 import { displayAgentError } from "#/lib/agent-run-issue";
 import { appendQuote, composerQuote, type ComposerInsert } from "#/lib/composer-quote";
@@ -211,7 +211,7 @@ function ThreadChatTextarea({
           : idlePlaceholder}
         rows={1}
         aria-label="Follow-up prompt"
-        className="multibox-composer-textarea max-h-50 resize-none py-2.5 pr-2 pl-4 text-[length:calc(14px*var(--chat-text-scale))] leading-relaxed"
+        className="kael-composer-textarea max-h-50 resize-none py-2.5 pr-2 pl-4 text-[length:calc(14px*var(--chat-text-scale))] leading-relaxed"
       />
     </div>
   );
@@ -674,7 +674,7 @@ function ThreadChatPromptInput({
 }) {
   return (
     <PromptInput
-      className="multibox-chat-composer relative z-10 min-w-0 max-w-full"
+      className="kael-chat-composer relative z-10 min-w-0 max-w-full"
       accept={PROMPT_ATTACHMENT_ACCEPT}
       multiple
       onSubmit={onSubmit}
@@ -840,7 +840,7 @@ function ThreadChatComposerDock({
       ref={composerDockRef}
       className={cn(
         "pointer-events-none absolute z-20 min-w-0 px-(--chat-gutter) pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-10 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-        pilotStart ? "inset-x-0 top-1/2 -translate-y-1/2" : "multibox-composer-dock inset-x-0 bottom-0",
+        pilotStart ? "inset-x-0 top-1/2 -translate-y-1/2" : "kael-composer-dock inset-x-0 bottom-0",
       )}
     >
       <div className="pointer-events-auto mx-auto w-full min-w-0 max-w-4xl">

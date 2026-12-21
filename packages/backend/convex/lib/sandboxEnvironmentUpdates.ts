@@ -10,7 +10,7 @@ import {
   type SandboxSession,
   SANDBOX_HOME,
   writeSandboxEnvironment,
-} from "@multibox/agent/sandbox";
+} from "@kael/agent/sandbox";
 import { Clock, Context, Effect, Layer } from "effect";
 
 import { internal } from "../_generated/api";
@@ -77,7 +77,7 @@ export class SandboxEnvironmentUpdates extends Context.Service<SandboxEnvironmen
   remove(authorId: string, scope: EnvironmentScope, envName: string): Effect.Effect<null, EnvironmentUpdateFailure, ActionContext>;
   reveal(authorId: string, projectId: string, envName: string): Effect.Effect<string, EnvironmentUpdateFailure, ActionContext>;
   sync(authorId: string, scope: EnvironmentScope, to: SandboxSession): Effect.Effect<void, EnvironmentUpdateFailure, ActionContext>;
-}>()("@multibox/backend/SandboxEnvironmentUpdates") {
+}>()("@kael/backend/SandboxEnvironmentUpdates") {
   static readonly layer: Layer.Layer<SandboxEnvironmentUpdates, never, Sandboxes> =
     Layer.effect(SandboxEnvironmentUpdates, Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;

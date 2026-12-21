@@ -15,9 +15,9 @@ The metaphor is a naming scheme, not a puzzle. A reader who has never seen this 
 
 ## Terms
 
-| Term | What it is | Plain form for help text | Today in the code (Multibox) |
+| Term | What it is | Plain form for help text | Name in the code today |
 | --- | --- | --- | --- |
-| **Kael** | The product, the CLI binary (`kael`) and the npm scope (`@kael/*`). | — | Multibox, `@multibox/*` |
+| **Kael** | The product, the CLI binary (`kael`) and the npm scope (`@kael/*`). | — | Kael, `@kael/*` (renamed from Multibox, `@multibox/*`) |
 | **Reagent** | One of the three inputs every invocation binds: the **model**, the **sandbox** and the **tools**. Used for the set, never for one input alone ("its model", not "its first reagent"). | model, sandbox and tools | spread across project settings and thread fields |
 | Model (reagent) | A provider and model id, written `provider/model`, e.g. `anthropic/claude-opus-5-5` or `ollama/llama3.1`. | model | `agentModels`, AI SDK `LanguageModel` |
 | Sandbox (reagent) | The backend that runs code: `docker`, `e2b`, `boat`, `sail`, `local`. | sandbox | `SandboxBackend` (`packages/agent/src/sandbox/backend.ts`) |

@@ -1,4 +1,4 @@
-import { Button } from "@multibox/ui/components/button";
+import { Button } from "@kael/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,8 +10,8 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { Contrast, Folder, LogOut, Sailboat, Settings, Sparkle } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/dropdown-menu";
+import { Contrast, Folder, LogOut, Sailboat, Settings, Sparkle } from "@kael/ui/components/icons";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { useTheme } from "next-themes";
 

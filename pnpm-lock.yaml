@@ -75,7 +75,7 @@ importers:
 
   .:
     devDependencies:
-      '@multibox/config':
+      '@kael/config':
         specifier: workspace:*
         version: link:packages/config
       '@types/node':
@@ -99,10 +99,10 @@ importers:
       '@expo-google-fonts/dm-sans':
         specifier: ^0.4.2
         version: 0.4.2
-      '@multibox/backend':
+      '@kael/backend':
         specifier: workspace:*
         version: link:../../packages/backend
-      '@multibox/shared':
+      '@kael/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@react-native-async-storage/async-storage':
@@ -211,16 +211,16 @@ importers:
       '@convex-dev/r2':
         specifier: ^0.10.1
         version: 0.10.1(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.2.5))(hono@4.13.27)(prettier@3.9.10)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(typescript@7.0.2)(zod@4.6.7)
-      '@multibox/agent':
+      '@kael/agent':
         specifier: workspace:*
         version: link:../../packages/agent
-      '@multibox/backend':
+      '@kael/backend':
         specifier: workspace:*
         version: link:../../packages/backend
-      '@multibox/shared':
+      '@kael/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@multibox/ui':
+      '@kael/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@novnc/novnc':
@@ -389,10 +389,10 @@ importers:
 
   packages/agent:
     dependencies:
-      '@multibox/config':
+      '@kael/config':
         specifier: workspace:*
         version: link:../config
-      '@multibox/shared':
+      '@kael/shared':
         specifier: workspace:*
         version: link:../shared
       '@opencoredev/sandbox-sdk':
@@ -426,10 +426,10 @@ importers:
       '@convex-dev/rate-limiter':
         specifier: ^0.5.0
         version: 0.5.0(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.2.5))(hono@4.13.27)(prettier@3.9.10)(react@19.2.5)(typescript@7.0.2)(zod@4.6.7)
-      '@multibox/agent':
+      '@kael/agent':
         specifier: workspace:*
         version: link:../agent
-      '@multibox/shared':
+      '@kael/shared':
         specifier: workspace:*
         version: link:../shared
       ai:
@@ -475,7 +475,7 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.6(effect@4.1.6)(vitest@5.1.0)
-      '@multibox/config':
+      '@kael/config':
         specifier: workspace:*
         version: link:../config
       typescript:
@@ -512,7 +512,7 @@ importers:
         specifier: ^1.3.4
         version: 1.4.0
     devDependencies:
-      '@multibox/config':
+      '@kael/config':
         specifier: workspace:*
         version: link:../config
       '@types/react':

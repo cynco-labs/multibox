@@ -1,12 +1,12 @@
-# Multibox
+# Kael
 
 Describe a change, close the laptop, and come back to a pull request.
 
-Multibox is a cloud coding agent for web and mobile. Each thread gets its own cloud machine, and you bring your own keys.
+Kael is a cloud coding agent for web and mobile. Each thread gets its own cloud machine, and you bring your own keys.
 
 [multibox.cynco.ai](https://multibox.cynco.ai)
 
-![A Multibox thread with the agent's summary, its diff and the pull request it opened](docs/images/multibox-thread.webp)
+![A Kael thread with the agent's summary, its diff and the pull request it opened](docs/images/multibox-thread.webp)
 
 ## What it does
 
@@ -26,14 +26,14 @@ Connect all three in Settings.
 ## How it works
 
 1. The web or mobile app saves your message in [Convex](https://convex.dev), which keeps every client live.
-2. A [Trigger.dev](https://trigger.dev) worker runs Multibox's own agent loop and calls the model with your key.
+2. A [Trigger.dev](https://trigger.dev) worker runs Kael's own agent loop and calls the model with your key.
 3. The agent's tools read, edit and run code in the thread's Boat machine.
 
 The reasons behind the design are in the [decision records](docs/adr/README.md).
 
 ## Prepare your repository
 
-Commit a `.multibox/setup.sh` and Multibox runs it before the agent starts, and again only when it changes:
+Commit a `.multibox/setup.sh` and Kael runs it before the agent starts, and again only when it changes:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -69,4 +69,4 @@ pnpm test
 
 ## License
 
-Multibox is proprietary software built on Autopr by Shujan Shaikh, which is MIT licensed. Keep its copyright and permission notice in [LICENSE](LICENSE) in every copy or substantial portion of the code, including app builds you distribute.
+Kael is proprietary software built on Autopr by Shujan Shaikh, which is MIT licensed. Keep its copyright and permission notice in [LICENSE](LICENSE) in every copy or substantial portion of the code, including app builds you distribute.

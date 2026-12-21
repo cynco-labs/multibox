@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { getAgentModelOptions, parseModelCatalog, selectAgentReasoningEffort } from "@multibox/backend/convex/lib/agentModels";
-import type { ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+import { getAgentModelOptions, parseModelCatalog, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
+import type { ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";

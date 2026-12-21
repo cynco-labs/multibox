@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 
 function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {

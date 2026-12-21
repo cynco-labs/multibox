@@ -3,8 +3,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { ChevronDown, GitMerge } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/dropdown-menu";
+import { ChevronDown, GitMerge } from "@kael/ui/components/icons";
 
 import type { GithubMergeMethod, GithubPullRequestDetail } from "#/lib/github-api";
 

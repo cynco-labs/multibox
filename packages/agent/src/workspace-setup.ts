@@ -1,4 +1,4 @@
-import { WORKSPACE_ARTIFACTS_DIR } from "@multibox/shared/workspace-artifacts";
+import { WORKSPACE_ARTIFACTS_DIR } from "@kael/shared/workspace-artifacts";
 import { Effect } from "effect";
 
 import type { SandboxSession } from "./sandbox/handle";

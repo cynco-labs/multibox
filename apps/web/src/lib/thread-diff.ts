@@ -1,5 +1,5 @@
-import type { GitChangedFile } from "@multibox/backend/convex/lib/gitStatus";
-import type { ThreadDiffEntry } from "@multibox/shared/thread-diff";
+import type { GitChangedFile } from "@kael/backend/convex/lib/gitStatus";
+import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
 import { parsePatch } from "diff";
 
 export type DiffCodeEntry = Pick<ThreadDiffEntry, "id" | "file" | "patch" | "oldContent" | "newContent">;

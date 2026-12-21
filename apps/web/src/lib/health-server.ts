@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 
-import { api } from "@multibox/backend/convex/_generated/api";
-import { RUN_OUTCOME_WINDOW_MS, type RunOutcomeSummary } from "@multibox/backend/convex/lib/runOutcomes";
+import { api } from "@kael/backend/convex/_generated/api";
+import { RUN_OUTCOME_WINDOW_MS, type RunOutcomeSummary } from "@kael/backend/convex/lib/runOutcomes";
 import { Duration, Effect, Option, Predicate, Schema } from "effect";
 import { HttpClient } from "effect/http";
 

@@ -1,7 +1,7 @@
 import type { FitAddon } from "@xterm/addon-fit";
 import type { ITheme, Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { useAction } from "convex/react";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -258,7 +258,7 @@ export function SandboxTerminalView({ projectId, threadId, active, agentRunning 
   }, [active]);
 
   return (
-    <div className="multibox-terminal relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--multibox-terminal-bg)]">
+    <div className="kael-terminal relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--kael-terminal-bg)]">
       {error && !paused ? (
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/[0.055] px-3 py-1.5 font-mono text-[10px] text-destructive" role="alert">
           <span className="truncate">{error}</span>
@@ -272,10 +272,10 @@ export function SandboxTerminalView({ projectId, threadId, active, agentRunning 
         </div>
       ) : null}
 
-      {paused ? <SandboxPausedPrompt className="absolute inset-0 z-10 bg-[var(--multibox-terminal-bg)]/90" onResume={resumeTerminal} /> : null}
+      {paused ? <SandboxPausedPrompt className="absolute inset-0 z-10 bg-[var(--kael-terminal-bg)]/90" onResume={resumeTerminal} /> : null}
 
       {loading ? (
-        <div className="absolute inset-0 z-10 grid place-items-center bg-[var(--multibox-terminal-bg)] font-mono text-[11px] text-muted-foreground">
+        <div className="absolute inset-0 z-10 grid place-items-center bg-[var(--kael-terminal-bg)] font-mono text-[11px] text-muted-foreground">
           Opening secure terminal…
         </div>
       ) : null}
@@ -283,7 +283,7 @@ export function SandboxTerminalView({ projectId, threadId, active, agentRunning 
       <div
         ref={containerRef}
         aria-label="Workspace terminal"
-        className="min-h-0 flex-1 overflow-hidden bg-[var(--multibox-terminal-bg)] text-foreground"
+        className="min-h-0 flex-1 overflow-hidden bg-[var(--kael-terminal-bg)] text-foreground"
         onMouseDown={() => terminalRef.current?.focus()}
         role="application"
       />

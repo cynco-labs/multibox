@@ -244,7 +244,7 @@ describe("Boat OAuth client", () => {
 
   const boat = (respond: Parameters<typeof fakeHttpClient>[0]) => BoatOAuth.layer.pipe(Layer.provide(fakeHttpClient(respond)));
 
-  it.effect("asks for every scope Multibox's Boat calls need, with PKCE", () => Effect.gen(function* () {
+  it.effect("asks for every scope Kael's Boat calls need, with PKCE", () => Effect.gen(function* () {
     const url = new URL(yield* BoatOAuth.use((oauth) =>
       oauth.authorizationUrl({ redirectUri: "https://multibox.com/api/boat/callback", state: "state-1", codeChallenge: "challenge" })));
     assert.strictEqual(url.origin + url.pathname, "https://boat.dev/api/boat/oauth2/authorize");

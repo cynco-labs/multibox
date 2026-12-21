@@ -1,4 +1,4 @@
-import { AUTOPILOT_REVIEW_TIMEOUT_MS, pullRequestKey } from "@multibox/backend/convex/lib/autopilot";
+import { AUTOPILOT_REVIEW_TIMEOUT_MS, pullRequestKey } from "@kael/backend/convex/lib/autopilot";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
 
 import type { AutopilotBaseBranch, AutopilotCommit, AutopilotPullRequest, AutopilotRunFinished, AutopilotThread } from "#/lib/autopilot-server";

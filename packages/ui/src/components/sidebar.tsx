@@ -2,22 +2,22 @@
 
 import * as React from "react"
 
-import { useMediaQuery } from "@multibox/ui/hooks/use-media-query"
-import { cn } from "@multibox/ui/lib/utils"
-import { Button } from "@multibox/ui/components/button"
-import { PanelLeft } from "@multibox/ui/components/icons"
+import { useMediaQuery } from "@kael/ui/hooks/use-media-query"
+import { cn } from "@kael/ui/lib/utils"
+import { Button } from "@kael/ui/components/button"
+import { PanelLeft } from "@kael/ui/components/icons"
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@multibox/ui/components/sheet"
+} from "@kael/ui/components/sheet"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@multibox/ui/components/tooltip"
+} from "@kael/ui/components/tooltip"
 
 const SIDEBAR_WIDTH = "18rem"
 const SIDEBAR_WIDTH_MOBILE = "min(20rem, 86vw)"

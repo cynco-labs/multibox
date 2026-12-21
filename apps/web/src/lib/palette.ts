@@ -7,7 +7,7 @@ export const MODE_OPTIONS = [
 ] as const;
 
 export const PALETTES = [
-  { id: "multibox", label: "Multibox" },
+  { id: "multibox", label: "Kael" },
   { id: "oled", label: "OLED" },
   { id: "catppuccin", label: "Catppuccin" },
   { id: "dracula", label: "Dracula" },

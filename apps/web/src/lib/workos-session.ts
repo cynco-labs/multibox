@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { MULTIBOX_SERVER_SUBJECT } from "@multibox/backend/convex/lib/serverIdentity";
+import { MULTIBOX_SERVER_SUBJECT } from "@kael/backend/convex/lib/serverIdentity";
 import { getAuth } from "@workos/authkit-tanstack-react-start";
 import { Cache, Clock, Context, Duration, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
@@ -53,7 +53,7 @@ export class WorkOSSession extends Context.Service<WorkOSSession, {
   readonly requireAuth: Effect.Effect<WorkOSAuth, Unauthorized | WorkOSError, HttpServerRequest.HttpServerRequest>;
   readonly accessToken: Effect.Effect<Redacted.Redacted<string>, Unauthorized | WorkOSError, HttpServerRequest.HttpServerRequest>;
   invalidateBearer(accessToken: Redacted.Redacted<string>): Effect.Effect<void>;
-}>()("@multibox/web/lib/workos-session/WorkOSSession") {
+}>()("@kael/web/lib/workos-session/WorkOSSession") {
   static readonly layer = Layer.effect(WorkOSSession, Effect.gen(function* () {
     const workos = yield* WorkOSClient;
     const jwks = new Map<string, ReturnType<typeof createRemoteJWKSet>>();

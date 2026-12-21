@@ -1,5 +1,5 @@
-import { activeRun, isThreadBusy, queuedRun } from "@multibox/shared/thread-run";
-import { settledThreadsBefore } from "@multibox/shared/thread-settled";
+import { activeRun, isThreadBusy, queuedRun } from "@kael/shared/thread-run";
+import { settledThreadsBefore } from "@kael/shared/thread-settled";
 import { paginationOptsValidator } from "convex/server";
 import { v, type Infer } from "convex/values";
 import { Clock, Effect, Equal } from "effect";

@@ -63,7 +63,7 @@ export function createThreadFeatureBranch(title: string, threadId: string) {
   const suffix = threadBranchSuffix(threadId);
   const availableSlugLength = Math.max(1, MAX_BRANCH_LENGTH - "multibox//-".length - suffix.length);
   const trimmedSlug = slug.slice(0, availableSlugLength).replace(/-+$/g, "") || "thread";
-  return `multibox/${trimmedSlug}-${suffix}`;
+  return `kael/${trimmedSlug}-${suffix}`;
 }
 
 export function isTemporaryThreadFeatureBranch(branch: string | undefined, threadId: string) {

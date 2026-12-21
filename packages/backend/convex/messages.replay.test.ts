@@ -1,4 +1,4 @@
-import { buildConversation } from "@multibox/agent/conversation";
+import { buildConversation } from "@kael/agent/conversation";
 import type { UIMessage } from "ai";
 import type { FunctionReturnType } from "convex/server";
 import { describe, expect, it } from "vite-plus/test";

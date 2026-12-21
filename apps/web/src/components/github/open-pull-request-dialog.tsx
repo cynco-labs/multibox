@@ -1,7 +1,7 @@
-import { projectApi } from "@multibox/shared/web-api";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { isThreadCompatibleWithGithubPullRequest } from "@multibox/backend/convex/lib/githubPullRequest";
-import { Button } from "@multibox/ui/components/button";
+import { projectApi } from "@kael/shared/web-api";
+import { api } from "@kael/backend/convex/_generated/api";
+import { isThreadCompatibleWithGithubPullRequest } from "@kael/backend/convex/lib/githubPullRequest";
+import { Button } from "@kael/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -9,11 +9,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@multibox/ui/components/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multibox/ui/components/select";
+} from "@kael/ui/components/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kael/ui/components/select";
 import { useNavigate } from "@tanstack/react-router";
 import { useConvexAuth, useQuery } from "convex/react";
-import { ExternalLink, GitFork, GitPullRequest, Loader } from "@multibox/ui/components/icons";
+import { ExternalLink, GitFork, GitPullRequest, Loader } from "@kael/ui/components/icons";
 import { useMemo, useState } from "react";
 
 import { fetchJson } from "#/lib/fetch-json";
@@ -130,7 +130,7 @@ export function OpenGithubPullRequestDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Open GitHub PR in Multibox</DialogTitle>
+          <DialogTitle>Open GitHub PR in Kael</DialogTitle>
           <DialogDescription>
             Paste a PR URL, number, or <code>gh pr checkout</code> command.
           </DialogDescription>

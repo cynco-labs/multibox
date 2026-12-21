@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { getFunctionName } from "convex/server";
-import { sandboxSession } from "@multibox/agent/sandbox";
+import { sandboxSession } from "@kael/agent/sandbox";
 import { Effect, Layer } from "effect";
 import { vi } from "vite-plus/test";
 

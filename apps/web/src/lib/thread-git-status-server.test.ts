@@ -10,8 +10,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import type { SandboxRepo } from "./sandbox-git-server";
-import { turnSnapshotCommand } from "@multibox/agent";
-import type { ThreadDiffScope } from "@multibox/shared/thread-diff";
+import { turnSnapshotCommand } from "@kael/agent";
+import type { ThreadDiffScope } from "@kael/shared/thread-diff";
 
 import { readThreadDiff, type ThreadDiffRead } from "./thread-git-status-server";
 

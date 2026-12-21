@@ -60,7 +60,7 @@ export class BoatOAuth extends Context.Service<BoatOAuth, {
   refresh(refreshToken: string): Effect.Effect<BoatTokens, BoatOAuthError>;
   revoke(refreshToken: string): Effect.Effect<void, BoatOAuthError>;
   profile(accessToken: string): Effect.Effect<{ login?: string; email?: string }, BoatOAuthError>;
-}>()("@multibox/backend/BoatOAuth") {
+}>()("@kael/backend/BoatOAuth") {
   static readonly layer = Layer.effect(BoatOAuth, Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
 

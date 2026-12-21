@@ -1,4 +1,4 @@
-import { SANDBOX_RELAY_PATH } from "@multibox/backend/convex/lib/sandboxRelayTicket";
+import { SANDBOX_RELAY_PATH } from "@kael/backend/convex/lib/sandboxRelayTicket";
 import type RFB from "@novnc/novnc";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";

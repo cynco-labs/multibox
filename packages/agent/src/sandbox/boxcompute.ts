@@ -1,4 +1,4 @@
-import { nativeSandboxId } from "@multibox/shared/sandbox-backends";
+import { nativeSandboxId } from "@kael/shared/sandbox-backends";
 import { connectSandbox } from "@opencoredev/sandbox-sdk";
 import { Context, Effect, Layer } from "effect";
 
@@ -29,7 +29,7 @@ export interface BoxComputeAccount {
 
 const boxComputeCall = apiKeyCall("boxcompute");
 
-export class BoxComputeApi extends Context.Service<BoxComputeApi, ApiKeyAccounts<BoxComputeAccount>>()("@multibox/agent/sandbox/BoxComputeApi") {
+export class BoxComputeApi extends Context.Service<BoxComputeApi, ApiKeyAccounts<BoxComputeAccount>>()("@kael/agent/sandbox/BoxComputeApi") {
   static readonly make = (fetch?: typeof globalThis.fetch) => BoxComputeApi.of(apiKeyAccounts("boxcompute", (apiKey): BoxComputeAccount => {
     const client = makeBoxComputeClient({ apiKey, fetch });
     return { client, provider: boxComputeProvider(client) };

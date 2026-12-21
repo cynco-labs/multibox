@@ -1,12 +1,12 @@
-import { ENV_NAME_PATTERN, MAX_ENV_IMPORT_COUNT } from "@multibox/backend/convex/lib/sandboxEnvironment";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { Button } from "@multibox/ui/components/button";
-import { Input } from "@multibox/ui/components/input";
+import { ENV_NAME_PATTERN, MAX_ENV_IMPORT_COUNT } from "@kael/backend/convex/lib/sandboxEnvironment";
+import { api } from "@kael/backend/convex/_generated/api";
+import { Button } from "@kael/ui/components/button";
+import { Input } from "@kael/ui/components/input";
 import { useAction, useQuery } from "convex/react";
-import { Eye, EyeOff, Plus, Trash, X } from "@multibox/ui/components/icons";
+import { Eye, EyeOff, Plus, Trash, X } from "@kael/ui/components/icons";
 import { useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
 
-import { hasEnvAssignmentLine, validateEnvImport } from "@multibox/shared/env-file";
+import { hasEnvAssignmentLine, validateEnvImport } from "@kael/shared/env-file";
 
 type DraftEnvironmentVariable = {
   id: string;

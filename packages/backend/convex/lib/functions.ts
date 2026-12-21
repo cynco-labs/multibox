@@ -5,12 +5,12 @@ import { MixedScheduler } from "effect/Scheduler";
 import type { DatabaseReader, DatabaseWriter, MutationCtx, QueryCtx } from "../_generated/server";
 import { ClientError, ConvexFailure, toThrown } from "./errors";
 
-export class ConvexAuth extends Context.Service<ConvexAuth, { readonly auth: Auth }>()("@multibox/backend/ConvexAuth") {}
+export class ConvexAuth extends Context.Service<ConvexAuth, { readonly auth: Auth }>()("@kael/backend/ConvexAuth") {}
 
-export class QueryContext extends Context.Service<QueryContext, { readonly ctx: QueryCtx }>()("@multibox/backend/QueryContext") {}
+export class QueryContext extends Context.Service<QueryContext, { readonly ctx: QueryCtx }>()("@kael/backend/QueryContext") {}
 
 export class MutationContext extends Context.Service<MutationContext, { readonly ctx: MutationCtx }>()(
-  "@multibox/backend/MutationContext",
+  "@kael/backend/MutationContext",
 ) {}
 
 export type QueryServices = QueryContext | ConvexAuth;

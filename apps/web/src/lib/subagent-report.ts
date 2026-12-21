@@ -1,5 +1,5 @@
-import type { SubagentSummary } from "@multibox/backend/convex/lib/subagent";
-import { subagentLabel } from "@multibox/shared/subagent";
+import type { SubagentSummary } from "@kael/backend/convex/lib/subagent";
+import { subagentLabel } from "@kael/shared/subagent";
 
 import { clip } from "#/lib/pilot-report";
 

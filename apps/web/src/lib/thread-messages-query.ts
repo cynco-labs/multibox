@@ -1,12 +1,12 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import {
   assembleAssistantParts,
   assistantPieces,
   missingAssistantPieces,
   pieceCacheKey,
   type AssistantPieceRequest,
-} from "@multibox/shared/assistant-pieces";
-import { r2KeyOf } from "@multibox/shared/prompt-file-part";
+} from "@kael/shared/assistant-pieces";
+import { r2KeyOf } from "@kael/shared/prompt-file-part";
 import { type ConvexReactClient, useAction, useConvex, usePaginatedQuery, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 

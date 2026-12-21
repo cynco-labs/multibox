@@ -1,6 +1,6 @@
 "use node";
 
-import { isSailId, nativeSailId } from "@multibox/agent/sandbox";
+import { isSailId, nativeSailId } from "@kael/agent/sandbox";
 import { v } from "convex/values";
 import { Effect, Option } from "effect";
 
@@ -22,7 +22,7 @@ const redeemTicket = Effect.fn("SandboxRelay.redeem")(function* (ticket: string)
   yield* requireServer;
   const grant = yield* openRelayTicket(ticket);
   if (!isSailId(grant.sandboxId)) {
-    return yield* new ClientError({ code: "SANDBOX_RELAY_UNSUPPORTED", message: "This sandbox does not open through Multibox's relay." });
+    return yield* new ClientError({ code: "SANDBOX_RELAY_UNSUPPORTED", message: "This sandbox does not open through Kael's relay." });
   }
   const apiKey = yield* apiKeyFor(grant.ownerId, "sail");
   if (Option.isNone(apiKey)) {

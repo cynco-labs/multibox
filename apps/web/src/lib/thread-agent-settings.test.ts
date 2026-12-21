@@ -10,7 +10,7 @@ describe("per-turn model selection", () => {
     expect(resolveThreadModelRequest(thread, { reasoningEffort: "low" }).reasoningEffort).toBe("low");
   });
 
-  it("drops a saved choice that names a provider Multibox does not have", () => {
+  it("drops a saved choice that names a provider Kael does not have", () => {
     expect(resolveThreadModelRequest({ agentProvider: "claude-code", agentModel: "sonnet" }, {}))
       .toMatchObject({ provider: undefined, model: undefined });
   });

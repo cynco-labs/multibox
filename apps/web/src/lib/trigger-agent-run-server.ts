@@ -1,9 +1,9 @@
-import { activeRun } from "@multibox/shared/thread-run";
+import { activeRun } from "@kael/shared/thread-run";
 import "@tanstack/react-start/server-only";
 
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import { idempotencyKeys, runs, tasks, type AnyRetrieveRunResult } from "@trigger.dev/sdk";
-import { MAX_RUN_RECOVERIES } from "@multibox/backend/convex/lib/agentRun";
+import { MAX_RUN_RECOVERIES } from "@kael/backend/convex/lib/agentRun";
 import { Clock, Context, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect";
 
 import { triggerAutopilotAfterRun } from "#/lib/autopilot-trigger";
@@ -47,7 +47,7 @@ export class TriggerRuns extends Context.Service<TriggerRuns, {
   retrieve(runId: string): Effect.Effect<Option.Option<TriggerAgentRun>, TriggerError>;
   cancel(runId: string): Effect.Effect<void, TriggerError>;
   listActive(tag: string): Effect.Effect<ReadonlyArray<string>, TriggerError>;
-}>()("@multibox/web/lib/trigger-agent-run-server/TriggerRuns") {
+}>()("@kael/web/lib/trigger-agent-run-server/TriggerRuns") {
   static readonly layer = Layer.succeed(TriggerRuns, TriggerRuns.of({
     retrieve: (runId) => triggerCall(() => runs.retrieve(runId)).pipe(
       Effect.map(Option.some),

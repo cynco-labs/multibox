@@ -1,5 +1,5 @@
-import { SidebarContext, SidebarTrigger } from "@multibox/ui/components/sidebar";
-import { cn } from "@multibox/ui/lib/utils";
+import { SidebarContext, SidebarTrigger } from "@kael/ui/components/sidebar";
+import { cn } from "@kael/ui/lib/utils";
 import { use } from "react";
 
 export function MobileSidebarTrigger({ className }: { className?: string }) {

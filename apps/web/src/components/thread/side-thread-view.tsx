@@ -1,5 +1,5 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { activeRun } from "@multibox/shared/thread-run";
+import { api } from "@kael/backend/convex/_generated/api";
+import { activeRun } from "@kael/shared/thread-run";
 import { useQuery } from "convex/react";
 
 import { ThreadStartPreview } from "#/components/thread/thread-start-preview";

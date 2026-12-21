@@ -1,4 +1,4 @@
-import { fromParentMetadata, MAX_SUBAGENT_REPORT_TURNS, subagentReportMetadata, type SubagentReportEntry } from "@multibox/shared/subagent";
+import { fromParentMetadata, MAX_SUBAGENT_REPORT_TURNS, subagentReportMetadata, type SubagentReportEntry } from "@kael/shared/subagent";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -94,7 +94,7 @@ describe("subagents", () => {
     expect(machineOwnerId(thread(reader.threadId))).toBe("parent");
     expect(machineOwnerId(thread(writer.threadId))).toBeUndefined();
     expect(thread(writer.threadId)).toMatchObject({
-      baseBranch: "main", featureBranch: expect.stringMatching(/^multibox\//), worktreeStatus: "pending", subagent: { placement: "fresh" },
+      baseBranch: "main", featureBranch: expect.stringMatching(/^kael\//), worktreeStatus: "pending", subagent: { placement: "fresh" },
     });
 
     const nested = await draftChild(ctx, reader.threadId, "Grep usages");

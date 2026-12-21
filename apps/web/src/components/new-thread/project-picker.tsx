@@ -5,10 +5,10 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@multibox/ui/components/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@multibox/ui/components/popover";
+} from "@kael/ui/components/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@kael/ui/components/popover";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, Folder, Loader, Lock, Refresh, Trash } from "@multibox/ui/components/icons";
+import { ChevronDown, Folder, Loader, Lock, Refresh, Trash } from "@kael/ui/components/icons";
 import { useState } from "react";
 
 import { GitHubLogo } from "#/components/icons/github-logo";

@@ -1,5 +1,5 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { settledThreadsBefore } from "@multibox/shared/thread-settled";
+import { api } from "@kael/backend/convex/_generated/api";
+import { settledThreadsBefore } from "@kael/shared/thread-settled";
 import { useConvexAuth, useQuery } from "convex/react";
 
 export const sidebarSettledBefore = settledThreadsBefore(Date.now());

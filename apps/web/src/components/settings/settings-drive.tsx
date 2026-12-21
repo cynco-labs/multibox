@@ -1,16 +1,16 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Id } from "@multibox/backend/convex/_generated/dataModel";
-import { DRIVE_INSTRUCTIONS_FILE, formatDriveBytes } from "@multibox/shared/drive";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
-import { formatSkillFile } from "@multibox/shared/skills";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Id } from "@kael/backend/convex/_generated/dataModel";
+import { DRIVE_INSTRUCTIONS_FILE, formatDriveBytes } from "@kael/shared/drive";
+import { formatRelativeTime } from "@kael/shared/relative-time";
+import { formatSkillFile } from "@kael/shared/skills";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multibox/ui/components/select";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kael/ui/components/select";
+import { cn } from "@kael/ui/lib/utils";
 import { Link, useSearch } from "@tanstack/react-router";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -26,7 +26,7 @@ import {
   RotateLeft,
   Trash,
   Upload,
-} from "@multibox/ui/components/icons";
+} from "@kael/ui/components/icons";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { DriveFullNotice } from "./drive-full-notice";
@@ -367,7 +367,7 @@ function DriveBrowser({
           <p className="px-4 py-6 text-center text-xs text-muted-foreground">Loading…</p>
         ) : entries.folders.length === 0 && entries.files.length === 0 ? (
           <p className="px-4 py-6 text-center text-xs leading-5 text-muted-foreground">
-            {folder ? "This folder is empty." : "This drive is empty. Upload files, add instructions, or create a skill. You can also ask Multibox in a thread to save something to Drive."}
+            {folder ? "This folder is empty." : "This drive is empty. Upload files, add instructions, or create a skill. You can also ask Kael in a thread to save something to Drive."}
           </p>
         ) : null}
         {entries.folders.map(([name, summary]) => (
@@ -547,7 +547,7 @@ function NewSkillForm({ drive, existing, onDone }: { drive: string; existing: Dr
       <div>
         <h3 className="text-[13px] font-medium text-foreground">New skill</h3>
         <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-          Saved at skills/&lt;name&gt;/SKILL.md. Multibox sees the name and description in every thread in this scope and reads the instructions when needed. Invoke it with $name.
+          Saved at skills/&lt;name&gt;/SKILL.md. Kael sees the name and description in every thread in this scope and reads the instructions when needed. Invoke it with $name.
         </p>
       </div>
       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -564,7 +564,7 @@ function NewSkillForm({ drive, existing, onDone }: { drive: string; existing: Dr
           maxLength={1024}
           className={inputClassName}
         />
-        <span>Optional, but start with when to use the skill: without it Multibox cannot tell when the skill applies.</span>
+        <span>Optional, but start with when to use the skill: without it Kael cannot tell when the skill applies.</span>
       </label>
       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
         Instructions

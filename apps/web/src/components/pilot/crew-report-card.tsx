@@ -1,7 +1,7 @@
-import type { CrewReportEntry } from "@multibox/shared/pilot";
-import { cn } from "@multibox/ui/lib/utils";
+import type { CrewReportEntry } from "@kael/shared/pilot";
+import { cn } from "@kael/ui/lib/utils";
 import { Link, useParams } from "@tanstack/react-router";
-import { ChevronRight, GitPullRequest } from "@multibox/ui/components/icons";
+import { ChevronRight, GitPullRequest } from "@kael/ui/components/icons";
 import type { ReactNode } from "react";
 
 const STATUS: Record<string, { label: string; className: string }> = {

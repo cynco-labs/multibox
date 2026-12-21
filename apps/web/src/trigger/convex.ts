@@ -1,5 +1,5 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { AGENT_PERSISTENCE_GRANT_INVALID } from "@multibox/backend/convex/lib/agentPersistence";
+import { api } from "@kael/backend/convex/_generated/api";
+import { AGENT_PERSISTENCE_GRANT_INVALID } from "@kael/backend/convex/lib/agentPersistence";
 import { fetchAction } from "convex/nextjs";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -31,7 +31,7 @@ export class AgentConvex extends Context.Service<AgentConvex, {
     ref: Ref,
     args: FunctionArgs<Ref>,
   ): Effect.Effect<FunctionReturnType<Ref>, AgentConvexError | PersistenceGrantInvalid>;
-}>()("@multibox/web/trigger/convex/AgentConvex") {
+}>()("@kael/web/trigger/convex/AgentConvex") {
   static readonly layer = Layer.effect(AgentConvex, Effect.gen(function* () {
     const url = Option.match(yield* optionalEnv("VITE_CONVEX_URL"), {
       onNone: () => Effect.fail(new AgentConvexError({ message: "Missing VITE_CONVEX_URL in the Trigger.dev environment" })),

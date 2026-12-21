@@ -1,5 +1,5 @@
-import { getAgentModelOptions, type ModelCatalog } from "@multibox/backend/convex/lib/agentModels";
-import { AGENT_PROVIDERS, type AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
+import { getAgentModelOptions, type ModelCatalog } from "@kael/backend/convex/lib/agentModels";
+import { AGENT_PROVIDERS, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { useEffect, useMemo } from "react";

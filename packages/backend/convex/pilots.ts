@@ -1,6 +1,6 @@
-import { DEFAULT_PILOT_FACE, PILOT_DIGEST_FILE } from "@multibox/shared/pilot";
-import { activeRun, isThreadBusy } from "@multibox/shared/thread-run";
-import { isThreadSettled } from "@multibox/shared/thread-settled";
+import { DEFAULT_PILOT_FACE, PILOT_DIGEST_FILE } from "@kael/shared/pilot";
+import { activeRun, isThreadBusy } from "@kael/shared/thread-run";
+import { isThreadSettled } from "@kael/shared/thread-settled";
 import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 

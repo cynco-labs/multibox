@@ -1,8 +1,8 @@
-import { Skeleton } from "@multibox/ui/components/skeleton";
-import { cn } from "@multibox/ui/lib/utils";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
+import { Skeleton } from "@kael/ui/components/skeleton";
+import { cn } from "@kael/ui/lib/utils";
+import { formatRelativeTime } from "@kael/shared/relative-time";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, ChevronDown, GitPullRequest, Plus, Refresh, Search, X } from "@multibox/ui/components/icons";
+import { ArrowUpRight, ChevronDown, GitPullRequest, Plus, Refresh, Search, X } from "@kael/ui/components/icons";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { OpenGithubPullRequestDialog } from "#/components/github/open-pull-request-dialog";
@@ -228,7 +228,7 @@ function ListHeader({
       <button type="button" onClick={onRefresh} disabled={refreshing} className={ICON_BUTTON} aria-label="Refresh pull requests" title="Refresh">
         <Refresh className="size-3.5" aria-hidden="true" />
       </button>
-      <button type="button" onClick={onOpenReference} className={ICON_BUTTON} aria-label="Open a pull request by number or URL" title="Open a pull request in Multibox">
+      <button type="button" onClick={onOpenReference} className={ICON_BUTTON} aria-label="Open a pull request by number or URL" title="Open a pull request in Kael">
         <Plus className="size-4" aria-hidden="true" />
       </button>
       {page && githubUrl ? (
@@ -247,7 +247,7 @@ function PanelDetail({
   onFixChecks,
   fixChecksDisabled,
   onBack,
-  onOpenInMultibox,
+  onOpenInKael,
 }: {
   projectId: string;
   selectedNumber: number;
@@ -255,7 +255,7 @@ function PanelDetail({
   onFixChecks?: (pullRequestNumber: number, checkNames: string[]) => void;
   fixChecksDisabled?: boolean;
   onBack: () => void;
-  onOpenInMultibox: () => void;
+  onOpenInKael: () => void;
 }) {
   return (
     <div className="min-h-0 flex-1">
@@ -264,7 +264,7 @@ function PanelDetail({
         projectId={projectId}
         number={selectedNumber}
         onBack={onBack}
-        onOpenInMultibox={onOpenInMultibox}
+        onOpenInKael={onOpenInKael}
         onFixChecks={onFixChecks && currentPullRequestNumber === selectedNumber
           ? (checkNames) => onFixChecks(selectedNumber, checkNames)
           : undefined}
@@ -282,7 +282,7 @@ function PageLayout({
   list,
   onSelectPullRequest,
   onOpenMostRecent,
-  onOpenInMultibox,
+  onOpenInKael,
 }: {
   projectId: string;
   selectedNumber?: number;
@@ -291,7 +291,7 @@ function PageLayout({
   list: ReactNode;
   onSelectPullRequest: (number: number | undefined) => void;
   onOpenMostRecent: () => void;
-  onOpenInMultibox: (number: number) => void;
+  onOpenInKael: (number: number) => void;
 }) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.1fr)]">
@@ -301,7 +301,7 @@ function PageLayout({
       </aside>
       <section className={cn("min-h-0", selectedNumber === undefined && "max-md:hidden")}>
         {selectedNumber !== undefined ? (
-          <PullRequestDetail key={selectedNumber} projectId={projectId} number={selectedNumber} onBack={() => onSelectPullRequest(undefined)} backOnlyOnMobile onOpenInMultibox={() => onOpenInMultibox(selectedNumber)} />
+          <PullRequestDetail key={selectedNumber} projectId={projectId} number={selectedNumber} onBack={() => onSelectPullRequest(undefined)} backOnlyOnMobile onOpenInKael={() => onOpenInKael(selectedNumber)} />
         ) : (
           <EmptySelection hasPulls={hasPulls} onOpenMostRecent={onOpenMostRecent} />
         )}
@@ -316,7 +316,7 @@ function EmptySelection({ hasPulls, onOpenMostRecent }: { hasPulls: boolean; onO
       <div className="max-w-sm">
         <GitPullRequest className="mx-auto size-6 text-muted-foreground/45" aria-hidden="true" />
         <h2 className="mt-4 text-base font-medium text-foreground">Select a pull request to review</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">Read the description, check CI, inspect every changed file, and merge without leaving Multibox.</p>
+        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">Read the description, check CI, inspect every changed file, and merge without leaving Kael.</p>
         {hasPulls ? <button type="button" onClick={onOpenMostRecent} className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs text-foreground hover:bg-[color:var(--project-panel-soft)]">Open most recent <ArrowUpRight className="size-3.5" aria-hidden="true" /></button> : null}
       </div>
     </div>
@@ -418,7 +418,7 @@ export function PullRequestWorkspace({
             onFixChecks={onFixChecks}
             fixChecksDisabled={fixChecksDisabled}
             onBack={() => selectPullRequest(undefined)}
-            onOpenInMultibox={() => setOpenReference(String(selectedNumber))}
+            onOpenInKael={() => setOpenReference(String(selectedNumber))}
           />
         ) : <>{listHeader}{list}</>
       ) : (
@@ -430,7 +430,7 @@ export function PullRequestWorkspace({
           list={list}
           onSelectPullRequest={selectPullRequest}
           onOpenMostRecent={() => selectPullRequest(pulls[0]?.number)}
-          onOpenInMultibox={(number) => setOpenReference(String(number))}
+          onOpenInKael={(number) => setOpenReference(String(number))}
         />
       )}
 

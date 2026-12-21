@@ -1,4 +1,4 @@
-import { activeRun } from "@multibox/shared/thread-run";
+import { activeRun } from "@kael/shared/thread-run";
 
 import type { Doc } from "../_generated/dataModel";
 

@@ -1,4 +1,4 @@
-import { COMPACTION_PART } from "@multibox/shared/assistant-parts";
+import { COMPACTION_PART } from "@kael/shared/assistant-parts";
 import { isToolUIPart, smoothStream, streamText, toUIMessageStream, type LanguageModelUsage, type ToolSet, type UIMessageChunk } from "ai";
 import { type Cause, Clock, Duration, Effect, Fiber, Option, Predicate, Queue, Ref, Schema, Stream } from "effect";
 
@@ -59,9 +59,9 @@ const cutOffCall = (toolName: string) =>
 const droppedCall = (toolName: string) =>
   `${toolName} was not run: the connection to the model was lost before the reply finished. Send the call again if it is still needed.`;
 const CUT_OFF_NOTE =
-  "[Multibox] Your last reply reached the output limit and was cut off. Continue from where it stopped, without repeating it, in smaller steps.";
+  "[Kael] Your last reply reached the output limit and was cut off. Continue from where it stopped, without repeating it, in smaller steps.";
 const DROPPED_NOTE =
-  "[Multibox] The connection to the model was lost during your last reply. Continue from where it stopped, without repeating it.";
+  "[Kael] The connection to the model was lost during your last reply. Continue from where it stopped, without repeating it.";
 
 function closingReply(parts: readonly Part[]) {
   const spoken = parts.slice(parts.findLastIndex((part) => isToolUIPart(part)) + 1);

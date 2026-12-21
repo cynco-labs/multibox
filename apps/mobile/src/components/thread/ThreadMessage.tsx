@@ -1,5 +1,5 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { isAutopilotWakeMetadata } from "@multibox/backend/convex/lib/autopilot";
+import { api } from "@kael/backend/convex/_generated/api";
+import { isAutopilotWakeMetadata } from "@kael/backend/convex/lib/autopilot";
 import {
   contextTokensFromUsage,
   formatRunCost,
@@ -8,14 +8,14 @@ import {
   getAssistantRunCost,
   getAssistantRunUsage,
   readAssistantRunMetadata,
-} from "@multibox/shared/assistant-message-metadata";
+} from "@kael/shared/assistant-message-metadata";
 import {
   DeferredToolContentPendingError,
   deferredToolRetry,
   deferredToolRetryDelay,
   loadToolContentArgs,
   type DeferredToolContent,
-} from "@multibox/shared/deferred-tool-content";
+} from "@kael/shared/deferred-tool-content";
 import { useQuery } from "@tanstack/react-query";
 import { useConvex } from "convex/react";
 import * as Clipboard from "expo-clipboard";
@@ -670,7 +670,7 @@ function UserMessage({ message, content }: { message: ThreadDisplayMessage; cont
       </View>
       <View style={styles.messageMeta}>
         {isAutopilotWakeMetadata(message.metadata) ? (
-          <Text style={[styles.timestamp, { color: theme.faint }]}>Sent automatically by Multibox autopilot</Text>
+          <Text style={[styles.timestamp, { color: theme.faint }]}>Sent automatically by Kael autopilot</Text>
         ) : null}
         {timestamp ? <Text style={[styles.timestamp, { color: theme.faint }]}>{timestamp}</Text> : null}
         {copyText ? (

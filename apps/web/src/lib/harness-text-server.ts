@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 
-import { api } from "@multibox/backend/convex/_generated/api";
-import { storedAgentProvider } from "@multibox/backend/convex/lib/projectSettings";
+import { api } from "@kael/backend/convex/_generated/api";
+import { storedAgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import { streamText } from "ai";
 import { Effect, Option, Schema } from "effect";
 

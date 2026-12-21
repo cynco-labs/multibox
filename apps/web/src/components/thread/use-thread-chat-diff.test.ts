@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import type { GitChangedFile } from "@multibox/backend/convex/lib/gitStatus";
-import type { ThreadDiffEntry } from "@multibox/shared/thread-diff";
+import type { GitChangedFile } from "@kael/backend/convex/lib/gitStatus";
+import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { UIMessage } from "ai";

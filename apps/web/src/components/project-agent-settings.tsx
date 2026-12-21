@@ -1,7 +1,7 @@
-import { DEFAULT_PROJECT_SETTINGS, type ProjectSettings, storedModelSelection } from "@multibox/backend/convex/lib/projectSettings";
-import { Button } from "@multibox/ui/components/button";
-import { Switch } from "@multibox/ui/components/switch";
-import type { ModelScore, RoleScorecard } from "@multibox/backend/convex/lib/modelScorecard";
+import { DEFAULT_PROJECT_SETTINGS, type ProjectSettings, storedModelSelection } from "@kael/backend/convex/lib/projectSettings";
+import { Button } from "@kael/ui/components/button";
+import { Switch } from "@kael/ui/components/switch";
+import type { ModelScore, RoleScorecard } from "@kael/backend/convex/lib/modelScorecard";
 import { useState } from "react";
 
 import { AgentModelPicker } from "#/components/agent-model-picker";
@@ -11,7 +11,7 @@ import {
   agentModelKey,
   selectAgentReasoningEffort,
   type AgentModelOption,
-} from "@multibox/backend/convex/lib/agentModels";
+} from "@kael/backend/convex/lib/agentModels";
 
 export function ProjectAgentSettingsForm({ settings, models, scorecards, onSave }: {
   settings?: ProjectSettings;

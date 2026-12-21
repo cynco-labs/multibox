@@ -8,8 +8,8 @@ import {
   shellQuote,
   type SandboxError,
   writeSandboxEnvironment,
-} from "@multibox/agent/sandbox";
-import type { SandboxBackendName } from "@multibox/shared/sandbox-backends";
+} from "@kael/agent/sandbox";
+import type { SandboxBackendName } from "@kael/shared/sandbox-backends";
 import { type Infer, v } from "convex/values";
 import { Clock, Context, Effect, Layer, Schema } from "effect";
 
@@ -25,7 +25,7 @@ import {
 } from "./projectSandbox";
 import { sandboxCommandText } from "./sandboxCommandOutput";
 import { SandboxEnvironmentUpdates } from "./sandboxEnvironmentUpdates";
-import { multiboxSandboxLabels } from "./sandboxIdentity";
+import { kaelSandboxLabels } from "./sandboxIdentity";
 import { hasOwnMachine, machineOwnerId } from "./subagent";
 import { requireThreadMachineAvailable } from "./threadMachine";
 import {
@@ -87,7 +87,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
   terminalDirectory(thread: ThreadKey): Effect.Effect<string, WorkspaceError, ActionContext>;
   cleanup(thread: ThreadKey): Effect.Effect<{ removed: boolean; branchPreserved: boolean }, WorkspaceError, ActionContext>;
   deleteMerged(thread: ThreadKey, merged: { sandboxId: string; headSha: string }): Effect.Effect<void, WorkspaceError, ActionContext>;
-}>()("@multibox/backend/ThreadWorkspaces") {
+}>()("@kael/backend/ThreadWorkspaces") {
   static readonly layer: Layer.Layer<ThreadWorkspaces, never, Sandboxes | SandboxEnvironmentUpdates> =
     Layer.effect(ThreadWorkspaces, Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;
@@ -104,7 +104,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
       if (!awaitsForkedMachine(thread)) return null;
       const source = yield* runQuery(internal.threads.forkSourceMachineInternal, { authorId: key.authorId, threadId: key.threadId });
       if (!source) return null;
-      const sandbox = yield* sandboxes.fork(source.sandboxId, { labels: multiboxSandboxLabels(key.projectId), since: thread.createdAt }).pipe(
+      const sandbox = yield* sandboxes.fork(source.sandboxId, { labels: kaelSandboxLabels(key.projectId), since: thread.createdAt }).pipe(
         Effect.catchReason("SandboxError", "SandboxNotFound", () => Effect.succeed(null)),
         Effect.catchReason("SandboxError", "SandboxRefused", (refused) =>
           Effect.logInfo("The parent machine can't be forked; the thread starts on a fresh machine", refused).pipe(Effect.as(null))),
@@ -118,7 +118,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
 
     const createMachine = Effect.fnUntraced(function* (project: Doc<"projects">, backend: SandboxBackendName) {
       const create = (snapshot?: string) =>
-        sandboxes.create({ backend, snapshot, labels: multiboxSandboxLabels(project.projectId) });
+        sandboxes.create({ backend, snapshot, labels: kaelSandboxLabels(project.projectId) });
       const snapshot = project.setupSnapshot;
       const sandbox = snapshot
         ? yield* create(snapshot.snapshotId).pipe(Effect.catch((error) =>

@@ -1,6 +1,6 @@
-# Multibox Mobile
+# Kael Mobile
 
-The Expo client mirrors Multibox's web workflow with a mobile-native project list,
+The Expo client mirrors Kael's web workflow with a mobile-native project list,
 thread chat, Git controls, terminal access, sandbox environment variables, pull
 requests, settings, image prompts, and unified diff review. The remote desktop
 surface is intentionally omitted.
@@ -36,7 +36,7 @@ The web deployment must also have its existing `WORKOS_CLIENT_ID`,
 
 ## Run
 
-Use `pnpm --filter @multibox/mobile start`. A development build is recommended
+Use `pnpm --filter @kael/mobile start`. A development build is recommended
 for testing the custom `multibox://` authentication callback.
 
 ## Release

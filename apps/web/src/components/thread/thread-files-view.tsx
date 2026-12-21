@@ -1,8 +1,8 @@
-import { Button } from "@multibox/ui/components/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@multibox/ui/components/tooltip";
-import { cn } from "@multibox/ui/lib/utils";
+import { Button } from "@kael/ui/components/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kael/ui/components/tooltip";
+import { cn } from "@kael/ui/lib/utils";
 import { FileTree, useFileTree, useFileTreeSearch, useFileTreeSelector } from "@pierre/trees/react";
-import { ChevronsDownUp, ChevronsUpDown, Refresh } from "@multibox/ui/components/icons";
+import { ChevronsDownUp, ChevronsUpDown, Refresh } from "@kael/ui/components/icons";
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 

@@ -1,9 +1,9 @@
-import type { PilotRole } from "@multibox/shared/pilot";
-import { MAX_SUBAGENT_DEPTH, subagentDepth, type SubagentPlacement } from "@multibox/shared/subagent";
+import type { PilotRole } from "@kael/shared/pilot";
+import { MAX_SUBAGENT_DEPTH, subagentDepth, type SubagentPlacement } from "@kael/shared/subagent";
 import { Schema } from "effect";
-import { AGENT_PROVIDERS, type AgentProvider, type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
+import { AGENT_PROVIDERS, type AgentProvider, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import type { ProjectRecord } from "@kael/backend/convex/lib/projectListRow";
 
 import type { ThreadPullRequestCiContext } from "#/lib/pull-request-ci";
 

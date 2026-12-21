@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { ApiKeyBackend } from "@multibox/shared/sandbox-backends";
+import type { ApiKeyBackend } from "@kael/shared/sandbox-backends";
 import { Effect, Option } from "effect";
 
 import { bashTool } from "../harness/bash-tool";

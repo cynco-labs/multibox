@@ -1,5 +1,5 @@
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { gitWorkflowProgress } from "@multibox/backend/convex/lib/gitWorkflow";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { gitWorkflowProgress } from "@kael/backend/convex/lib/gitWorkflow";
 import { AlertTriangle, Check, Circle, RotateCcw } from "lucide-react-native";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 

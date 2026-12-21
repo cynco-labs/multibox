@@ -1,6 +1,6 @@
-import { projectCheckedOutBranch } from "@multibox/backend/convex/lib/threadWorktree";
-import { ChevronRight, GitBranch, Loader } from "@multibox/ui/components/icons";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
+import { projectCheckedOutBranch } from "@kael/backend/convex/lib/threadWorktree";
+import { ChevronRight, GitBranch, Loader } from "@kael/ui/components/icons";
+import { formatRelativeTime } from "@kael/shared/relative-time";
 import type { WorkspaceProject } from "#/components/workspace-sidebar";
 
 interface SettingsProjectsProps {

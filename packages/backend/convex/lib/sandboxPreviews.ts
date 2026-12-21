@@ -10,7 +10,7 @@ import {
   type SandboxStreamSurface,
   shellQuote,
   unloadSandboxEnv,
-} from "@multibox/agent/sandbox";
+} from "@kael/agent/sandbox";
 import { Context, Effect, Layer, Schema } from "effect";
 
 import type { ActionContext } from "./action";
@@ -128,7 +128,7 @@ flock 9
 ttyd_pid_file="${SANDBOX_HOME}/.multibox/terminal.pid"
 if curl --silent --noproxy '*' --output /dev/null --max-time 1 "http://127.0.0.1:${TERMINAL_PORT}/"; then
   ttyd_pid="$(cat "$ttyd_pid_file" 2>/dev/null || true)"
-  if [ -n "$ttyd_pid" ] && ! tr '\\0' ' ' < "/proc/$ttyd_pid/cmdline" 2>/dev/null | grep -qF multibox-terminal; then ttyd_pid=""; fi
+  if [ -n "$ttyd_pid" ] && ! tr '\\0' ' ' < "/proc/$ttyd_pid/cmdline" 2>/dev/null | grep -qF kael-terminal; then ttyd_pid=""; fi
   ttyd_age="$(ps -o etimes= -p "\${ttyd_pid:-0}" 2>/dev/null | tr -d ' ' || true)"
   if [ -n "$ttyd_age" ] && { ss -Htn state established '( sport = :${TERMINAL_PORT} )' | grep -q . \\
     || [ "$ttyd_age" -lt ${TERMINAL_IDLE_RESTART_SECONDS} ]; }; then exit 0; fi
@@ -146,7 +146,7 @@ if ! host hide ${TERMINAL_PORT} >/dev/null 2>&1; then echo "Could not revoke the
 setsid env -i HOME=${SANDBOX_HOME} USER="$(id -un)" LOGNAME="$(id -un)" SHELL=/bin/bash LANG=C.UTF-8 \\
   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \\
   "$ttyd_path" --port ${TERMINAL_PORT} --interface lo --writable --url-arg --exit-no-conn \\
-  bash -c ${shellQuote(terminalShell)} multibox-terminal </dev/null >/tmp/multibox-terminal.log 2>&1 9>&- &
+  bash -c ${shellQuote(terminalShell)} kael-terminal </dev/null >/tmp/kael-terminal.log 2>&1 9>&- &
 ttyd_pid="$!"
 printf '%s' "$ttyd_pid" > "$ttyd_pid_file"
 for _ in $(seq 1 50); do
@@ -154,7 +154,7 @@ for _ in $(seq 1 50); do
   if curl --silent --noproxy '*' --output /dev/null --max-time 1 "http://127.0.0.1:${TERMINAL_PORT}/"; then exit 0; fi
   sleep 0.1
 done
-cat /tmp/multibox-terminal.log >&2 || true
+cat /tmp/kael-terminal.log >&2 || true
 exit 1`;
 
 export function terminalWebsocketUrl(hostedUrl: string, workDir: string) {
@@ -170,7 +170,7 @@ export class SandboxPreviews extends Context.Service<SandboxPreviews, {
   stream(project: ProjectSandbox, surface: SandboxStreamSurface, ownerId: string): Effect.Effect<DesktopPreview, PreviewFailure, ActionContext>;
   terminal(project: ProjectSandbox, workDir: string, ownerId: string): Effect.Effect<TerminalPreview, PreviewFailure, ActionContext>;
   refreshActivity(project: ProjectSandbox): Effect.Effect<void, PreviewFailure, ActionContext>;
-}>()("@multibox/backend/SandboxPreviews") {
+}>()("@kael/backend/SandboxPreviews") {
   static readonly layer: Layer.Layer<SandboxPreviews, never, Sandboxes> = Layer.effect(SandboxPreviews, Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;
 

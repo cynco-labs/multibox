@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import {
   githubRepositoriesMatch,
   parseGithubPullRequestReference,
-} from "@multibox/backend/convex/lib/githubPullRequest";
+} from "@kael/backend/convex/lib/githubPullRequest";
 import { Effect, Schema } from "effect";
 
 import {
@@ -127,7 +127,7 @@ const openPullRequest = Effect.fn("openPullRequest")(function* (projectId: strin
   if (pullRequest.state !== "open") {
     return Response.json({
       code: pullRequest.state === "merged" ? "PULL_REQUEST_MERGED" : "PULL_REQUEST_CLOSED",
-      error: `PR #${pullRequest.number} is ${pullRequest.state}. Only open pull requests can be opened in Multibox.`,
+      error: `PR #${pullRequest.number} is ${pullRequest.state}. Only open pull requests can be opened in Kael.`,
       pullRequest,
     }, { status: 409 });
   }

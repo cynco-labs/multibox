@@ -1,4 +1,4 @@
-import { MULTIBOX_SERVER_AUDIENCE, MULTIBOX_SERVER_ISSUER } from "@multibox/backend/convex/lib/serverIdentity";
+import { MULTIBOX_SERVER_AUDIENCE, MULTIBOX_SERVER_ISSUER } from "@kael/backend/convex/lib/serverIdentity";
 import { Effect, Option, Redacted } from "effect";
 import { importPKCS8, SignJWT } from "jose";
 

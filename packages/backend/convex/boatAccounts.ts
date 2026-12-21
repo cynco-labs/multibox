@@ -63,11 +63,11 @@ const connectAccount = Effect.fn("BoatAccounts.connect")(function* (
   const granted = new Set(tokens.scope.split(" "));
   const missing = BOAT_REQUIRED_SCOPES.filter((scope) => !granted.has(scope));
   if (missing.length > 0) {
-    yield* Effect.logWarning("Boat granted fewer permissions than Multibox needs").pipe(Effect.annotateLogs({ missing: missing.join(" ") }));
+    yield* Effect.logWarning("Boat granted fewer permissions than Kael needs").pipe(Effect.annotateLogs({ missing: missing.join(" ") }));
     yield* revokeQuietly(tokens.refreshToken);
     return yield* new ClientError({
       code: "BOAT_SCOPES_MISSING",
-      message: `Multibox needs every Boat permission it asks for. Connect again and allow: ${missing.join(", ")}.`,
+      message: `Kael needs every Boat permission it asks for. Connect again and allow: ${missing.join(", ")}.`,
     });
   }
   const profile = yield* oauth.profile(tokens.accessToken).pipe(

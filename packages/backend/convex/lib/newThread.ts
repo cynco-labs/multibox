@@ -1,4 +1,4 @@
-import type { SandboxBackendName } from "@multibox/shared/sandbox-backends";
+import type { SandboxBackendName } from "@kael/shared/sandbox-backends";
 import { Clock, Effect } from "effect";
 
 import type { Doc } from "../_generated/dataModel";

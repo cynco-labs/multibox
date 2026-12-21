@@ -1,4 +1,4 @@
-import { fileToolInput } from "@multibox/shared/machine-tool-parts";
+import { fileToolInput } from "@kael/shared/machine-tool-parts";
 import {
   commandLabel,
   displayToolLabel,
@@ -8,7 +8,7 @@ import {
   shortDirectory,
   toolKind,
   toolSlugFromPart,
-} from "@multibox/shared/tool-parts";
+} from "@kael/shared/tool-parts";
 
 type ToolHeader = {
   slug: string;

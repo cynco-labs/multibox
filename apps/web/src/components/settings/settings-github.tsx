@@ -81,7 +81,7 @@ export function SettingsGithub() {
         ) : null}
       </SettingsRow>
       {status?.installUrl ? (
-        <SettingsRow label="Repositories" description="Choose which repositories the Multibox GitHub App can reach. Only those show up in the project picker.">
+        <SettingsRow label="Repositories" description="Choose which repositories the Kael GitHub App can reach. Only those show up in the project picker.">
           <a href={status.installUrl} target="_blank" rel="noreferrer" className={buttonClassName}>
             Manage on GitHub
           </a>

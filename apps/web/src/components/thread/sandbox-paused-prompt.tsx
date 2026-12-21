@@ -1,4 +1,4 @@
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 
 export function SandboxPausedPrompt({ className, onResume }: { className?: string; onResume: () => void }) {
   return (

@@ -1,7 +1,7 @@
 import { cloneElement, Component, createContext, isValidElement, use, type ComponentProps, type ReactNode } from "react";
 import type { Components, ExtraProps } from "streamdown";
 
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 import { isChunkLoadError } from "#/lib/stale-chunk-reload";
 
 type WithNode<P> = P & { node?: unknown };

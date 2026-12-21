@@ -1,5 +1,5 @@
 import { createPrivateKey } from "node:crypto";
-import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
+import type { ProjectRecord } from "@kael/backend/convex/lib/projectListRow";
 import { Cache, Clock, Context, DateTime, Duration, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { SignJWT } from "jose";
@@ -69,7 +69,7 @@ export class GithubApp extends Context.Service<GithubApp, {
   repositoryWriteTokenForFullName(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
   pullRequestReadToken(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
   pullRequestReviewToken(fullName: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError>;
-}>()("@multibox/web/lib/github-oauth-server/GithubApp") {
+}>()("@kael/web/lib/github-oauth-server/GithubApp") {
   static readonly layer = Layer.effect(GithubApp, Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
     const appId = Option.map(yield* optionalEnv("GITHUB_APP_ID"), (value) => value.trim());
@@ -84,7 +84,7 @@ export class GithubApp extends Context.Service<GithubApp, {
       const key = yield* Effect.try({
         try: () => createPrivateKey(decodeGithubAppPrivateKey(Redacted.value(encodedKey.value))),
         catch: () => new GithubConnectionError({
-          message: "GITHUB_APP_PRIVATE_KEY must contain the complete PEM private key downloaded from the Multibox GitHub App.",
+          message: "GITHUB_APP_PRIVATE_KEY must contain the complete PEM private key downloaded from the Kael GitHub App.",
         }),
       });
       const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
@@ -121,7 +121,7 @@ export class GithubApp extends Context.Service<GithubApp, {
       const response = yield* send(request);
       if (response.status === 404) {
         return yield* new GithubConnectionError({
-          message: "Install the Multibox GitHub App on this repository before opening it in a sandbox.",
+          message: "Install the Kael GitHub App on this repository before opening it in a sandbox.",
         });
       }
       if (response.status < 200 || response.status >= 300) {
@@ -133,10 +133,10 @@ export class GithubApp extends Context.Service<GithubApp, {
 
     const installUrlCache = yield* Cache.makeWith(() => Effect.gen(function* () {
       const { slug } = yield* appJson(HttpClientRequest.get("https://api.github.com/app"), AppBody);
-      if (!slug) return yield* new GithubConnectionError({ message: "GitHub did not return a valid Multibox App slug." });
+      if (!slug) return yield* new GithubConnectionError({ message: "GitHub did not return a valid Kael App slug." });
       return yield* Effect.try({
         try: () => buildGithubAppInstallUrl(slug),
-        catch: () => new GithubConnectionError({ message: "GitHub did not return a valid Multibox App slug." }),
+        catch: () => new GithubConnectionError({ message: "GitHub did not return a valid Kael App slug." }),
       });
     }), {
       capacity: 1,
@@ -153,7 +153,7 @@ export class GithubApp extends Context.Service<GithubApp, {
         const response = yield* send(HttpClientRequest.get(endpoint));
         if (response.status === 404) continue;
         if (response.status < 200 || response.status >= 300) {
-          return yield* rejected(response, "Could not check the Multibox GitHub App installation for this account.");
+          return yield* rejected(response, "Could not check the Kael GitHub App installation for this account.");
         }
         const installation = yield* body(InstallationBody)(response);
         return getTrustedGithubInstallationUrl(installation.html_url);
@@ -178,7 +178,7 @@ export class GithubApp extends Context.Service<GithubApp, {
           : { installed: false, installUrl: newInstallUrl, action: "install" };
       }
       if (response.status < 200 || response.status >= 300) {
-        return yield* rejected(response, "Could not check whether the Multibox GitHub App can access this repository.");
+        return yield* rejected(response, "Could not check whether the Kael GitHub App can access this repository.");
       }
 
       const installation = yield* body(InstallationBody)(response);
@@ -248,7 +248,7 @@ export class GithubApp extends Context.Service<GithubApp, {
 
 export class GithubAccount extends Context.Service<GithubAccount, {
   oauthToken(userId: string): Effect.Effect<Redacted.Redacted<string>, GithubConnectionError | GithubRequestError | WorkOSError>;
-}>()("@multibox/web/lib/github-oauth-server/GithubAccount") {
+}>()("@kael/web/lib/github-oauth-server/GithubAccount") {
   static readonly layer = Layer.effect(GithubAccount, Effect.gen(function* () {
     const workos = yield* WorkOSClient;
     const appUserOAuth = yield* GithubAppUserOAuth;

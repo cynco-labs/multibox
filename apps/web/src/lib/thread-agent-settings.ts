@@ -1,5 +1,5 @@
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { storedAgentProvider, storedReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { storedAgentProvider, storedReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 
 import type { AgentChatClientInput } from "./trigger-agent-contract";
 

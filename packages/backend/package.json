@@ -1,5 +1,5 @@
 {
-  "name": "@multibox/backend",
+  "name": "@kael/backend",
   "version": "1.0.0",
   "description": "",
   "license": "ISC",
@@ -15,8 +15,8 @@
   "dependencies": {
     "@convex-dev/r2": "^0.10.1",
     "@convex-dev/rate-limiter": "^0.5.0",
-    "@multibox/agent": "workspace:*",
-    "@multibox/shared": "workspace:*",
+    "@kael/agent": "workspace:*",
+    "@kael/shared": "workspace:*",
     "ai": "^7.0.189",
     "convex": "catalog:",
     "effect": "catalog:"

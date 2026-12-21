@@ -1,5 +1,5 @@
-import { pilotDriveId, type DriveScope } from "@multibox/shared/drive";
-import { SKILL_FILE } from "@multibox/shared/skills";
+import { pilotDriveId, type DriveScope } from "@kael/shared/drive";
+import { SKILL_FILE } from "@kael/shared/skills";
 import { Effect } from "effect";
 
 import type { Doc } from "../_generated/dataModel";

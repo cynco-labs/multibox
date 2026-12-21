@@ -1,6 +1,6 @@
 "use node";
 
-import { Sandboxes, type SandboxError } from "@multibox/agent/sandbox";
+import { Sandboxes, type SandboxError } from "@kael/agent/sandbox";
 import { Context, Effect, Layer, Schema } from "effect";
 
 import { internal } from "../_generated/api";
@@ -45,7 +45,7 @@ export class RecordingUploads extends Context.Service<RecordingUploads, {
     authorId: string,
     workspace: { projectId: string; threadId: string; worktreePath: string },
   ): Effect.Effect<ReadonlyArray<{ fileName: string; screenshotId: string }>, RecordingUploadFailure, ActionContext>;
-}>()("@multibox/backend/RecordingUploads") {
+}>()("@kael/backend/RecordingUploads") {
   static readonly layer: Layer.Layer<RecordingUploads, never, Sandboxes | R2Storage> =
     Layer.effect(RecordingUploads, Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;

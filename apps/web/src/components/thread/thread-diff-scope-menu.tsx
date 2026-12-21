@@ -1,4 +1,4 @@
-import { Button } from "@multibox/ui/components/button";
+import { Button } from "@kael/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,12 +8,12 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@multibox/ui/components/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@multibox/ui/components/tooltip";
-import { cn } from "@multibox/ui/lib/utils";
-import { formatRelativeTime } from "@multibox/shared/relative-time";
-import type { ThreadDiffCommit, ThreadDiffScope, ThreadDiffTurn } from "@multibox/shared/thread-diff";
-import { Check, ChevronDown, Refresh } from "@multibox/ui/components/icons";
+} from "@kael/ui/components/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kael/ui/components/tooltip";
+import { cn } from "@kael/ui/lib/utils";
+import { formatRelativeTime } from "@kael/shared/relative-time";
+import type { ThreadDiffCommit, ThreadDiffScope, ThreadDiffTurn } from "@kael/shared/thread-diff";
+import { Check, ChevronDown, Refresh } from "@kael/ui/components/icons";
 import type { ReactNode } from "react";
 
 export function threadDiffScopeLabel(scope: ThreadDiffScope, turns: ThreadDiffTurn[]) {

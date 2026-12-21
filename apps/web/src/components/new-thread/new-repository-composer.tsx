@@ -1,11 +1,11 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { agentModelKey, selectAgentModel, selectAgentReasoningEffort } from "@multibox/backend/convex/lib/agentModels";
-import type { ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
-import { DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
+import { api } from "@kael/backend/convex/_generated/api";
+import { agentModelKey, selectAgentModel, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
+import type { ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
 import { useMutation as useReactMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { ArrowUp, ExternalLink, Loader } from "@multibox/ui/components/icons";
+import { ArrowUp, ExternalLink, Loader } from "@kael/ui/components/icons";
 import { useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 
 import { AgentModelPicker } from "#/components/agent-model-picker";
@@ -264,8 +264,8 @@ function ComposerFooter({
         <div className="flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-border/70 bg-background/80 px-3 py-2 text-[13px] text-muted-foreground">
           <span>
             {githubApp.action === "configure"
-              ? `Give the Multibox GitHub App access to ${repoFullName}.`
-              : `Install the Multibox GitHub App on ${repoFullName}.`}
+              ? `Give the Kael GitHub App access to ${repoFullName}.`
+              : `Install the Kael GitHub App on ${repoFullName}.`}
           </span>
           <a href={githubApp.installUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1.5 font-medium text-foreground underline-offset-4 hover:underline">
             {githubApp.action === "configure" ? "Grant access" : "Install app"}
@@ -310,7 +310,7 @@ function ComposerForm({
   canSend: boolean;
 }) {
   return (
-    <form onSubmit={onSubmit} className="multibox-chat-composer overflow-hidden rounded-[var(--radius-xl)] border shadow-[0_12px_40px_-24px_rgb(0_0_0/0.45)]">
+    <form onSubmit={onSubmit} className="kael-chat-composer overflow-hidden rounded-[var(--radius-xl)] border shadow-[0_12px_40px_-24px_rgb(0_0_0/0.45)]">
       <ModelConnectionNotice issue={repository ? issue : undefined} className="rounded-t-[var(--radius-xl)] border-b-border/40 bg-transparent px-3.5" />
       <div className="px-4 pt-3.5">
         <textarea

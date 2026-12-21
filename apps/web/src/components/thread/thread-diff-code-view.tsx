@@ -1,4 +1,4 @@
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 import {
   parseDiffFromFile,
   parsePatchFiles,
@@ -9,7 +9,7 @@ import {
   type ThemeTypes,
 } from "@pierre/diffs";
 import { CodeView, type CodeViewHandle } from "@pierre/diffs/react";
-import { Chain, Check, ChevronDown, ChevronRight, Copy } from "@multibox/ui/components/icons";
+import { Chain, Check, ChevronDown, ChevronRight, Copy } from "@kael/ui/components/icons";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -78,7 +78,7 @@ function createThreadDiffCodeViewItem(
 
 const CODE_VIEW_CSS = `
 [data-diffs-header] {
-  container-name: multibox-sticky-diff-header;
+  container-name: kael-sticky-diff-header;
   container-type: scroll-state;
   border: 1px solid var(--project-line, var(--border));
   border-bottom: 0;
@@ -98,7 +98,7 @@ const CODE_VIEW_CSS = `
   border-radius: 0 0 8px 8px;
 }
 
-@container multibox-sticky-diff-header scroll-state(stuck: top) {
+@container kael-sticky-diff-header scroll-state(stuck: top) {
   [data-diffs-header]::after {
     position: absolute;
     inset: auto 0 -1px;

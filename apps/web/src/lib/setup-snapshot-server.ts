@@ -9,10 +9,10 @@ import {
   sandboxSession,
   shellQuote,
   writeSandboxEnvironment,
-} from "@multibox/agent/sandbox";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { multiboxSandboxLabels } from "@multibox/backend/convex/lib/sandboxIdentity";
-import { DEFAULT_SANDBOX_BACKEND, type SandboxBackendName } from "@multibox/shared/sandbox-backends";
+} from "@kael/agent/sandbox";
+import { api } from "@kael/backend/convex/_generated/api";
+import { kaelSandboxLabels } from "@kael/backend/convex/lib/sandboxIdentity";
+import { DEFAULT_SANDBOX_BACKEND, type SandboxBackendName } from "@kael/shared/sandbox-backends";
 import { Clock, Effect } from "effect";
 
 import { asServer } from "#/lib/autopilot-server";
@@ -41,7 +41,7 @@ export const buildSetupSnapshot = Effect.fn("buildSetupSnapshot")(function* (req
 
   const built = yield* Effect.scoped(Effect.gen(function* () {
     const builder = yield* Effect.acquireRelease(
-      sandboxes.create({ backend: request.backend ?? DEFAULT_SANDBOX_BACKEND, labels: multiboxSandboxLabels(project.projectId) }),
+      sandboxes.create({ backend: request.backend ?? DEFAULT_SANDBOX_BACKEND, labels: kaelSandboxLabels(project.projectId) }),
       (sandbox) => sandboxes.delete(sandbox.id).pipe(
         Effect.catch((error) => Effect.logError("Could not delete the setup snapshot builder machine", error)),
       ),

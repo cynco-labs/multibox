@@ -1,5 +1,5 @@
-import { cn } from "@multibox/ui/lib/utils";
-import { ChevronRight } from "@multibox/ui/components/icons";
+import { cn } from "@kael/ui/lib/utils";
+import { ChevronRight } from "@kael/ui/components/icons";
 import { useTheme } from "next-themes";
 import { useState } from "react";
 

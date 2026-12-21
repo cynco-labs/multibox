@@ -1,7 +1,7 @@
-import { DriveSyncError, type DriveMount, type MountedDrive } from "@multibox/agent";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { driveSandboxRoot } from "@multibox/shared/drive";
-import type { Skill } from "@multibox/shared/skills";
+import { DriveSyncError, type DriveMount, type MountedDrive } from "@kael/agent";
+import { api } from "@kael/backend/convex/_generated/api";
+import { driveSandboxRoot } from "@kael/shared/drive";
+import type { Skill } from "@kael/shared/skills";
 import { Effect, Option } from "effect";
 
 import { AgentConvex } from "#/trigger/convex";

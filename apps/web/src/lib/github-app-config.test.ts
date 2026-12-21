@@ -6,7 +6,7 @@ import {
   getTrustedGithubInstallationUrl,
 } from "./github-app-config";
 
-describe("Multibox GitHub App configuration", () => {
+describe("Kael GitHub App configuration", () => {
   it("accepts escaped and base64-encoded PEM values", () => {
     const pem = "-----BEGIN PRIVATE KEY-----\nkey-data\n-----END PRIVATE KEY-----";
     expect(decodeGithubAppPrivateKey(pem.replace(/\n/g, "\\n"))).toBe(pem);

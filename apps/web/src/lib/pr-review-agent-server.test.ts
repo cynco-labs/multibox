@@ -1,5 +1,5 @@
 import { expect, vi } from "vite-plus/test";
-import { BoatApi } from "@multibox/agent/sandbox";
+import { BoatApi } from "@kael/agent/sandbox";
 
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 vi.mock("./autopilot-trigger", { spy: true });
@@ -15,7 +15,7 @@ vi.mock("./agent-model-server", async () => {
 });
 vi.mock("./harness-catalog-server", async () => {
   const { Effect } = await import("effect");
-  const { parseModelCatalog } = await import("@multibox/backend/convex/lib/agentModels");
+  const { parseModelCatalog } = await import("@kael/backend/convex/lib/agentModels");
   return {
     modelCatalog: Effect.succeed(parseModelCatalog({
       "claude-code": { default: "sonnet", models: [{ id: "sonnet", sdkId: "claude-sonnet-5", label: "Sonnet", credentialIds: ["anthropic-api-key"] }] },
@@ -36,9 +36,9 @@ import { pullRequestReviewOutcome } from "./pr-review-agent";
 import { postPullRequestReview, reviewOnFork } from "./pr-review-agent-server";
 import { saveHarnessKey } from "./harness-keys-server";
 import { fakeWorkOSLayer, resetFakeVault } from "./workos-vault-store.fake";
-import { Sandboxes, type SandboxHandle } from "@multibox/agent/sandbox";
-import { memorySession, promptText, scriptedModel } from "@multibox/agent/testing";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
+import { Sandboxes, type SandboxHandle } from "@kael/agent/sandbox";
+import { memorySession, promptText, scriptedModel } from "@kael/agent/testing";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 
 const claim = {
   threadId: "thread-1",
@@ -170,7 +170,7 @@ describe("reviewOnFork", () => {
       "git checkout -q --detach def456",
       "git show --stat HEAD",
     ]));
-    expect(promptText(model, 0)).toContain("You are Multibox's pull request reviewer");
+    expect(promptText(model, 0)).toContain("You are Kael's pull request reviewer");
     expect(promptText(model, 0)).toContain("+new line");
     expect(model.doStreamCalls[0]?.tools?.map((tool) => tool.name)).not.toContain("edit");
     expect(deleted).toEqual(["fork-1"]);

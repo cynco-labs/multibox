@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { getAgentModelOptions, parseModelCatalog } from "@multibox/backend/convex/lib/agentModels";
+import { getAgentModelOptions, parseModelCatalog } from "@kael/backend/convex/lib/agentModels";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";

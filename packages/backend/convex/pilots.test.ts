@@ -23,7 +23,7 @@ import {
 } from "./pilots";
 import { agentGrantInternal, commitInternal } from "./drive";
 import { hashAgentPersistenceToken } from "./lib/agentPersistence";
-import { MAX_PILOT_AUTOMATIC_TURNS } from "@multibox/shared/pilot";
+import { MAX_PILOT_AUTOMATIC_TURNS } from "@kael/shared/pilot";
 import { MAX_CREW_THREADS } from "./lib/pilot";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { createTurn } from "./messages";

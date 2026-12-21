@@ -91,7 +91,7 @@ export const deviceSignIn = Effect.fn("deviceSignIn")(function* (auth: WorkOSAut
       return yield* new ApiError({
         status: 403,
         code: "EMAIL_MISMATCH",
-        message: "The ChatGPT account that approved this code does not have your verified Multibox email address. Sign in to ChatGPT with that email and request a new code.",
+        message: "The ChatGPT account that approved this code does not have your verified Kael email address. Sign in to ChatGPT with that email and request a new code.",
       });
     }
     const codexAccountId = deriveAccountId(tokens.idToken);

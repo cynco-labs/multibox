@@ -9,7 +9,7 @@ interface CurrentAction {
   readonly ctx: ActionCtx;
 }
 
-export class ActionContext extends Context.Service<ActionContext, CurrentAction>()("@multibox/backend/ActionContext") {}
+export class ActionContext extends Context.Service<ActionContext, CurrentAction>()("@kael/backend/ActionContext") {}
 
 export const withActionCtx = <A>(
   evaluate: (ctx: ActionCtx) => Promise<A>,

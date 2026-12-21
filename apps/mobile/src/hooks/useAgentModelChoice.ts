@@ -1,5 +1,5 @@
-import { getAgentModelOptions } from "@multibox/backend/convex/lib/agentModels";
-import { AGENT_PROVIDERS, type ProjectSettings, type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+import { getAgentModelOptions } from "@kael/backend/convex/lib/agentModels";
+import { AGENT_PROVIDERS, type ProjectSettings, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { useMemo, useState } from "react";
 
 import { HarnessStatus } from "../api/schemas";

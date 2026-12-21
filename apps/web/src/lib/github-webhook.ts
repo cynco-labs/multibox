@@ -1,4 +1,4 @@
-import { readUpTo } from "@multibox/shared/read-up-to";
+import { readUpTo } from "@kael/shared/read-up-to";
 import { Option, Schema } from "effect";
 
 export interface GithubWebhookTarget {

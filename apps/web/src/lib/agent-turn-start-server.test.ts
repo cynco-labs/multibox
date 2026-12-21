@@ -19,7 +19,7 @@ vi.mock("#/lib/thread-machine-server", () => ({
 }));
 vi.mock("#/lib/harness-catalog-server", async () => {
   const { Effect } = await import("effect");
-  const { parseModelCatalog } = await import("@multibox/backend/convex/lib/agentModels");
+  const { parseModelCatalog } = await import("@kael/backend/convex/lib/agentModels");
   const catalog = parseModelCatalog({
     "claude-code": {
       default: "sonnet",
@@ -35,8 +35,8 @@ vi.mock("#/lib/pull-request-ci-server", async () => {
   const { Effect } = await import("effect");
   return { loadThreadPullRequestCiContext: () => Effect.succeed(undefined) };
 });
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import { DEFAULT_USER_PREFERENCES } from "@multibox/backend/convex/lib/userPreferences";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import { DEFAULT_USER_PREFERENCES } from "@kael/backend/convex/lib/userPreferences";
 import { describe, expect, it } from "@effect/vitest";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";

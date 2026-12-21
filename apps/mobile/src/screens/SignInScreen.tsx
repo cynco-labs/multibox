@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuth } from "../auth/AuthProvider";
-import { MultiboxLogo } from "../components/MultiboxLogo";
+import { KaelLogo } from "../components/KaelLogo";
 import { ErrorNotice } from "../components/ui";
 import { useAppTheme } from "../hooks/useAppTheme";
 
@@ -25,9 +25,9 @@ export function SignInScreen() {
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.screen }]}>
       <View style={styles.content}>
         <View style={styles.welcome}>
-          <MultiboxLogo />
+          <KaelLogo />
           <View style={styles.headline}>
-            <Text style={[styles.title, { color: theme.ink }]}>Welcome to Multibox</Text>
+            <Text style={[styles.title, { color: theme.ink }]}>Welcome to Kael</Text>
             <Text style={[styles.subtitle, { color: theme.muted }]}>
               Build, review, and ship from anywhere.
             </Text>

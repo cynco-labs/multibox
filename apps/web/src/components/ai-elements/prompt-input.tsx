@@ -3,11 +3,11 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupTextarea,
-} from "@multibox/ui/components/input-group";
-import { Spinner } from "@multibox/ui/components/spinner";
-import { cn } from "@multibox/ui/lib/utils";
+} from "@kael/ui/components/input-group";
+import { Spinner } from "@kael/ui/components/spinner";
+import { cn } from "@kael/ui/lib/utils";
 import type { ChatStatus, FileUIPart } from "ai";
-import { ArrowUp, Stop, X } from "@multibox/ui/components/icons";
+import { ArrowUp, Stop, X } from "@kael/ui/components/icons";
 import { nanoid } from "nanoid";
 import type {
   ChangeEvent,

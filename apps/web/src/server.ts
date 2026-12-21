@@ -1,4 +1,4 @@
-import { SANDBOX_RELAY_PATH } from "@multibox/backend/convex/lib/sandboxRelayTicket";
+import { SANDBOX_RELAY_PATH } from "@kael/backend/convex/lib/sandboxRelayTicket";
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 
 import { relaySandbox } from "#/lib/sandbox-relay-server";

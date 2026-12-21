@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { DEFAULT_USER_PREFERENCES } from "@multibox/backend/convex/lib/userPreferences";
+import { DEFAULT_USER_PREFERENCES } from "@kael/backend/convex/lib/userPreferences";
 
 import { agentGitConventionsNote, commitMessageRules, effectiveGitConventions, pullRequestRules } from "./git-conventions";
 

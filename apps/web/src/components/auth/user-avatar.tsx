@@ -1,4 +1,4 @@
-import { cn } from "@multibox/ui/lib/utils";
+import { cn } from "@kael/ui/lib/utils";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { useState } from "react";
 

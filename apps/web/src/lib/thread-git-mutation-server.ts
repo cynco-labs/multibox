@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 
-import { api } from "@multibox/backend/convex/_generated/api";
-import { threadGitActionLabels, type ThreadGitAction } from "@multibox/backend/convex/lib/threadGitActions";
+import { api } from "@kael/backend/convex/_generated/api";
+import { threadGitActionLabels, type ThreadGitAction } from "@kael/backend/convex/lib/threadGitActions";
 import { Effect, Schema } from "effect";
 
 import { ConvexServer } from "#/lib/convex-server";

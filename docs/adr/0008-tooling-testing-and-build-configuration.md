@@ -8,4 +8,4 @@
 - Every workspace inlines `@effect/vitest`, so tests share `vite-plus/test`'s one bundled instance.
 - Under `VITEST`, `apps/web/vite.config.ts` loads only the React plugins, so tests run in Node and never start workerd through the Cloudflare plugin.
 - The web dev watcher ignores `.trigger/**`, because Trigger.dev rewrites `active-runs.json` and the reloads sever live streams.
-- Prose comments are banned by the `multibox/no-comments` lint. Decisions go to `docs/adr/`, and workarounds become issues.
+- Prose comments are banned by the `kael/no-comments` lint. Decisions go to `docs/adr/`, and workarounds become issues.

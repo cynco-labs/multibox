@@ -1,4 +1,4 @@
-import { getAgentModelOptions, parseModelCatalog } from "@multibox/backend/convex/lib/agentModels";
+import { getAgentModelOptions, parseModelCatalog } from "@kael/backend/convex/lib/agentModels";
 import { describe, expect, it } from "vite-plus/test";
 import { resolveAgentDefaults } from "./agentDefaults";
 

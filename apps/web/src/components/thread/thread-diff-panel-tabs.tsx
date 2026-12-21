@@ -1,12 +1,12 @@
-import type { api } from "@multibox/backend/convex/_generated/api";
-import { DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
-import { Button } from "@multibox/ui/components/button";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@multibox/ui/components/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@multibox/ui/components/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@multibox/ui/components/tooltip";
-import { cn } from "@multibox/ui/lib/utils";
+import type { api } from "@kael/backend/convex/_generated/api";
+import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
+import { Button } from "@kael/ui/components/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@kael/ui/components/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@kael/ui/components/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kael/ui/components/tooltip";
+import { cn } from "@kael/ui/lib/utils";
 import type { FunctionReturnType } from "convex/server";
-import { Diff, Files, GitPullRequest, Globe, Key, List, Maximize, Minimize, Monitor, Network, PanelRight, Plus, Split, Terminal, type IconComponent, X } from "@multibox/ui/components/icons";
+import { Diff, Files, GitPullRequest, Globe, Key, List, Maximize, Minimize, Monitor, Network, PanelRight, Plus, Split, Terminal, type IconComponent, X } from "@kael/ui/components/icons";
 import type { ReactNode } from "react";
 
 import type { SandboxRuntimeStatus } from "./sandbox-stream-tab";

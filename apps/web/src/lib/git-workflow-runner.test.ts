@@ -1,4 +1,4 @@
-import type { GitWorkflowPhase, GitWorkflowPhaseResult } from "@multibox/backend/convex/lib/gitWorkflow";
+import type { GitWorkflowPhase, GitWorkflowPhaseResult } from "@kael/backend/convex/lib/gitWorkflow";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 

@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 
-import { createGeneratedFeatureBranch, DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
-import type { GitConventions } from "@multibox/backend/convex/lib/userPreferences";
+import { createGeneratedFeatureBranch, DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
+import type { GitConventions } from "@kael/backend/convex/lib/userPreferences";
 import { Effect, Option, Schema, SchemaTransformation } from "effect";
 
 import { branchNamingRules, commitMessageRules, pullRequestRules } from "#/lib/git-conventions";

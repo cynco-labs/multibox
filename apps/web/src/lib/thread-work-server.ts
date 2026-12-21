@@ -1,8 +1,8 @@
 import "@tanstack/react-start/server-only";
 
-import { keepSandboxAwake, Sandboxes, shellQuote } from "@multibox/agent/sandbox";
-import { api } from "@multibox/backend/convex/_generated/api";
-import { activeRun } from "@multibox/shared/thread-run";
+import { keepSandboxAwake, Sandboxes, shellQuote } from "@kael/agent/sandbox";
+import { api } from "@kael/backend/convex/_generated/api";
+import { activeRun } from "@kael/shared/thread-run";
 import { Effect, Predicate } from "effect";
 import { nanoid } from "nanoid";
 

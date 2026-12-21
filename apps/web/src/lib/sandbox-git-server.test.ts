@@ -12,7 +12,7 @@ import {
   SandboxRefused,
   type SandboxHandle,
   type SdkSandboxHandle,
-} from "@multibox/agent/sandbox";
+} from "@kael/agent/sandbox";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted } from "effect";
 

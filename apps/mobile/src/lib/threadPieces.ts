@@ -1,6 +1,6 @@
-import type { api } from "@multibox/backend/convex/_generated/api";
-import { pieceCacheKey, type AssistantPieceRequest } from "@multibox/shared/assistant-pieces";
-import { r2KeyOf } from "@multibox/shared/prompt-file-part";
+import type { api } from "@kael/backend/convex/_generated/api";
+import { pieceCacheKey, type AssistantPieceRequest } from "@kael/shared/assistant-pieces";
+import { r2KeyOf } from "@kael/shared/prompt-file-part";
 import { queryOptions, type UseQueryResult } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
 import type { ReactAction } from "convex/react";

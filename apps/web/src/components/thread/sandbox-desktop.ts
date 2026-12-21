@@ -1,5 +1,5 @@
-import type { SandboxStreamSurface } from "@multibox/agent/sandbox";
-import { api } from "@multibox/backend/convex/_generated/api";
+import type { SandboxStreamSurface } from "@kael/agent/sandbox";
+import { api } from "@kael/backend/convex/_generated/api";
 import { useAction } from "convex/react";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 

@@ -1,4 +1,4 @@
-import type { PilotWake } from "@multibox/backend/convex/lib/pilot";
+import type { PilotWake } from "@kael/backend/convex/lib/pilot";
 import { task } from "@trigger.dev/sdk";
 
 import { runPilotWake } from "#/lib/pilot-server";

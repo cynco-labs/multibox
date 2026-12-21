@@ -1,10 +1,10 @@
-import { PROVIDER_LABELS } from "@multibox/backend/convex/lib/agentModels";
-import { AGENT_PROVIDERS, type AgentProvider } from "@multibox/backend/convex/lib/projectSettings";
-import { Button } from "@multibox/ui/components/button";
-import { Input } from "@multibox/ui/components/input";
+import { PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
+import { AGENT_PROVIDERS, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import { Button } from "@kael/ui/components/button";
+import { Input } from "@kael/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { ArrowUpRight } from "@multibox/ui/components/icons";
+import { ArrowUpRight } from "@kael/ui/components/icons";
 import { useState, type FormEvent } from "react";
 
 import { AnthropicLogo } from "#/components/icons/anthropic-logo";
@@ -59,7 +59,7 @@ function ChatGPTConnection({ device, state, keyHint }: { device: boolean; state:
           method: "DELETE", errorMessage: "Could not disconnect ChatGPT.",
         });
         if (!revoked) setError(device ? "Disconnected here. Review active sessions in ChatGPT security settings."
-          : "Disconnected here. Remove Multibox in ChatGPT settings to finish revoking access.");
+          : "Disconnected here. Remove Kael in ChatGPT settings to finish revoking access.");
       } else {
         await fetchJson("/api/harness/chatgpt", {
           method: "PATCH",

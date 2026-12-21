@@ -1,4 +1,4 @@
-import { ACCOUNT_DELETION_PHRASE, confirmsAccountDeletion } from "@multibox/shared/web-api";
+import { ACCOUNT_DELETION_PHRASE, confirmsAccountDeletion } from "@kael/shared/web-api";
 import { Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -53,7 +53,7 @@ export function DeleteAccount() {
       <Text style={[styles.title, { color: theme.ink }]}>Delete your account?</Text>
       <Text style={[styles.body, { color: theme.muted }]}>
         This deletes your projects, threads, Drive files, uploads and saved keys, disconnects GitHub, ChatGPT, Boat,
-        Sail, BoxCompute and Bruny, and deletes the machines Multibox created. Work that was not pushed is lost. This cannot be undone.
+        Sail, BoxCompute and Bruny, and deletes the machines Kael created. Work that was not pushed is lost. This cannot be undone.
       </Text>
       <Text style={[styles.body, { color: theme.muted }]}>
         Type <Text style={{ color: theme.ink, fontFamily: "DMSans_700Bold" }}>{ACCOUNT_DELETION_PHRASE}</Text> to confirm.

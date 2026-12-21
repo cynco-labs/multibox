@@ -21,7 +21,7 @@ export class ThreadStorage extends Context.Service<ThreadStorage, {
   claimInitialSubmit(threadId: string): Effect.Effect<boolean>;
   clear(threadId: string): Effect.Effect<void, KeyValueStore.KeyValueStoreError>;
   readonly clearAll: Effect.Effect<void, KeyValueStore.KeyValueStoreError>;
-}>()("@multibox/mobile/storage/ThreadStorage") {
+}>()("@kael/mobile/storage/ThreadStorage") {
   static readonly layer = Layer.effect(ThreadStorage, Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
 

@@ -15,7 +15,7 @@ export class SecureStorage extends Context.Service<SecureStorage, {
   get(key: string): Effect.Effect<string | null, SecureStorageError>;
   set(key: string, value: string): Effect.Effect<void, SecureStorageError>;
   remove(key: string): Effect.Effect<void, SecureStorageError>;
-}>()("@multibox/mobile/auth/SecureStorage") {
+}>()("@kael/mobile/auth/SecureStorage") {
   static readonly layer = Layer.succeed(SecureStorage)(SecureStorage.of({
     get: (key) => Effect.tryPromise({
       try: () => SecureStore.getItemAsync(key),

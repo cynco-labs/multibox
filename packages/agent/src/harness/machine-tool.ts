@@ -1,4 +1,4 @@
-import type { MachineToolOutput } from "@multibox/shared/deferred-tool-content";
+import type { MachineToolOutput } from "@kael/shared/deferred-tool-content";
 import { tool, type FlexibleSchema, type Tool } from "ai";
 import { Effect, Schema } from "effect";
 

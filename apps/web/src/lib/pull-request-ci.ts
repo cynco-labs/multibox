@@ -1,4 +1,4 @@
-import type { GithubPullRequestChecksSummary } from "@multibox/backend/convex/lib/gitStatus";
+import type { GithubPullRequestChecksSummary } from "@kael/backend/convex/lib/gitStatus";
 
 import type { GithubPullRequestChecksView } from "#/lib/github-api";
 

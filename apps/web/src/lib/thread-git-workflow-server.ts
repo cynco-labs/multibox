@@ -1,16 +1,16 @@
 import "@tanstack/react-start/server-only";
 
-import { api } from "@multibox/backend/convex/_generated/api";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
-import type { ProjectRecord } from "@multibox/backend/convex/lib/projectListRow";
+import { api } from "@kael/backend/convex/_generated/api";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
+import type { ProjectRecord } from "@kael/backend/convex/lib/projectListRow";
 import {
   phasesForGitWorkflowAction,
   type GitWorkflowAction,
   type GitWorkflowPhase,
-} from "@multibox/backend/convex/lib/gitWorkflow";
-import { resolveGithubPullRequestHead } from "@multibox/backend/convex/lib/githubPullRequest";
-import { withScreenshotsSection } from "@multibox/backend/convex/lib/screenshotArtifacts";
-import { DEFAULT_THREAD_TITLE } from "@multibox/backend/convex/lib/threadWorktree";
+} from "@kael/backend/convex/lib/gitWorkflow";
+import { resolveGithubPullRequestHead } from "@kael/backend/convex/lib/githubPullRequest";
+import { withScreenshotsSection } from "@kael/backend/convex/lib/screenshotArtifacts";
+import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
 import { Clock, Duration, Effect, Exit, Redacted, Schema } from "effect";
 import type { HttpServerRequest } from "effect/http";
 

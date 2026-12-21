@@ -2,8 +2,8 @@ import { vi } from "vite-plus/test";
 
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 
-import { BoatApi, Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@multibox/agent/sandbox";
-import type { Doc } from "@multibox/backend/convex/_generated/dataModel";
+import { BoatApi, Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@kael/agent/sandbox";
+import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { assert, describe, it } from "@effect/vitest";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { Effect, Exit, Layer, Option, Redacted } from "effect";

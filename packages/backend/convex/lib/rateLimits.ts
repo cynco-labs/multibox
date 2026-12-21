@@ -1,5 +1,5 @@
 import { HOUR, RateLimiter, type RateLimitConfig } from "@convex-dev/rate-limiter";
-import { rateLimitMessage } from "@multibox/shared/rate-limit";
+import { rateLimitMessage } from "@kael/shared/rate-limit";
 import { Effect } from "effect";
 
 import { components } from "../_generated/api";

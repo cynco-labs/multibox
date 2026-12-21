@@ -1,11 +1,11 @@
-import { isRetryableStatus } from "@multibox/shared/retryable-status";
-import { responseErrorMessage } from "@multibox/shared/web-api";
+import { isRetryableStatus } from "@kael/shared/retryable-status";
+import { responseErrorMessage } from "@kael/shared/web-api";
 import { Context, Duration, Effect, Option, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import { mobileConfig } from "../config";
 
-export const WebUrl = Context.Reference<string>("@multibox/mobile/api/WebUrl", {
+export const WebUrl = Context.Reference<string>("@kael/mobile/api/WebUrl", {
   defaultValue: () => mobileConfig.webUrl,
 });
 

@@ -3,12 +3,12 @@
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 
-import { cn } from "@multibox/ui/lib/utils"
+import { cn } from "@kael/ui/lib/utils"
 import {
   InputGroup,
   InputGroupAddon,
-} from "@multibox/ui/components/input-group"
-import { Check, Search } from "@multibox/ui/components/icons"
+} from "@kael/ui/components/input-group"
+import { Check, Search } from "@kael/ui/components/icons"
 
 function Command({
   className,

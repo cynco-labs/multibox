@@ -1,4 +1,4 @@
-import { SandboxError, SandboxRefused } from "@multibox/agent/sandbox";
+import { SandboxError, SandboxRefused } from "@kael/agent/sandbox";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { vi } from "vite-plus/test";

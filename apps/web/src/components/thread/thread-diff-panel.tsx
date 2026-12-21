@@ -1,6 +1,6 @@
-import { api } from "@multibox/backend/convex/_generated/api";
-import { useMediaQuery } from "@multibox/ui/hooks/use-media-query";
-import { cn } from "@multibox/ui/lib/utils";
+import { api } from "@kael/backend/convex/_generated/api";
+import { useMediaQuery } from "@kael/ui/hooks/use-media-query";
+import { cn } from "@kael/ui/lib/utils";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 
@@ -29,7 +29,7 @@ import type { ComposerInsert } from "#/lib/composer-quote";
 import { useThreadSubagents, type ThreadSubagentLink } from "./thread-subagents";
 import type { DiffPromptContext, ThreadDiffDeepLink } from "#/lib/thread-diff";
 import type { ThreadDiffState } from "#/lib/thread-git-status-query";
-import type { ThreadDiffEntry, ThreadDiffScope } from "@multibox/shared/thread-diff";
+import type { ThreadDiffEntry, ThreadDiffScope } from "@kael/shared/thread-diff";
 
 const loadCodeView = () => import("./thread-diff-code-view");
 const ThreadDiffCodeView = lazy(() => loadCodeView().then((module) => ({ default: module.ThreadDiffCodeView })));

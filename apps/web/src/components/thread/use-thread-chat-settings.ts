@@ -1,10 +1,10 @@
-import { api } from "@multibox/backend/convex/_generated/api";
+import { api } from "@kael/backend/convex/_generated/api";
 import {
   agentModelKey,
   selectAgentModel,
   selectAgentReasoningEffort,
-} from "@multibox/backend/convex/lib/agentModels";
-import { storedAgentProvider, storedReasoningEffort, type ReasoningEffort } from "@multibox/backend/convex/lib/projectSettings";
+} from "@kael/backend/convex/lib/agentModels";
+import { storedAgentProvider, storedReasoningEffort, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { useMutation } from "convex/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 

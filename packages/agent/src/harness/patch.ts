@@ -1,4 +1,4 @@
-import { applyFileDiff, createdFileContent, PatchError, simplePatchSections, type PatchOperation } from "@multibox/shared/patch";
+import { applyFileDiff, createdFileContent, PatchError, simplePatchSections, type PatchOperation } from "@kael/shared/patch";
 import { SandboxError } from "@opencoredev/sandbox-sdk";
 import { Effect } from "effect";
 
