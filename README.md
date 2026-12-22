@@ -13,12 +13,12 @@ Kael is a cloud coding agent for web and mobile. Each thread gets its own cloud 
 - **Threads:** each one has its own machine and branch, with live diffs, a terminal and a desktop.
 - **Pull requests:** the agent opens them as you, then keeps working until CI is green, review is clean and there are no conflicts.
 - **Pilots:** a long-lived thread that starts other threads, reviews their work and tells you only what needs you.
-- **Your choice of agent:** run a thread on Kael's own agent, or on Claude Code, Codex, OpenCode or Grok Build.
+- **Your choice of agent:** run a thread on Kael's own agent, or on Claude Code, Codex, OpenCode, Grok Build or Amp.
 - **Subagents:** a thread can split off work to helpers that run beside it.
 
 ## What you need
 
-- An API key from [Anthropic](https://platform.claude.com/settings/keys), [OpenAI](https://platform.openai.com/api-keys), Google, xAI or OpenRouter. It never enters a thread's machine.
+- An API key from [Anthropic](https://platform.claude.com/settings/keys), [OpenAI](https://platform.openai.com/api-keys), Google, xAI or OpenRouter. It never enters a thread's machine. An [Amp](https://ampcode.com/settings/security#access-token) access token works too, but it does enter the machine, because Amp signs in from there.
 - An account with a sandbox provider, which runs the machines and bills you directly: [Boat](https://boat.dev), or Sail, BoxCompute, Bruny, E2B, Daytona or Freestyle with your own key.
 - A GitHub account.
 
@@ -28,7 +28,7 @@ Connect all three in Settings.
 
 1. The web or mobile app saves your message in [Convex](https://convex.dev), which keeps every client live.
 2. A [Trigger.dev](https://trigger.dev) worker runs Kael's own agent loop and calls the model with your key.
-3. The agent's tools read, edit and run code in the thread's machine. Claude Code, Codex, OpenCode and Grok Build run in that machine themselves and reach the model through Kael, so your key stays out of it.
+3. The agent's tools read, edit and run code in the thread's machine. Claude Code, Codex, OpenCode and Grok Build run in that machine themselves and reach the model through Kael, so your key stays out of it. Amp talks to its own service directly.
 
 The reasons behind the design are in the [decision records](docs/adr/README.md).
 

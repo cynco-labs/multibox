@@ -11,7 +11,11 @@ export const reasoningEffortValidator = v.string();
 
 export const requestedReasoningEffortValidator = v.union(...REASONING_EFFORTS.map((effort) => v.literal(effort)));
 
-export const AGENT_PROVIDERS = ["anthropic", "openai", "google", "xai", "openrouter"] as const;
+export const MODEL_PROVIDERS = ["anthropic", "openai", "google", "xai", "openrouter"] as const;
+
+export type ModelProvider = (typeof MODEL_PROVIDERS)[number];
+
+export const AGENT_PROVIDERS = [...MODEL_PROVIDERS, "amp"] as const;
 
 export type AgentProvider = (typeof AGENT_PROVIDERS)[number];
 
@@ -25,6 +29,10 @@ export const requestedAgentProviderValidator = v.union(...AGENT_PROVIDERS.map((p
 
 export function isAgentProvider(value: unknown): value is AgentProvider {
   return typeof value === "string" && AGENT_PROVIDERS.includes(value as AgentProvider);
+}
+
+export function isModelProvider(value: unknown): value is ModelProvider {
+  return MODEL_PROVIDERS.some((provider) => provider === value);
 }
 
 export function isReasoningEffort(value: unknown): value is ReasoningEffort {

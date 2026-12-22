@@ -24,7 +24,8 @@ import { api } from "@kael/backend/convex/_generated/api";
 import { MAX_RUN_RECOVERIES } from "@kael/backend/convex/lib/agentRun";
 import type { RunOutcome } from "@kael/backend/convex/lib/autopilot";
 import { MAX_CREW_THREADS } from "@kael/backend/convex/lib/pilot";
-import { type CliHarness, HARNESS_LABELS } from "@kael/shared/agent-harnesses";
+import { isModelProvider } from "@kael/backend/convex/lib/projectSettings";
+import { type CliHarness, HARNESS_LABELS, signsInFromSandbox } from "@kael/shared/agent-harnesses";
 import { getAssistantRunCost, getAssistantRunUsage } from "@kael/shared/assistant-message-metadata";
 import { deferMachineToolContent } from "@kael/shared/deferred-tool-content";
 import { threadArtifactsDir } from "@kael/shared/workspace-artifacts";
@@ -41,6 +42,7 @@ import { turnTools } from "#/lib/agent-tools-server";
 import { type AutopilotRunFinished, releaseAutopilotPublishAs } from "#/lib/autopilot-server";
 import { triggerAutopilotAfterRun } from "#/lib/autopilot-trigger";
 import { sanitizeStoppedAssistantParts, toUIMessage } from "#/lib/chat-messages";
+import { readHarnessKeys, requireHarnessKey } from "#/lib/harness-keys-server";
 import { turnRunMetrics } from "#/lib/harness-metrics";
 import { requestText, turnContext, workspacePreamble } from "#/lib/harness-prompt";
 import { modelListing, type ModelPrice, stepCost } from "#/lib/model-price-server";
@@ -63,6 +65,8 @@ import { AgentConvex, type AgentConvexError, PersistenceGrantInvalid, withAgentS
 import { WorkerRuntime } from "#/trigger/runtime";
 import { replySaves } from "#/trigger/reply-saves";
 import { AgentStreamError, AgentUIStream, deferToolOutputs } from "#/trigger/streams";
+
+const AMP_URL = "https://ampcode.com";
 
 export class AgentTurnFailed extends Schema.TaggedError<AgentTurnFailed>()("AgentTurnFailed", {
   message: Schema.String,
@@ -432,21 +436,32 @@ const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTa
   } satisfies PreparedTurn;
 });
 
+const cliEndpoint = Effect.fnUntraced(function* (options: AgentTaskOptions, harness: CliHarness) {
+  const { provider, chatGPTSessionId } = options.model;
+  if (signsInFromSandbox(harness)) {
+    return { url: AMP_URL, token: yield* Effect.flatMap(readHarnessKeys(options.userId), (keys) => requireHarnessKey(keys, "amp")) };
+  }
+  const url = options.modelProxyUrl;
+  if (!url || !isModelProvider(provider)) {
+    return yield* new AgentTurnFailed({ message: `${HARNESS_LABELS[harness]} has no address to reach the model through. Send the message again.` });
+  }
+  const token = yield* signModelGrant({
+    sub: options.userId,
+    ...(options.organizationId ? { org_id: options.organizationId } : {}),
+    provider,
+    thread: options.threadId,
+    message: options.assistantMessageId,
+    ...(chatGPTSessionId ? { chatgpt: chatGPTSessionId } : {}),
+  });
+  return { url, token };
+});
+
 const prepareCliTurn = Effect.fn("prepareCliTurn")(function* (options: AgentTaskOptions, harness: CliHarness, workspace: Workspace) {
   const { session, machine, stored, saveDrive } = workspace;
   const { provider, modelId, reasoningEffort, chatGPTSessionId } = options.model;
-  const url = options.modelProxyUrl;
-  if (!url) return yield* new AgentTurnFailed({ message: `${HARNESS_LABELS[harness]} has no address to reach the model through. Send the message again.` });
-  const [listing, token] = yield* Effect.all([
+  const [listing, endpoint] = yield* Effect.all([
     modelListing(provider, modelId),
-    signModelGrant({
-      sub: options.userId,
-      ...(options.organizationId ? { org_id: options.organizationId } : {}),
-      provider,
-      thread: options.threadId,
-      message: options.assistantMessageId,
-      ...(chatGPTSessionId ? { chatgpt: chatGPTSessionId } : {}),
-    }),
+    cliEndpoint(options, harness),
   ], { concurrency: "unbounded" });
   const price = chatGPTSessionId ? undefined : listing.price;
   const spent = yield* Ref.make(price ? 0 : undefined);
@@ -456,7 +471,7 @@ const prepareCliTurn = Effect.fn("prepareCliTurn")(function* (options: AgentTask
       session,
       harness,
       model: { provider, modelId, reasoning: reasoningEffort },
-      proxy: { url, token },
+      endpoint,
       instructions: cliInstructions({ workspace: workspaceText(options, { ...machine, projectInstructions: [] }), rules: workspace.rules }),
       request: `${context}\n\n${workspace.request}`,
       history: historyTranscript(stored.history),
@@ -480,10 +495,12 @@ const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskP
   const { harness = "kael" } = options.model;
   const workspace = prepareWorkspace(payload, runId, sandboxId);
   if (harness !== "kael") return yield* prepareCliTurn(options, harness, yield* workspace);
+  const { provider } = options.model;
+  if (!isModelProvider(provider)) return yield* new AgentTurnFailed({ message: "Kael's own agent cannot run this model. Choose another model." });
   const [ready, selected] = yield* Effect.all([
     workspace,
     userModel(options.userId, {
-      provider: options.model.provider,
+      provider,
       chatGPTSessionId: options.model.chatGPTSessionId,
       model: options.model.modelId,
       reasoningEffort: options.model.reasoningEffort,

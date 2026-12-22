@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 
 import { PROVIDER_KEYS, PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
-import { AGENT_PROVIDERS, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import { AGENT_PROVIDERS, type AgentProvider, isModelProvider } from "@kael/backend/convex/lib/projectSettings";
 import { Effect, Option, Schema } from "effect";
 
 import { ApiError } from "#/lib/api-route-server";
@@ -28,6 +28,7 @@ const HarnessKeys = Schema.Struct({
   google: Schema.optionalKey(Schema.String),
   xai: Schema.optionalKey(Schema.String),
   openrouter: Schema.optionalKey(Schema.String),
+  amp: Schema.optionalKey(Schema.String),
 });
 export type HarnessKeys = typeof HarnessKeys.Type;
 
@@ -91,6 +92,8 @@ export const removeHarnessKey = (userId: string, provider: AgentProvider) =>
 export function providersWithKeys(keys: HarnessKeys): AgentProvider[] {
   return AGENT_PROVIDERS.filter((provider) => Boolean(keys[provider] || (provider === "openai" && keys.chatgpt)));
 }
+
+export const modelProvidersWithKeys = (keys: HarnessKeys) => providersWithKeys(keys).filter(isModelProvider);
 
 export function harnessKeyHints(keys: HarnessKeys) {
   return Object.fromEntries(AGENT_PROVIDERS.flatMap((provider) => keys[provider] ? [[provider, { hint: keys[provider].slice(-4) }]] : [])) as

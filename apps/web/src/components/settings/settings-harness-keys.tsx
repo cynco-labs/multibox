@@ -27,7 +27,7 @@ export function SettingsHarnessKeys() {
         </div>
       ))}
       {status.isError ? <p role="alert" className="py-3 text-sm text-destructive">{status.error.message}</p> : null}
-      <p className="pt-4 text-xs text-muted-foreground">Credentials are encrypted and stay out of thread machines.</p>
+      <p className="pt-4 text-xs text-muted-foreground">Credentials are encrypted and stay out of thread machines. Amp is the exception: it runs in the machine and signs in there with its key.</p>
     </section>
   );
 }

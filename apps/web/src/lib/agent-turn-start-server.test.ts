@@ -166,6 +166,29 @@ describe("startThreadAgentTurn", () => {
     expect(fakes.triggered).toHaveLength(1);
   }));
 
+  it.effect("runs Amp without the proxy, and gives a Pilot on Amp the user's model provider instead", () => Effect.gen(function* () {
+    yield* saveHarnessKey("user-1", "amp", "sgamp_user_1234").pipe(Effect.provide(fakeWorkOSLayer));
+    fakes.machine = Effect.succeed(machine);
+    const startAs = (saved: object) => {
+      answers["threads:get"] = () => ({ ...thread, agentProvider: "amp", agentModel: "high", ...saved });
+      return Effect.exit(startTurn as Effect.Effect<unknown, unknown>).pipe(
+        Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ WORKOS_REDIRECT_URI: "http://localhost:3001/callback" }))),
+        Effect.ensuring(Effect.sync(() => {
+          answers["threads:get"] = () => thread;
+        })),
+      );
+    };
+    yield* startAs({});
+    expect(fakes.triggered).toMatchObject([{ options: { model: { provider: "amp", modelId: "high", harness: "amp" } } }]);
+    expect(JSON.stringify(fakes.triggered)).not.toContain("sgamp_");
+    const refused = yield* startAs({ parentThreadId: "main" });
+    expect(Exit.isFailure(refused) && Cause.squash(refused.cause)).toMatchObject({ code: "HARNESS_KEY_MISSING", message: expect.stringContaining("Amp cannot run") });
+    yield* withAnthropicKey;
+    answers["messages:listRecent"] = () => [];
+    yield* startAs({ parentThreadId: "main" });
+    expect(fakes.triggered.at(-1)).toMatchObject({ options: { model: { provider: "anthropic", modelId: "claude-sonnet-5", harness: "kael" } } });
+  }));
+
   it.effect("starts a plan-only turn with the account catalog and keeps credentials out of the payload", () => Effect.gen(function* () {
     fakes.machine = Effect.succeed(machine);
     yield* updateChatGPT("user-1", () => Effect.succeed({

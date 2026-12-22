@@ -144,7 +144,7 @@ export const launchCli = (
     env: launch.env,
     unset: launch.unset ?? [],
     files: { [PROMPT_FILE]: files.prompt, [INSTRUCTIONS_FILE]: files.instructions },
-  });
+  }, undefined, { secret: true });
 
 const SAVE_SESSION = String.raw`
 const path = require("path");

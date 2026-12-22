@@ -980,7 +980,7 @@ function ThreadChatRuntime({
     thread,
     enabled: gitStatusEnabled,
   });
-  const model = useThreadModelSelection({ threadId, initialProvider, initialModel, initialReasoningEffort, initialHarness });
+  const model = useThreadModelSelection({ threadId, initialProvider, initialModel, initialReasoningEffort, initialHarness, kaelOnly: Boolean(thread && needsKaelHarness(thread)) });
   const imageUploads = usePromptImageUploadManager();
   const { transport, getRunApi } = useThreadChatTransport({
     projectId,

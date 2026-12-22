@@ -15,7 +15,7 @@ export interface CliModel {
   readonly reasoning?: ReasoningLevel | undefined;
 }
 
-export interface ModelProxy {
+export interface ModelEndpoint {
   readonly url: string;
   readonly token: string;
 }
@@ -27,7 +27,7 @@ export interface CliSession {
 
 export interface CliLaunchRequest {
   readonly model: CliModel;
-  readonly proxy: ModelProxy;
+  readonly endpoint: ModelEndpoint;
   readonly workDir: string;
   readonly runDir: string;
   readonly instructions: string;
@@ -45,6 +45,8 @@ export interface CliDefinition {
   readonly version: string;
   readonly bin: string;
   readonly namesSessions: boolean;
+  readonly takesInstructions: boolean;
+  readonly reportsContext: boolean;
   readonly launch: (request: CliLaunchRequest) => CliLaunch;
   readonly events: (options: { readonly callPrefix: string; readonly baseline?: TokenTotals | undefined }) => ReadCliEvent;
 }
@@ -59,7 +61,9 @@ export const CLI_DEFINITIONS: Record<CliHarness, CliDefinition> = {
     version: "2.1.354",
     bin: "claude",
     namesSessions: true,
-    launch: ({ model, proxy, instructions, session }) => {
+    takesInstructions: true,
+    reportsContext: true,
+    launch: ({ model, endpoint, instructions, session }) => {
       const effort = claudeEffort(model.reasoning);
       return {
         args: [
@@ -70,8 +74,8 @@ export const CLI_DEFINITIONS: Record<CliHarness, CliDefinition> = {
           "--append-system-prompt", instructions,
         ],
         env: {
-          ANTHROPIC_BASE_URL: `${proxy.url}/anthropic`,
-          ANTHROPIC_API_KEY: proxy.token,
+          ANTHROPIC_BASE_URL: `${endpoint.url}/anthropic`,
+          ANTHROPIC_API_KEY: endpoint.token,
           IS_SANDBOX: "1",
           DISABLE_AUTOUPDATER: "1",
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
@@ -86,18 +90,20 @@ export const CLI_DEFINITIONS: Record<CliHarness, CliDefinition> = {
     version: "0.179.0",
     bin: "codex",
     namesSessions: false,
-    launch: ({ model, proxy, instructions, session }) => ({
+    takesInstructions: true,
+    reportsContext: false,
+    launch: ({ model, endpoint, instructions, session }) => ({
       args: [
         "exec", "--json", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox",
         "-m", model.modelId,
         "-c", `model_provider="kael"`,
-        "-c", `model_providers.kael={name="Kael",base_url=${JSON.stringify(`${proxy.url}/openai/v1`)},env_key="${TOKEN_ENV}",wire_api="responses"}`,
+        "-c", `model_providers.kael={name="Kael",base_url=${JSON.stringify(`${endpoint.url}/openai/v1`)},env_key="${TOKEN_ENV}",wire_api="responses"}`,
         "-c", `developer_instructions=${JSON.stringify(instructions)}`,
         "-c", `model_reasoning_summary="auto"`,
         ...(model.reasoning ? ["-c", `model_reasoning_effort="${model.reasoning}"`] : []),
         ...(session ? ["resume", session.id] : []),
       ],
-      env: { [TOKEN_ENV]: proxy.token },
+      env: { [TOKEN_ENV]: endpoint.token },
     }),
     events: codexEvents,
   },
@@ -106,8 +112,10 @@ export const CLI_DEFINITIONS: Record<CliHarness, CliDefinition> = {
     version: "1.19.6",
     bin: "opencode",
     namesSessions: false,
-    launch: ({ model, proxy, runDir, workDir, session }) => {
-      const baseURL = `${proxy.url}/${model.provider}${model.provider === "google" ? "/v1beta" : "/v1"}`;
+    takesInstructions: true,
+    reportsContext: true,
+    launch: ({ model, endpoint, runDir, workDir, session }) => {
+      const baseURL = `${endpoint.url}/${model.provider}${model.provider === "google" ? "/v1beta" : "/v1"}`;
       return {
         args: [
           "run", "--format", "json", "--thinking", "--auto",
@@ -122,7 +130,7 @@ export const CLI_DEFINITIONS: Record<CliHarness, CliDefinition> = {
             autoupdate: false,
             enabled_providers: [model.provider],
             instructions: [`${runDir}/${INSTRUCTIONS_FILE}`],
-            provider: { [model.provider]: { options: { baseURL, apiKey: proxy.token }, models: { [model.modelId]: {} } } },
+            provider: { [model.provider]: { options: { baseURL, apiKey: endpoint.token }, models: { [model.modelId]: {} } } },
           }),
         },
       };
@@ -134,7 +142,9 @@ export const CLI_DEFINITIONS: Record<CliHarness, CliDefinition> = {
     version: "1.0.116",
     bin: "grok",
     namesSessions: true,
-    launch: ({ model, proxy, runDir, instructions, session }) => ({
+    takesInstructions: true,
+    reportsContext: true,
+    launch: ({ model, endpoint, runDir, instructions, session }) => ({
       args: [
         "--prompt-file", `${runDir}/${PROMPT_FILE}`,
         "-m", model.modelId,
@@ -144,11 +154,29 @@ export const CLI_DEFINITIONS: Record<CliHarness, CliDefinition> = {
         "--rules", instructions,
       ],
       env: {
-        GROK_MODELS_BASE_URL: `${proxy.url}/xai/v1`,
-        XAI_API_KEY: proxy.token,
+        GROK_MODELS_BASE_URL: `${endpoint.url}/xai/v1`,
+        XAI_API_KEY: endpoint.token,
         GROK_DISABLE_AUTOUPDATER: "1",
         GROK_TELEMETRY_ENABLED: "0",
       },
+    }),
+    events: claudeEvents,
+  },
+  amp: {
+    packageName: "@ampcode/cli",
+    version: "0.0.1797883240-geaeb9e",
+    bin: "amp",
+    namesSessions: false,
+    takesInstructions: false,
+    reportsContext: false,
+    launch: ({ model, endpoint, session }) => ({
+      args: [
+        ...(session ? ["threads", "continue", session.id] : []),
+        "--execute", "--stream-json-thinking", "--dangerously-allow-all",
+        ...(session ? [] : ["--no-archive-after-execute"]),
+        "--mode", model.modelId,
+      ],
+      env: { AMP_URL: endpoint.url, AMP_API_KEY: endpoint.token, AMP_SKIP_UPDATE_CHECK: "1" },
     }),
     events: claudeEvents,
   },

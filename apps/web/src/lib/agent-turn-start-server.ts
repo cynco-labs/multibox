@@ -4,9 +4,9 @@ import "@tanstack/react-start/server-only";
 import { api } from "@kael/backend/convex/_generated/api";
 import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { catalogModel, PROVIDER_LABELS, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
-import type { AgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import { type AgentProvider, isModelProvider } from "@kael/backend/convex/lib/projectSettings";
 import { machineOwnerId } from "@kael/backend/convex/lib/subagent";
-import { type AgentHarness, HARNESS_LABELS, selectAgentHarness } from "@kael/shared/agent-harnesses";
+import { type AgentHarness, HARNESS_LABELS, selectAgentHarness, signsInFromSandbox } from "@kael/shared/agent-harnesses";
 import { r2KeyOf, stripKaelMetadata } from "@kael/shared/prompt-file-part";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
 import type { UIMessage } from "ai";
@@ -20,7 +20,7 @@ import { chatGPTModels } from "#/lib/chatgpt-server";
 import { agentGitConventionsNote } from "#/lib/git-conventions";
 import { userGitConventions } from "#/lib/git-conventions-server";
 import { modelCatalog } from "#/lib/harness-catalog-server";
-import { activeChatGPT, providersWithKeys, readHarnessKeys } from "#/lib/harness-keys-server";
+import { activeChatGPT, modelProvidersWithKeys, providersWithKeys, readHarnessKeys } from "#/lib/harness-keys-server";
 import { crewTranscript, formatRoster } from "#/lib/pilot-report";
 import { ConvexCallError, ConvexServer } from "#/lib/convex-server";
 import { modelProxyUrl } from "#/lib/model-proxy-grant";
@@ -155,21 +155,26 @@ export const startThreadAgentTurn = Effect.fn("startThreadAgentTurn")(function* 
     readHarnessKeys(auth.user.id),
     convex.query(api.rateLimits.checkAgentTurn, {}),
   ], { concurrency: "unbounded" });
-  const withKeys = providersWithKeys(keys);
-  const provider = requestedModel.provider ?? withKeys[0];
+  const kaelOnly = needsKaelHarness(thread);
+  const withKeys = kaelOnly ? modelProvidersWithKeys(keys) : providersWithKeys(keys);
+  const requestedProvider = kaelOnly && !isModelProvider(requestedModel.provider) ? undefined : requestedModel.provider;
+  const provider = requestedProvider ?? withKeys[0];
   if (!provider || !withKeys.includes(provider)) {
     return yield* new ApiError({
       status: 409,
       code: "HARNESS_KEY_MISSING",
       message: provider
         ? `Connect ${PROVIDER_LABELS[provider]} in Settings → Models to run this model.`
-        : "Connect a model provider in Settings → Models before sending a prompt.",
+        : kaelOnly && keys.amp
+          ? "Amp cannot run a Pilot, a side thread or a subagent. Connect a model provider in Settings → Models."
+          : "Connect a model provider in Settings → Models before sending a prompt.",
     });
   }
   const plan = provider === "openai" ? activeChatGPT(keys) : undefined;
-  const harness = needsKaelHarness(thread) ? "kael" : selectAgentHarness(provider, requestedModel.harness);
-  const proxyUrl = harness === "kael" ? undefined : yield* modelProxyUrl;
-  if (harness !== "kael" && !proxyUrl) {
+  const harness = kaelOnly ? "kael" : selectAgentHarness(provider, requestedModel.harness);
+  const needsProxy = harness !== "kael" && !signsInFromSandbox(harness);
+  const proxyUrl = needsProxy ? yield* modelProxyUrl : undefined;
+  if (needsProxy && !proxyUrl) {
     return yield* new ApiError({
       status: 409,
       code: "MODEL_PROXY_UNREACHABLE",

@@ -14,15 +14,18 @@ function toolCall(name: string, input: CliEvent, transcript: CliTranscript): Cli
   switch (name) {
     case "Bash":
     case "run_terminal_command":
-      return { toolName: "bash", input: { command: text(input.command) } };
+    case "shell_command":
+      return { toolName: "bash", input: { command: text(input.command ?? input.cmd) } };
     case "Read":
     case "read_file":
       return { toolName: "read", input: { path } };
     case "Write":
+    case "create_file":
       return { toolName: "write", input: { path, content: text(input.content) } };
     case "Edit":
     case "search_replace":
-      return { toolName: "edit", input: { path, edits: [{ oldText: text(input.old_string), newText: text(input.new_string) }] } };
+    case "edit_file":
+      return { toolName: "edit", input: { path, edits: [{ oldText: text(input.old_string ?? input.old_str), newText: text(input.new_string ?? input.new_str) }] } };
     default:
       return { toolName: name || "tool", input, dynamic: true };
   }
@@ -36,9 +39,10 @@ function resultText(content: unknown) {
   }).join("\n");
 }
 
-function grokResult(content: string) {
+function structuredResult(content: string) {
   if (!content.startsWith("{")) return undefined;
   const result = parseCliLine(content);
+  if (typeof result.output === "string" && typeof result.exitCode === "number") return { ok: result.exitCode === 0, output: result.output };
   if (result.type === "Bash") {
     return { ok: result.exit_code === 0, output: text(result.output_for_prompt).replace(/^exit: -?\d+\n/, "") };
   }
@@ -58,15 +62,25 @@ function grokResult(content: string) {
 export function claudeEvents(): ReadCliEvent {
   const blocks = new Map<unknown, string>();
   const streamed = new Set<string>();
+  const metered = new Set<string>();
   let usage: CliEvent = {};
-  let messageId = "";
+
+  const meter = (transcript: CliTranscript, usage: CliEvent) => {
+    const cached = count(usage.cache_read_input_tokens);
+    const cacheWrites = count(usage.cache_creation_input_tokens);
+    transcript.meter(modelUsage({
+      input: count(usage.input_tokens) + cached + cacheWrites,
+      cached,
+      cacheWrites,
+      output: count(usage.output_tokens),
+    }, usage));
+  };
 
   const readStream = (event: CliEvent, transcript: CliTranscript) => {
     switch (event.type) {
       case "message_start": {
         const message = record(event.message);
-        messageId = text(message.id);
-        streamed.add(messageId);
+        streamed.add(text(message.id));
         usage = record(message.usage);
         blocks.clear();
         transcript.startStep();
@@ -95,22 +109,23 @@ export function claudeEvents(): ReadCliEvent {
       case "message_delta":
         usage = { ...usage, ...record(event.usage) };
         return;
-      case "message_stop": {
-        const cached = count(usage.cache_read_input_tokens);
-        const cacheWrites = count(usage.cache_creation_input_tokens);
-        transcript.meter(modelUsage({
-          input: count(usage.input_tokens) + cached + cacheWrites,
-          cached,
-          cacheWrites,
-          output: count(usage.output_tokens),
-        }, usage));
-      }
+      case "message_stop":
+        meter(transcript, usage);
     }
   };
 
   const readAssistant = (message: CliEvent, transcript: CliTranscript) => {
     if (message.model === "<synthetic>") return;
-    const alreadyStreamed = streamed.has(text(message.id));
+    const id = text(message.id);
+    const alreadyStreamed = streamed.has(id);
+    if (!alreadyStreamed) {
+      transcript.startStepAfterAnswers();
+      const spent = record(message.usage);
+      if (count(spent.output_tokens) > 0 && !metered.has(id)) {
+        metered.add(id);
+        meter(transcript, spent);
+      }
+    }
     for (const block of list(message.content).map(record)) {
       if (block.type === "tool_use") transcript.call(text(block.id), toolCall(text(block.name), record(block.input), transcript));
       else if (alreadyStreamed) continue;
@@ -124,7 +139,7 @@ export function claudeEvents(): ReadCliEvent {
       if (block.type !== "tool_result") continue;
       const id = text(block.tool_use_id);
       const output = resultText(block.content);
-      const known = grokResult(output);
+      const known = structuredResult(output);
       const shown = known?.output ?? output;
       transcript.answer(id, known?.ok ?? block.is_error !== true, transcript.callName(id) === "read" ? withoutLineNumbers(shown) : shown);
     }
@@ -140,7 +155,7 @@ export function claudeEvents(): ReadCliEvent {
       const cost = count(event.total_cost_usd);
       if (cost > 0) transcript.cost = cost;
       transcript.failure = event.is_error === true
-        ? text(event.result) || list(event.errors).map(text).filter(Boolean).join("\n") || `The agent stopped: ${text(event.subtype) || "unknown error"}.`
+        ? text(event.result) || text(event.error) || list(event.errors).map(text).filter(Boolean).join("\n") || `The agent stopped: ${text(event.subtype) || "unknown error"}.`
         : undefined;
     }
   };

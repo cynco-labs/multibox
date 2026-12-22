@@ -3,7 +3,7 @@ import "@tanstack/react-start/server-only";
 import { CrewError, type CrewPort } from "@kael/agent";
 import { api } from "@kael/backend/convex/_generated/api";
 import { MAX_PILOT_WAKE_RETRIES, type PilotWake } from "@kael/backend/convex/lib/pilot";
-import { AGENT_PROVIDERS } from "@kael/backend/convex/lib/projectSettings";
+import { MODEL_PROVIDERS } from "@kael/backend/convex/lib/projectSettings";
 import { pilotMessageMetadata } from "@kael/shared/pilot";
 import { ConvexError } from "convex/values";
 import { Cause, Clock, Effect, Predicate, Schedule } from "effect";
@@ -49,7 +49,7 @@ export const resolveModelChoice = Effect.fnUntraced(function* (userId: string, m
   if (!modelId) return undefined;
   const chatgpt = activeChatGPT(yield* readHarnessKeys(userId));
   const catalog = yield* modelCatalog;
-  const agentProvider = AGENT_PROVIDERS.find((provider) => catalog[provider].models.some((candidate) => candidate.id === modelId));
+  const agentProvider = MODEL_PROVIDERS.find((provider) => catalog[provider].models.some((candidate) => candidate.id === modelId));
   if (chatgpt && (agentProvider === undefined || agentProvider === "openai")) {
     const plan = yield* chatGPTModels(userId, chatgpt.id);
     return plan.models.some((candidate) => candidate.id === modelId) ? { agentProvider: "openai" as const, agentModel: modelId } : null;
