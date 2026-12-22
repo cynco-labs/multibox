@@ -53,5 +53,5 @@ it("opens the Appearance page from All themes", async () => {
 it("signs out to the landing page", async () => {
   openMenu();
   fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
-  expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ returnTo: "/" });
+  expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ returnTo: window.location.origin });
 });

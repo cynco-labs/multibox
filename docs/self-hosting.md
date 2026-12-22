@@ -43,9 +43,10 @@ Set `MULTIBOX_ENV_SECRET` to a long random string before anyone saves an environ
 
 1. Follow Convex's guide to [add AuthKit to an existing app](https://docs.convex.dev/auth/authkit/add-to-app), using the **Standard WorkOS team** flow.
 2. Add the redirect URIs `https://<your-app>/callback`, `http://localhost:3001/callback` and, for mobile, `multibox://auth/callback`. `WORKOS_REDIRECT_URI` is the one for the environment you are setting up. Claude Code, Codex, OpenCode and Grok Build reach the model through this address from the sandbox, so they need it to be public and https. With a localhost address, only Kael's own agent runs.
-3. Allow your app's origins in the session CORS settings, including `http://localhost:3001`.
-4. Keep the `client_id`, `sub`, `sid` and `exp` claims in access tokens.
-5. Also put `WORKOS_CLIENT_ID` in `packages/backend/.env.local`.
+3. Add the sign-out URIs `https://<your-app>` (as the default) and `http://localhost:3001` under **Applications → your application → Redirects**. Without one, signing out ends on a WorkOS error page.
+4. Allow your app's origins in the session CORS settings, including `http://localhost:3001`.
+5. Keep the `client_id`, `sub`, `sid` and `exp` claims in access tokens.
+6. Also put `WORKOS_CLIENT_ID` in `packages/backend/.env.local`.
 
 `WORKOS_CLIENT_ID` must be the same everywhere. If it differs, Convex logs `No auth provider found matching the given token`.
 

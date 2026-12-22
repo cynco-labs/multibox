@@ -81,7 +81,7 @@ export function WorkOSUserButton({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator className={SEPARATOR} />
-        <DropdownMenuItem className={ITEM} variant="destructive" onClick={() => void signOut({ returnTo: "/" })}>
+        <DropdownMenuItem className={ITEM} variant="destructive" onClick={() => void signOut({ returnTo: window.location.origin })}>
           <LogOut aria-hidden="true" />
           Sign out
         </DropdownMenuItem>

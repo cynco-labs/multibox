@@ -259,7 +259,7 @@ function GeneralSettings() {
         <SettingsRow label="Sign out" description="End your session on this device.">
           <button
             type="button"
-            onClick={() => void signOut({ returnTo: "/" })}
+            onClick={() => void signOut({ returnTo: window.location.origin })}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <LogOut className="size-3.5" aria-hidden="true" />
