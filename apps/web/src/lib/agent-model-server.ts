@@ -14,10 +14,10 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { wrapLanguageModel } from "ai";
 import { Effect, Option } from "effect";
 
-import { CHATGPT_RESOURCE, chatGPTModels, chatGPTSession, codexConfig, handleChatGPTLimit } from "#/lib/chatgpt-server";
+import { CHATGPT_RESOURCE, chatGPTModels, chatGPTSession, codexConfig, handleChatGPTLimit, pauseChatGPT } from "#/lib/chatgpt-server";
 import type { WorkOSClient } from "#/lib/workos-client";
 import { modelCatalog } from "#/lib/harness-catalog-server";
-import { activeChatGPT, providersWithKeys, readHarnessKeys, requireHarnessKey, updateChatGPT, type ChatGPTSession } from "#/lib/harness-keys-server";
+import { activeChatGPT, providersWithKeys, readHarnessKeys, requireHarnessKey, type ChatGPTSession } from "#/lib/harness-keys-server";
 import { modelListing, type ModelPrice } from "#/lib/model-price-server";
 import { modelTraits, withoutSnapshotDate } from "#/lib/model-traits";
 
@@ -108,7 +108,7 @@ interface AIGateway {
   readonly headers: Record<string, string>;
 }
 
-function aiGateway(userId: string | undefined): AIGateway | undefined {
+export function aiGateway(userId: string | undefined): AIGateway | undefined {
   const url = process.env.AI_GATEWAY_URL?.trim().replace(/\/+$/, "");
   if (!url) return undefined;
   const token = process.env.AI_GATEWAY_TOKEN?.trim();
@@ -234,9 +234,7 @@ const planModel = Effect.fnUntraced(function* (userId: string, session: ChatGPTS
     middleware: {
       specificationVersion: "v4",
       wrapStream: handleChatGPTLimit(
-        () => run(updateChatGPT(userId, (session) => Effect.succeed(
-          session?.id === sessionId ? { ...session, limitReached: true } : session,
-        )).pipe(Effect.ignore)),
+        () => run(pauseChatGPT(userId, sessionId)),
       ),
       transformParams: async ({ params }) => ({
         ...params,

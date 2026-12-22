@@ -16,7 +16,7 @@ import {
   gitWorkflowPhaseValidator,
   gitWorkflowPushResultValidator,
 } from "./lib/gitWorkflow";
-import { agentProviderValidator, projectSettingsValidator, reasoningEffortValidator } from "./lib/projectSettings";
+import { agentHarnessValidator, agentProviderValidator, projectSettingsValidator, reasoningEffortValidator } from "./lib/projectSettings";
 import {
   sandboxEnvironmentVariableValidator,
   sandboxRuntimeStatusValidator,
@@ -164,6 +164,7 @@ export default defineSchema({
     agentProvider: v.optional(agentProviderValidator),
     agentModel: v.optional(v.string()),
     agentReasoningEffort: v.optional(reasoningEffortValidator),
+    agentHarness: v.optional(agentHarnessValidator),
     agentSettings: v.optional(projectSettingsValidator),
     baseBranch: v.optional(v.string()),
     featureBranch: v.optional(v.string()),

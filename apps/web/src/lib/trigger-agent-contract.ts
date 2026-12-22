@@ -1,3 +1,4 @@
+import { AGENT_HARNESSES, type AgentHarness } from "@kael/shared/agent-harnesses";
 import type { PilotRole } from "@kael/shared/pilot";
 import { MAX_SUBAGENT_DEPTH, subagentDepth, type SubagentPlacement } from "@kael/shared/subagent";
 import { Schema } from "effect";
@@ -79,6 +80,7 @@ export interface TurnModel {
   provider: AgentProvider;
   modelId: string;
   reasoningEffort?: ReasoningEffort;
+  harness?: AgentHarness;
 }
 
 export interface AgentTaskOptions extends ThreadRunContext {
@@ -89,6 +91,7 @@ export interface AgentTaskOptions extends ThreadRunContext {
   organizationId?: string;
   startedAt: number;
   model: TurnModel;
+  modelProxyUrl?: string;
   repository?: string;
   sideThread?: boolean;
   mainThreadNote?: string;
@@ -111,6 +114,7 @@ export const AgentModelRequest = Schema.Struct({
   provider: Schema.optional(Schema.Literals(AGENT_PROVIDERS)),
   model: Schema.optional(Schema.String),
   reasoningEffort: Schema.optional(Schema.String),
+  harness: Schema.optional(Schema.Literals(AGENT_HARNESSES)),
 });
 
 export type AgentChatClientInput = typeof AgentModelRequest.Type;

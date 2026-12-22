@@ -1,6 +1,6 @@
 # ADR 0011: Kael's Own Harness Runs Outside the VM
 
-**Status:** Accepted. Replaces running Claude Code and Codex inside the VM through Boat's prompt API, which was the design from 2026-12-03 to 2026-12-07.
+**Status:** Accepted. Replaces running Claude Code and Codex inside the VM through Boat's prompt API, which was the design from 2026-12-03 to 2026-12-07. [ADR 0019](0019-command-line-agents.md) adds vendor agents back as a choice, without the key in the VM.
 
 ## Decisions
 

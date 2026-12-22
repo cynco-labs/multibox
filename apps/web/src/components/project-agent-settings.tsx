@@ -111,8 +111,18 @@ function BuildingModelRows({ model, models, disabled, scorecard, onChange }: {
               provider: selected.provider,
               modelId: selected.modelId,
               reasoningEffort: selectAgentReasoningEffort(selected, saved?.reasoningEffort),
+              harness: saved?.harness,
             });
-          }} />
+          }}
+          harness={model && saved ? {
+            value: saved.harness,
+            onValueChange: (harness, selected) => onChange({
+              provider: selected.provider,
+              modelId: selected.modelId,
+              reasoningEffort: selectAgentReasoningEffort(selected, saved.reasoningEffort),
+              harness,
+            }),
+          } : undefined} />
         {model && <button type="button" disabled={disabled} className="rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:underline disabled:opacity-50" onClick={() => onChange(undefined)}>Use app default</button>}
       </div>
     </div>

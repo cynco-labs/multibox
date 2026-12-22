@@ -294,11 +294,14 @@ const limit = Schema.Union([
   Schema.Struct({ code: Schema.Literals(["subscription_sharing_usage_limit_exceeded", "usage_limit_reached"]) }),
   Schema.Struct({ type: Schema.Literal("usage_limit_reached") }),
 ]);
-const isLimit = Schema.is(Schema.Union([
+export const isChatGPTLimit = Schema.is(Schema.Union([
   limit,
   Schema.Struct({ error: limit }),
   Schema.Struct({ response: Schema.Struct({ error: limit }) }),
 ]));
+
+export const pauseChatGPT = (userId: string, sessionId: string) =>
+  updateChatGPT(userId, (session) => Effect.succeed(session?.id === sessionId ? { ...session, limitReached: true } : session)).pipe(Effect.ignore);
 
 export function handleChatGPTLimit(pause: () => Promise<void>): NonNullable<LanguageModelMiddleware["wrapStream"]> {
   async function stop(): Promise<never> {
@@ -313,13 +316,13 @@ export function handleChatGPTLimit(pause: () => Promise<void>): NonNullable<Lang
         ...result,
         stream: result.stream.pipeThrough(new TransformStream({
           async transform(part, controller) {
-            if (part.type === "error" && isLimit(part.error)) return stop();
+            if (part.type === "error" && isChatGPTLimit(part.error)) return stop();
             controller.enqueue(part);
           },
         })),
       };
     } catch (error) {
-      if (APICallError.isInstance(error) && isLimit(error.data)) return stop();
+      if (APICallError.isInstance(error) && isChatGPTLimit(error.data)) return stop();
       throw error;
     }
   };

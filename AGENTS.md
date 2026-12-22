@@ -1,6 +1,6 @@
 # Kael
 
-Kael is a bring-your-own-key cloud coding agent platform with web and mobile clients. Kael's own model loop runs each turn in a Trigger.dev worker and calls its tools in that thread's own VM, on Boat, or on Sail, BoxCompute or Bruny with the user's own key ([ADR 0015](docs/adr/0015-sail-sandboxes.md), [ADR 0016](docs/adr/0016-boxcompute-and-bruny-sandboxes.md)); Convex holds the live read model. The web app is a Cloudflare Worker, so server code must run on Workers ([ADR 0013](docs/adr/0013-web-on-cloudflare-workers.md)).
+Kael is a bring-your-own-key cloud coding agent platform with web and mobile clients. Kael's own model loop runs each turn in a Trigger.dev worker and calls its tools in that thread's own VM, on Boat, or on Sail, BoxCompute or Bruny with the user's own key ([ADR 0015](docs/adr/0015-sail-sandboxes.md), [ADR 0016](docs/adr/0016-boxcompute-and-bruny-sandboxes.md)); a thread can instead run Claude Code, Codex, OpenCode or Grok Build inside the VM through a model proxy that keeps the key out of it ([ADR 0019](docs/adr/0019-command-line-agents.md)). Convex holds the live read model. The web app is a Cloudflare Worker, so server code must run on Workers ([ADR 0013](docs/adr/0013-web-on-cloudflare-workers.md)).
 
 Work is done when `pnpm check` (lint, types, comment ban, import boundaries) and `pnpm test` pass.
 

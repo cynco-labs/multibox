@@ -1,3 +1,4 @@
+import { type AgentHarness, selectAgentHarness } from "@kael/shared/agent-harnesses";
 import { api } from "@kael/backend/convex/_generated/api";
 import { agentModelKey, selectAgentModel, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
 import type { ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
@@ -41,6 +42,8 @@ export function NewRepositoryComposer() {
   const selectedModel = selectAgentModel(modelOptions, modelOptions.find((option) => option.key === modelChoice));
   const reasoningEfforts = selectedModel?.reasoningEfforts ?? [];
   const reasoningEffort = selectAgentReasoningEffort(selectedModel, reasoningChoice);
+  const [harnessChoice, setHarnessChoice] = useState<AgentHarness>();
+  const harness = selectAgentHarness(selectedModel?.provider, harnessChoice);
   const [branchChoice, setBranchChoice] = useState<{ repository: string; branch: string }>();
   const [continueOnBranch, setContinueOnBranch] = useState(false);
   const sandboxBackend = useSandboxBackendChoice();
@@ -75,6 +78,7 @@ export function NewRepositoryComposer() {
         agentProvider: selectedModel?.provider,
         agentModel: selectedModel?.modelId,
         agentReasoningEffort: reasoningEffort,
+        agentHarness: harness,
         sandboxBackend: sandboxBackend.backend,
       });
       return handOffThreadStart({
@@ -84,6 +88,7 @@ export function NewRepositoryComposer() {
         provider: selectedModel?.provider,
         model: selectedModel?.modelId,
         reasoningEffort,
+        harness,
       });
     },
     onSuccess: (navigation) => {
@@ -147,6 +152,7 @@ export function NewRepositoryComposer() {
         selectedModel={selectedModel}
         onModelChange={setModelChoice}
         reasoning={{ efforts: reasoningEfforts, value: reasoningEffort, onValueChange: setReasoningChoice }}
+        harness={{ value: harness, onValueChange: setHarnessChoice }}
         branchMode={(
           <BranchModeToggle
             branch={branch}
@@ -293,6 +299,7 @@ function ComposerForm({
   selectedModel,
   onModelChange,
   reasoning,
+  harness,
   branchMode,
   checkingAccess,
   canSend,
@@ -306,6 +313,7 @@ function ComposerForm({
   selectedModel: ReturnType<typeof selectAgentModel>;
   onModelChange: (key: string) => void;
   reasoning: ComponentProps<typeof AgentModelPicker>["reasoning"];
+  harness: ComponentProps<typeof AgentModelPicker>["harness"];
   branchMode: ReactNode;
   checkingAccess: boolean;
   canSend: boolean;
@@ -338,6 +346,7 @@ function ComposerForm({
             triggerClassName="max-w-[15rem]"
             disabled={!repository || models.length === 0}
             reasoning={reasoning}
+            harness={harness}
           />
           {branchMode}
         </div>

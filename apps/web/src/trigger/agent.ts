@@ -1,7 +1,12 @@
 import {
+  type AgentTurn,
   buildConversation,
+  cliInstructions,
+  type CliTurnError,
   contextLimit,
   harnessSystemPrompt,
+  historyTranscript,
+  type LoopError,
   machineTools,
   ModelError,
   pilotInstructions,
@@ -9,6 +14,7 @@ import {
   replayChunks,
   resumableParts,
   startAgentLoop,
+  startCliTurn,
   subagentInstructions,
   type HarnessModel,
   type LoopUsage,
@@ -18,16 +24,17 @@ import { api } from "@kael/backend/convex/_generated/api";
 import { MAX_RUN_RECOVERIES } from "@kael/backend/convex/lib/agentRun";
 import type { RunOutcome } from "@kael/backend/convex/lib/autopilot";
 import { MAX_CREW_THREADS } from "@kael/backend/convex/lib/pilot";
+import { type CliHarness, HARNESS_LABELS } from "@kael/shared/agent-harnesses";
 import { getAssistantRunCost, getAssistantRunUsage } from "@kael/shared/assistant-message-metadata";
 import { deferMachineToolContent } from "@kael/shared/deferred-tool-content";
 import { threadArtifactsDir } from "@kael/shared/workspace-artifacts";
 import { idempotencyKeys, runs, task, tasks } from "@trigger.dev/sdk";
 import type { FunctionReturnType } from "convex/server";
 import type { ToolSet, UIMessage } from "ai";
-import { Cause, Clock, Duration, Effect, Exit, Fiber, Predicate, Ref, Schedule, Schema, Semaphore, Stream } from "effect";
+import { Cause, Clock, Duration, Effect, Exit, Fiber, Predicate, Ref, Schedule, Schema, type Scope, Semaphore, Stream } from "effect";
 
 import { makeAgentTurnDrive } from "#/lib/agent-drive";
-import { userModel } from "#/lib/agent-model-server";
+import { type ResolvedModel, userModel } from "#/lib/agent-model-server";
 import { displayAgentError } from "#/lib/agent-run-issue";
 import { agentRunIssueFromError } from "#/lib/agent-run-issue-server";
 import { turnTools } from "#/lib/agent-tools-server";
@@ -36,7 +43,8 @@ import { triggerAutopilotAfterRun } from "#/lib/autopilot-trigger";
 import { sanitizeStoppedAssistantParts, toUIMessage } from "#/lib/chat-messages";
 import { turnRunMetrics } from "#/lib/harness-metrics";
 import { requestText, turnContext, workspacePreamble } from "#/lib/harness-prompt";
-import { stepCost } from "#/lib/model-price-server";
+import { modelListing, type ModelPrice, stepCost } from "#/lib/model-price-server";
+import { signModelGrant } from "#/lib/model-proxy-grant";
 import { pilotBaseNote } from "#/lib/pilot-server";
 import { triggerPilotWake } from "#/lib/pilot-trigger";
 import { triggerSubagentWake } from "#/lib/subagent-trigger";
@@ -295,7 +303,17 @@ const loadConversation = Effect.fn("loadConversation")(function* (options: Agent
 
 const today = Effect.map(Clock.currentTimeMillis, (now) => new Date(now).toISOString().slice(0, 10));
 
-const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskPayload, runId: string, sandboxId: string) {
+interface PreparedTurn {
+  readonly start: (stopAt: number) => Effect.Effect<AgentTurn<LoopError | CliTurnError>, never, Scope.Scope>;
+  readonly saveDrive: Effect.Effect<boolean>;
+  readonly spent: Ref.Ref<number | undefined>;
+  readonly partial: UIMessage["parts"];
+  readonly storedUsage: ReturnType<typeof getAssistantRunUsage>;
+  readonly deferOutputs: boolean;
+  readonly contextLimit: number;
+}
+
+const prepareWorkspace = Effect.fn("prepareWorkspace")(function* (payload: AgentTaskPayload, runId: string, sandboxId: string) {
   const { options, prompt } = payload;
   const convex = yield* AgentConvex;
   const resumed = payload.resume !== undefined;
@@ -312,29 +330,65 @@ const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskP
     Effect.catch((error) => Effect.logWarning("Could not record that the sandbox is awake", error)),
   );
   const drive = yield* makeAgentTurnDrive(grantArgs(options));
-  const [machine, selected, stored, attachments] = yield* Effect.all([
+  const [machine, stored, attachments] = yield* Effect.all([
     prepareTurnMachine(session, resumed ? "resumed" : { threadId: options.threadId, label: prompt.text }, drive.load),
-    userModel(options.userId, {
-      provider: options.model.provider,
-      chatGPTSessionId: options.model.chatGPTSessionId,
-      model: options.model.modelId,
-      reasoningEffort: options.model.reasoningEffort,
-      cacheKey: options.threadId,
-    }),
     loadConversation(options),
     writeAttachments(session, options, prompt.files, resumed),
   ], { concurrency: "unbounded" });
   yield* Effect.forkScoped(drive.recordSkills(machine.skills));
   const savingDrive = yield* Semaphore.make(1);
   const saveDrive = (machine.drive ? drive.save(machine.drive) : Effect.succeed(true)).pipe(savingDrive.withPermits(1));
+  return {
+    session,
+    machine,
+    stored,
+    attachments,
+    saveDrive,
+    notes: [
+      options.mainThreadNote,
+      options.machineContext,
+      options.gitConventionsNote,
+      github,
+      options.pullRequestCi ? formatPullRequestCiContext(options.pullRequestCi) : undefined,
+      pilotNote,
+      options.pilot?.roster,
+    ],
+    request: requestText(prompt.text, attachments),
+    today: yield* today,
+    rules: [
+      options.pilot
+        ? pilotInstructions({ role: options.pilot.role, name: options.pilot.name, threadId: options.threadId, maxCrewThreads: MAX_CREW_THREADS })
+        : undefined,
+      options.subagent
+        ? subagentInstructions({ path: options.subagent.path, placement: options.subagent.placement, canSpawn: options.canStartSubagents })
+        : undefined,
+    ].filter(Boolean).join("\n\n") || undefined,
+  };
+});
+
+type Workspace = Effect.Success<ReturnType<typeof prepareWorkspace>>;
+
+const workspaceText = (options: AgentTaskOptions, machine: Parameters<typeof workspacePreamble>[0]["machine"]) => workspacePreamble({
+  workDir: options.sandboxWorkDir,
+  repository: options.repository,
+  branch: options.repoBranch,
+  baseBranch: options.repoBaseBranch,
+  machine,
+  artifactsDir: `${options.sandboxWorkDir}/${threadArtifactsDir(options.threadId)}`,
+  attachmentsDir: attachmentsDir(options.threadId),
+});
+
+const addStepCost = (spent: Ref.Ref<number | undefined>, price: ModelPrice): NonNullable<HarnessModel["onUsage"]> => (usage) =>
+  Ref.update(spent, (cost) => cost === undefined ? undefined : cost + stepCost(price, usage));
+
+const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTaskPayload, sandboxId: string, workspace: Workspace, selected: ResolvedModel) {
+  const { options } = payload;
+  const { session, machine, stored, attachments, saveDrive } = workspace;
   const { price } = selected;
   const storedUsage = getAssistantRunUsage(stored.metadata);
   const storedCost = storedUsage ? getAssistantRunCost(stored.metadata)?.total : 0;
   const spent = yield* Ref.make(price ? storedCost : undefined);
-  const model: HarnessModel = {
-    ...selected.model,
-    ...(price ? { onUsage: (usage) => Ref.update(spent, (cost) => cost === undefined ? undefined : cost + stepCost(price, usage)) } : {}),
-  };
+  const model: HarnessModel = { ...selected.model, ...(price ? { onUsage: addStepCost(spent, price) } : {}) };
   const tools: ToolSet = {
     ...(yield* machineTools(session, options.subagent?.placement === "shared" ? "read" : "write", model)),
     ...(yield* turnTools({
@@ -350,54 +404,94 @@ const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskP
   };
   const context = turnContext({
     sideThread: options.sideThread,
-    notes: [
-      options.mainThreadNote,
-      options.machineContext,
-      options.gitConventionsNote,
-      github,
-      options.pullRequestCi ? formatPullRequestCiContext(options.pullRequestCi) : undefined,
-      pilotNote,
-      options.pilot?.roster,
-    ],
+    notes: workspace.notes,
     machine,
     olderMessages: stored.older,
-    today: yield* today,
+    today: workspace.today,
   });
   const conversation = buildConversation({
-    preamble: workspacePreamble({
-      workDir: options.sandboxWorkDir,
-      repository: options.repository,
-      branch: options.repoBranch,
-      baseBranch: options.repoBaseBranch,
-      machine,
-      artifactsDir: `${options.sandboxWorkDir}/${threadArtifactsDir(options.threadId)}`,
-      attachmentsDir: attachmentsDir(options.threadId),
-    }),
+    preamble: workspaceText(options, machine),
     history: stored.history,
     request: {
-      text: requestText(prompt.text, attachments),
+      text: workspace.request,
       context,
       files: attachments.flatMap(({ image }) => image ? [{ type: "file" as const, mediaType: image.mediaType, data: image.data }] : []),
     },
     partial: stored.partial,
     historyOptions: model.historyOptions,
   });
-  const instructions = harnessSystemPrompt({
-    toolNames: Object.keys(tools),
-    family: model.family,
-    rules: [
-      options.pilot
-        ? pilotInstructions({ role: options.pilot.role, name: options.pilot.name, threadId: options.threadId, maxCrewThreads: MAX_CREW_THREADS })
-        : undefined,
-      options.subagent
-        ? subagentInstructions({ path: options.subagent.path, placement: options.subagent.placement, canSpawn: options.canStartSubagents })
-        : undefined,
-    ].filter(Boolean).join("\n\n") || undefined,
-  });
-  return { model, tools, conversation, context, instructions, saveDrive, spent, partial: stored.partial, storedUsage, deferOutputs: stored.deferOutputs };
+  const instructions = harnessSystemPrompt({ toolNames: Object.keys(tools), family: model.family, rules: workspace.rules });
+  return {
+    start: (stopAt) => startAgentLoop({ model, instructions, conversation, context, tools, partial: stored.partial, stopAt, describeError: displayAgentError }),
+    saveDrive,
+    spent,
+    partial: stored.partial,
+    storedUsage,
+    deferOutputs: stored.deferOutputs,
+    contextLimit: contextLimit(model),
+  } satisfies PreparedTurn;
 });
 
-type PreparedTurn = Effect.Success<ReturnType<typeof prepareTurn>>;
+const prepareCliTurn = Effect.fn("prepareCliTurn")(function* (options: AgentTaskOptions, harness: CliHarness, workspace: Workspace) {
+  const { session, machine, stored, saveDrive } = workspace;
+  const { provider, modelId, reasoningEffort, chatGPTSessionId } = options.model;
+  const url = options.modelProxyUrl;
+  if (!url) return yield* new AgentTurnFailed({ message: `${HARNESS_LABELS[harness]} has no address to reach the model through. Send the message again.` });
+  const [listing, token] = yield* Effect.all([
+    modelListing(provider, modelId),
+    signModelGrant({
+      sub: options.userId,
+      ...(options.organizationId ? { org_id: options.organizationId } : {}),
+      provider,
+      thread: options.threadId,
+      message: options.assistantMessageId,
+      ...(chatGPTSessionId ? { chatgpt: chatGPTSessionId } : {}),
+    }),
+  ], { concurrency: "unbounded" });
+  const price = chatGPTSessionId ? undefined : listing.price;
+  const spent = yield* Ref.make(price ? 0 : undefined);
+  const context = turnContext({ notes: workspace.notes, machine, olderMessages: false, today: workspace.today });
+  return {
+    start: (stopAt) => startCliTurn({
+      session,
+      harness,
+      model: { provider, modelId, reasoning: reasoningEffort },
+      proxy: { url, token },
+      instructions: cliInstructions({ workspace: workspaceText(options, { ...machine, projectInstructions: [] }), rules: workspace.rules }),
+      request: `${context}\n\n${workspace.request}`,
+      history: historyTranscript(stored.history),
+      threadId: options.threadId,
+      messageId: options.assistantMessageId,
+      previousMessageId: stored.history.findLast((message) => message.role === "assistant")?.id,
+      stopAt,
+      ...(price ? { onUsage: addStepCost(spent, price), onCost: (total) => Ref.set(spent, total) } : {}),
+    }),
+    saveDrive,
+    spent,
+    partial: [],
+    storedUsage: null,
+    deferOutputs: stored.deferOutputs,
+    contextLimit: contextLimit(listing),
+  } satisfies PreparedTurn;
+});
+
+const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskPayload, runId: string, sandboxId: string) {
+  const { options } = payload;
+  const { harness = "kael" } = options.model;
+  const workspace = prepareWorkspace(payload, runId, sandboxId);
+  if (harness !== "kael") return yield* prepareCliTurn(options, harness, yield* workspace);
+  const [ready, selected] = yield* Effect.all([
+    workspace,
+    userModel(options.userId, {
+      provider: options.model.provider,
+      chatGPTSessionId: options.model.chatGPTSessionId,
+      model: options.model.modelId,
+      reasoningEffort: options.model.reasoningEffort,
+      cacheKey: options.threadId,
+    }),
+  ], { concurrency: "unbounded" });
+  return yield* prepareKaelTurn(payload, sandboxId, ready, selected);
+});
 
 const tokenTotals = Effect.fnUntraced(function* (prepared: PreparedTurn, usage: LoopUsage) {
   const stored = prepared.storedUsage;
@@ -415,7 +509,7 @@ const tokenTotals = Effect.fnUntraced(function* (prepared: PreparedTurn, usage: 
 });
 
 const contextUsage = (prepared: PreparedTurn, usage: LoopUsage) =>
-  ({ totalTokens: usage.contextTokens, limit: contextLimit(prepared.model) });
+  usage.contextTokens > 0 ? { contextUsage: { totalTokens: usage.contextTokens, limit: prepared.contextLimit } } : {};
 
 const finishedRun = (options: AgentTaskOptions, completedAt: number) => ({
   startedAt: options.startedAt,
@@ -426,16 +520,7 @@ const finishedRun = (options: AgentTaskOptions, completedAt: number) => ({
 const runTurn = Effect.fn("runAgentTurn")(function* (options: AgentTaskOptions, prepared: PreparedTurn, stopAt: number) {
   const convex = yield* AgentConvex;
   const stream = yield* AgentUIStream;
-  const turn = yield* startAgentLoop({
-    model: prepared.model,
-    instructions: prepared.instructions,
-    conversation: prepared.conversation,
-    context: prepared.context,
-    tools: prepared.tools,
-    partial: prepared.partial,
-    stopAt,
-    describeError: displayAgentError,
-  });
+  const turn = yield* prepared.start(stopAt);
   const { recorder } = turn;
   const tokens = Effect.flatMap(turn.usage, (usage) => tokenTotals(prepared, usage));
   const saveReply = replySaves();
@@ -458,7 +543,7 @@ const runTurn = Effect.fn("runAgentTurn")(function* (options: AgentTaskOptions, 
     yield* Fiber.interrupt(saving);
     yield* save(sanitizeStoppedAssistantParts(recorder.parts), {
       usage: yield* tokens,
-      contextUsage: contextUsage(prepared, yield* turn.usage),
+      ...contextUsage(prepared, yield* turn.usage),
       run: finishedRun(options, yield* Clock.currentTimeMillis),
     });
   }).pipe(Effect.timeout("10 seconds"), Effect.ignore);
@@ -474,7 +559,7 @@ const runTurn = Effect.fn("runAgentTurn")(function* (options: AgentTaskOptions, 
     Effect.catchIf((error) => !isAbortError(error), (error) => Effect.succeed(error)),
     Effect.onInterrupt(() => saveStopped),
   );
-  if (lost) yield* turn.stop;
+  if (lost) yield* turn.detach;
   yield* Fiber.interrupt(saving);
   const end = lost
     ? { status: "lost" as const, error: lost }
@@ -511,7 +596,7 @@ export const streamAgentTurn = Effect.fn("streamAgentTurn")(function* (payload: 
     yield* save(lost ? resumableParts(recorder.parts) : recorder.parts, { usage: tokens, run: { startedAt: options.startedAt } });
     return yield* handOverTurn(payload, runId, lost);
   }
-  const metadata = { usage: tokens, contextUsage: contextUsage(prepared, usage), run: finishedRun(options, completedAt) };
+  const metadata = { usage: tokens, ...contextUsage(prepared, usage), run: finishedRun(options, completedAt) };
   const parts = sanitizeStoppedAssistantParts(recorder.parts);
   yield* save(parts, metadata, {
     metrics: turnRunMetrics(options, parts, { durationMs: completedAt - options.startedAt, ...tokens }),

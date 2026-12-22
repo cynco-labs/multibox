@@ -16,13 +16,15 @@ const TOOLS: Record<string, readonly string[]> = {
   subagent_draft: SUBAGENT_TOOL_GUIDELINES,
 };
 
+const SCREENSHOTS = `For a UI change, save PNG screenshots of the result in the screenshots directory named in the workspace section. Git ignores ${WORKSPACE_ARTIFACTS_DIR}/, and pull requests attach its images. Where google-chrome is installed, a headless browser works: google-chrome --headless=new --window-size=1280,800 --screenshot=<file> <url>. If no browser is installed, say that the screenshots are missing.`;
+
 const WORK = [
   "Answer questions, reviews and plans by inspecting and reporting. Change code only when the user asked for a change, and then make it and verify it without asking for approval.",
   "Make the smallest correct change. Read the code around it first, and follow the repository's instructions and patterns.",
   "Call independent read-only tools together in one reply.",
   "When a call fails, read the error and change the approach. Never repeat the same failed call.",
   "Reproduce a bug before you fix it, add or update a focused test when the repository has tests, and run the repository's own checks for what you touched.",
-  `For a UI change, save PNG screenshots of the result in the screenshots directory named in the workspace section. Git ignores ${WORKSPACE_ARTIFACTS_DIR}/, and pull requests attach its images. Where google-chrome is installed, a headless browser works: google-chrome --headless=new --window-size=1280,800 --screenshot=<file> <url>. If no browser is installed, say that the screenshots are missing.`,
+  SCREENSHOTS,
   "Never claim a result you did not see. Say what you could not verify and why.",
 ];
 
@@ -72,5 +74,18 @@ export function harnessSystemPrompt(options: {
     section("safety", SAFETY),
     section("replies", REPLIES),
     rules ? `<rules>\n${rules}\n</rules>` : undefined,
+  ].filter(Boolean).join("\n\n");
+}
+
+export function cliInstructions(options: { readonly workspace: string; readonly rules?: string | undefined }) {
+  const rules = options.rules?.trim();
+  return [
+    "You are running inside Kael, which shows your work to the user in its app. You work in a cloud VM that holds a checkout of the user's repository, never on the user's own computer. The user cannot answer questions while you work: finish the request, or end your reply with the question.",
+    section("work", [SCREENSHOTS, "Never claim a result you did not see. Say what you could not verify and why."]),
+    section("git", GIT),
+    section("safety", SAFETY),
+    section("replies", REPLIES),
+    rules ? `<rules>\n${rules}\n</rules>` : undefined,
+    options.workspace,
   ].filter(Boolean).join("\n\n");
 }
