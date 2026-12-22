@@ -73,6 +73,7 @@ import type * as lib_threadGitActions from "../lib/threadGitActions.js";
 import type * as lib_threadListRow from "../lib/threadListRow.js";
 import type * as lib_threadMachine from "../lib/threadMachine.js";
 import type * as lib_threadPullRequests from "../lib/threadPullRequests.js";
+import type * as lib_threadWait from "../lib/threadWait.js";
 import type * as lib_threadWorkspaces from "../lib/threadWorkspaces.js";
 import type * as lib_threadWorktree from "../lib/threadWorktree.js";
 import type * as lib_uploads from "../lib/uploads.js";
@@ -98,6 +99,7 @@ import type * as threadPullRequests from "../threadPullRequests.js";
 import type * as threads from "../threads.js";
 import type * as uploads from "../uploads.js";
 import type * as userSettings from "../userSettings.js";
+import type * as waits from "../waits.js";
 import type * as wallpapers from "../wallpapers.js";
 
 import type {
@@ -172,6 +174,7 @@ declare const fullApi: ApiFromModules<{
   "lib/threadListRow": typeof lib_threadListRow;
   "lib/threadMachine": typeof lib_threadMachine;
   "lib/threadPullRequests": typeof lib_threadPullRequests;
+  "lib/threadWait": typeof lib_threadWait;
   "lib/threadWorkspaces": typeof lib_threadWorkspaces;
   "lib/threadWorktree": typeof lib_threadWorktree;
   "lib/uploads": typeof lib_uploads;
@@ -197,6 +200,7 @@ declare const fullApi: ApiFromModules<{
   threads: typeof threads;
   uploads: typeof uploads;
   userSettings: typeof userSettings;
+  waits: typeof waits;
   wallpapers: typeof wallpapers;
 }>;
 

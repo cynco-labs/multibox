@@ -59,6 +59,7 @@ import { pilotBaseNote } from "#/lib/pilot-server";
 import { triggerPilotWake } from "#/lib/pilot-trigger";
 import { triggerPromptQueue } from "#/lib/prompt-queue-trigger";
 import { triggerSubagentWake } from "#/lib/subagent-trigger";
+import { triggerWaitWake } from "#/lib/wait-trigger";
 import { formatPullRequestCiContext } from "#/lib/pull-request-ci";
 import { type SandboxGithubLogin, githubTurnContext, holdGithubLogin, signInSandboxToGithub, signOutSandboxFromGithub } from "#/lib/sandbox-github-signin-server";
 import { ServerRuntime, type ServerServices } from "#/lib/server-runtime";
@@ -118,6 +119,12 @@ const wakeSubagentThreads = ({ userId, organizationId }: AgentTaskOptions, threa
     Effect.catch((error) => Effect.logError("Failed to wake a thread for its subagent reports", error)),
   ), { discard: true });
 
+const wakeWaitingThread = ({ threadId, userId, organizationId }: AgentTaskOptions) =>
+  Effect.tryPromise(() => triggerWaitWake({ threadId, authorId: userId, ...(organizationId ? { organizationId } : {}) })).pipe(
+    Effect.retry({ times: 3, schedule: Schedule.exponential("1 second") }),
+    Effect.catch((error) => Effect.logError("Failed to resume a thread whose wait ended during the run", error)),
+  );
+
 type RunFinishedFromAgent = FunctionReturnType<typeof api.threads.markRunFinishedFromAgent>;
 
 const sendNextQueuedPrompt = (queue: RunFinishedFromAgent["queue"]) =>
@@ -133,6 +140,7 @@ const afterRun = (options: AgentTaskOptions, outcome: RunOutcome) => (finished: 
     Effect.andThen(continueAutopilot(finished.autopilot)),
     Effect.andThen(outcome === "cancelled" && options.pilot?.role === "pilot" ? Effect.void : wakePilot(options)),
     Effect.andThen(wakeSubagentThreads(options, finished.wake)),
+    Effect.andThen(finished.waitDue ? wakeWaitingThread(options) : Effect.void),
   );
 
 const continueAutopilot = (followUp: AutopilotRunFinished | null) =>
@@ -454,6 +462,7 @@ const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTa
   const storedCost = storedUsage ? getAssistantRunCost(stored.metadata)?.total : 0;
   const spent = yield* Ref.make(price ? storedCost : undefined);
   const model: HarnessModel = { ...selected.model, ...(price ? { onUsage: addStepCost(spent, price) } : {}) };
+  const reportsToUser = !options.subagent && options.pilot?.role !== "crew";
   const tools: ToolSet = {
     ...(yield* machineTools(session, options.subagent?.placement === "shared" ? "read" : "write", model)),
     ...(yield* turnTools({
@@ -462,7 +471,8 @@ const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTa
       userId: options.userId,
       organizationId: options.organizationId,
       sandboxId,
-      asksUser: !options.subagent && options.pilot?.role !== "crew",
+      asksUser: reportsToUser,
+      waitsOn: reportsToUser ? session : undefined,
       subagents: options.canStartSubagents ? { path: options.subagent?.path } : undefined,
       pilot: options.pilot?.role === "pilot" ? options.pilot : undefined,
       saveDrive,

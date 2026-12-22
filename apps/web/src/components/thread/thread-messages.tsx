@@ -1,5 +1,6 @@
 import type { GitChangedFile } from "@kael/backend/convex/lib/gitStatus";
 import { isAutopilotWakeMetadata } from "@kael/backend/convex/lib/autopilot";
+import { waitWakeOf } from "@kael/shared/thread-wait";
 import { pilotMessageOf } from "@kael/shared/pilot";
 import { subagentLabel, subagentMessageOf } from "@kael/shared/subagent";
 import { CrewReportCard } from "#/components/pilot/crew-report-card";
@@ -652,6 +653,9 @@ export function ThreadMessages({
               >
                 {isUser && isAutopilotWakeMetadata(message.metadata) ? (
                   <p className="text-[11px] text-muted-foreground">Sent automatically by Kael autopilot</p>
+                ) : null}
+                {isUser && waitWakeOf(message.metadata) ? (
+                  <p className="text-[11px] text-muted-foreground">Sent automatically when a wait ended</p>
                 ) : null}
                 {isUser && pilotMessage && !crewReport ? (
                   <p className="text-[11px] text-muted-foreground">

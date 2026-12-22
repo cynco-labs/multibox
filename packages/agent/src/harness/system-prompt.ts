@@ -1,6 +1,7 @@
 import { WORKSPACE_ARTIFACTS_DIR } from "@kael/shared/workspace-artifacts";
 
 import { SUBAGENT_TOOL_GUIDELINES } from "../subagents";
+import { WAIT_GUIDELINES } from "../waits";
 
 export type ModelFamily = "claude" | "gpt";
 
@@ -17,6 +18,7 @@ const TOOLS: Record<string, readonly string[]> = {
     "Use ask_user when the work is blocked on a decision only the user can make, instead of ending your reply with a question. Look for the answer in the repository and this conversation first. Never use it to ask whether to continue.",
     "ask_user ends your turn. Finish the work that does not depend on the answer first, and write what the user needs to know before you call it.",
   ],
+  wait_for_timer: WAIT_GUIDELINES,
   subagent_draft: SUBAGENT_TOOL_GUIDELINES,
 };
 

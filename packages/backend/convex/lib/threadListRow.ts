@@ -5,10 +5,11 @@ import { observedPullRequest } from "./threadPullRequests";
 
 export type ThreadActivity = "working" | "failed" | "needs_you" | "waiting" | "idle";
 
-export function threadActivity(thread: Pick<Doc<"threads">, "run" | "lastRun" | "autopilot" | "morePullRequests" | "inputRequest">): ThreadActivity {
+export function threadActivity(thread: Pick<Doc<"threads">, "run" | "lastRun" | "autopilot" | "morePullRequests" | "inputRequest" | "waiting">): ThreadActivity {
   if (activeRun(thread)) return "working";
   if (thread.lastRun?.issue) return "failed";
   if (thread.inputRequest || thread.morePullRequests?.needsUser) return "needs_you";
+  if (thread.waiting && !thread.autopilot?.needsUser) return "waiting";
   if (!thread.autopilot?.enabled) return "idle";
   if (thread.autopilot.needsUser) return "needs_you";
   return thread.autopilot.readiness?.status === "waiting" ? "waiting" : "idle";
@@ -49,6 +50,7 @@ export function threadListRow(thread: Doc<"threads">) {
     unreadAt: thread.unreadAt,
     alert: thread.alert,
     inputRequest: thread.inputRequest && { askedAt: thread.inputRequest.askedAt },
+    waiting: thread.waiting && { wakeAt: thread.waiting.wakeAt },
     snoozedUntil: thread.snoozedUntil,
     settledOverride: thread.settledOverride,
     agentProvider: thread.agentProvider,

@@ -3,6 +3,7 @@ import { pilotMessageOf } from "@kael/shared/pilot";
 import { MAX_SUBAGENT_REPORT_TURNS, subagentMessageOf } from "@kael/shared/subagent";
 import { activeRun, isThreadBusy } from "@kael/shared/thread-run";
 import { isThreadSettled } from "@kael/shared/thread-settled";
+import { waitWakeOf } from "@kael/shared/thread-wait";
 import { assistantPieces, type AssistantPieceRequest, type AssistantSaveResult } from "@kael/shared/assistant-pieces";
 import { COMPACTION_PART, stripClientProviderMetadata } from "@kael/shared/assistant-parts";
 import { deferMachineToolContent, machineToolContent } from "@kael/shared/deferred-tool-content";
@@ -48,6 +49,7 @@ import { canClaimSteers, queuedPromptById, takeDeliveredSteers } from "./lib/pro
 import { partsSharedWithForks } from "./lib/threadFork";
 import { requireThreadMachineAvailable } from "./lib/threadMachine";
 import { findAutopilot, resetAutomaticTurns, saveAutopilot } from "./lib/threadPullRequests";
+import { dueWaits, withoutWaits } from "./lib/threadWait";
 import { agentRunMetricValidator, type AgentRunMetric } from "./lib/modelScorecard";
 import { r2, type R2Error, R2Storage, safeObjectKeySegment, SIGNED_URL_TTL_SECONDS, uploadedImageKey } from "./lib/r2";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -677,7 +679,12 @@ export const createTurn = mutation({
     if (subagentReports && reportTurns >= MAX_SUBAGENT_REPORT_TURNS) {
       return yield* new ClientError({ code: "SUBAGENT_WAKE_STALE" });
     }
-    const fromUser = !automatic && !pilotMessage && !subagentMessage;
+    const waitIds = waitWakeOf(args.userMessage.metadata);
+    const waitWake = waitIds !== undefined;
+    if (waitIds && !dueWaits(thread, now).some(({ waitId }) => waitIds.includes(waitId))) {
+      return yield* new ClientError({ code: "WAIT_WAKE_STALE" });
+    }
+    const fromUser = !automatic && !pilotMessage && !subagentMessage && !waitWake;
     if (pilotMessage === "from_pilot" && thread.pilotThreadId && isThreadSettled(thread, now)) {
       const crew = yield* crewOf({ threadId: thread.pilotThreadId, authorId });
       if (crew.filter((member) => crewMemberActive(member, now)).length >= MAX_CREW_THREADS) {
@@ -729,6 +736,9 @@ export const createTurn = mutation({
         : (fromUser || subagentMessage?.kind === "from_parent") && reportTurns > 0 ? { subagentReportTurns: 0 } : {}),
       ...(holdsLease ? { gitLease: undefined } : {}),
       ...(fromUser || pilotMessage === "from_pilot" ? { inputRequest: undefined } : {}),
+      ...(waitIds
+        ? { waiting: withoutWaits(thread.waiting, waitIds), waitTurns: (thread.waitTurns ?? 0) + 1 }
+        : fromUser && thread.waitTurns ? { waitTurns: 0 } : {}),
       run: { status: "queued", assistantMessageId: args.assistantMessageId, expiresAt: now + RUN_RESERVATION_MS },
       updatedAt: now,
       settledOverride: undefined,
@@ -971,7 +981,7 @@ export const backfillTextsInternal = internalMutation({
       .paginate({ cursor: args.cursor ?? null, numItems: TEXT_BACKFILL_BATCH }));
     yield* Effect.forEach(page, Effect.fnUntraced(function* (message) {
       const written = message.role === "assistant"
-        || (message.role === "user" && !pilotMessageOf(message.metadata) && !subagentMessageOf(message.metadata));
+        || (message.role === "user" && !pilotMessageOf(message.metadata) && !subagentMessageOf(message.metadata) && !waitWakeOf(message.metadata));
       if (!written || message.partsOwner || (yield* indexedText(message))) return;
       yield* indexMessageText(message, searchableText(message.parts));
     }), { discard: true });

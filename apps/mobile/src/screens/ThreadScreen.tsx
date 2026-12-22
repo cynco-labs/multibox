@@ -39,6 +39,7 @@ import { ModelMenu, ReasoningMenu } from "../components/ModelMenu";
 import { InputRequestCard } from "../components/thread/InputRequestCard";
 import { QueuedMessages, type QueuedPrompt } from "../components/thread/QueuedMessages";
 import { ThreadMessage } from "../components/thread/ThreadMessage";
+import { ThreadWaits } from "../components/thread/ThreadWaits";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { useThreadData } from "../hooks/useThreadData";
 import { useThreadGitStatus } from "../hooks/useThreadGit";
@@ -269,6 +270,7 @@ export function ThreadScreen({ navigation, route }: Props) {
   const removeQueuedPrompt = useMutation(api.promptQueue.remove);
   const moveQueuedPromptToFront = useMutation(api.promptQueue.moveToFront);
   const dismissInputRequest = useMutation(api.inputRequests.dismiss);
+  const cancelWaits = useMutation(api.waits.cancel);
   const [answeredRequestId, setAnsweredRequestId] = useState<string>();
   const convex = useConvex();
   const [prompt, setPrompt] = useState(() => route.params.initialPrompt ?? "");
@@ -1013,6 +1015,9 @@ export function ThreadScreen({ navigation, route }: Props) {
       />
 
       <View style={[styles.composerWrap, { backgroundColor: theme.screen }]}>
+        {thread.waiting ? (
+          <ThreadWaits onStop={(waitIds) => void cancelWaits({ threadId, waitIds })} waits={thread.waiting.waits} />
+        ) : null}
         {inputRequest ? (
           <InputRequestCard
             disabled={!canChat || sending || stopping}

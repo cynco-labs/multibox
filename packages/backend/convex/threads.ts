@@ -78,6 +78,7 @@ import {
 } from "./lib/projectSettings";
 import { runDefaultAction } from "./lib/runtime";
 import { requireServer, serverActingUser } from "./lib/serverIdentity";
+import { dueWaits } from "./lib/threadWait";
 import {
   DEFAULT_THREAD_TITLE,
   isTemporaryThreadFeatureBranch,
@@ -604,7 +605,7 @@ export const claimIdleThreadMachineDeletionInternal = internalMutation({
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = yield* machineThreadRow(args.threadId);
     const now = yield* Clock.currentTimeMillis;
-    if (!thread || thread.sandboxId !== args.sandboxId || isThreadBusy(thread, now) || (thread.sandboxLastActiveAt ?? 0) >= args.idleSince
+    if (!thread || thread.sandboxId !== args.sandboxId || isThreadBusy(thread, now) || thread.waiting || (thread.sandboxLastActiveAt ?? 0) >= args.idleSince
       || (thread.sandboxDeletionClaim && thread.sandboxDeletionClaim.expiresAt > now)) return false;
     yield* dbWrite((db) => db.patch(thread._id, {
       sandboxDeletionClaim: { attemptId: args.attemptId, expiresAt: now + THREAD_MACHINE_DELETION_LEASE_MS },
@@ -764,7 +765,7 @@ export const isMergedMachineUnusedInternal = internalQuery({
   returns: v.boolean(),
   handler: (ctx, args) => runQueryHandler(ctx, Effect.gen(function* () {
     const thread = yield* machineThreadRow(args.threadId);
-    if (thread?.sandboxId !== args.sandboxId || hasOpenPullRequest(thread)) return false;
+    if (thread?.sandboxId !== args.sandboxId || thread.waiting || hasOpenPullRequest(thread)) return false;
     const laterMessage = yield* dbRead((db) => db
       .query("messages")
       .withIndex("by_thread_role_created", (q) => q.eq("threadId", args.threadId).eq("role", "user").gt("createdAt", args.mergedAt))
@@ -848,7 +849,7 @@ export const listForSidebar = query({
 
     const authorId = identity.subject;
     const settledBefore = args.settledBefore ?? settledThreadsBefore(yield* Clock.currentTimeMillis);
-    const [recent, snoozed, asking, keptActive, pilots] = yield* Effect.all([
+    const [recent, snoozed, asking, waiting, keptActive, pilots] = yield* Effect.all([
       dbRead((db) => db
         .query("threads")
         .withIndex("by_author_top_level_updated", (q) => q
@@ -867,6 +868,10 @@ export const listForSidebar = query({
         .collect()),
       dbRead((db) => db
         .query("threads")
+        .withIndex("by_author_wake_at", (q) => q.eq("authorId", authorId).gte("waiting.wakeAt", 0))
+        .collect()),
+      dbRead((db) => db
+        .query("threads")
         .withIndex("by_author_settled_override", (q) => q.eq("authorId", authorId).eq("settledOverride", "active"))
         .collect()),
       dbRead((db) => db
@@ -876,7 +881,7 @@ export const listForSidebar = query({
     ], { concurrency: "unbounded" });
     const crews = yield* Effect.forEach(pilots, crewOf, { concurrency: "unbounded" });
     const threads = new Map<string, Doc<"threads">>();
-    for (const thread of [...recent, ...snoozed, ...asking, ...keptActive, ...pilots, ...crews.flat()]) {
+    for (const thread of [...recent, ...snoozed, ...asking, ...waiting, ...keptActive, ...pilots, ...crews.flat()]) {
       if (!thread.parentThreadId && !thread.subagent) threads.set(thread.threadId, thread);
     }
     return [...threads.values()].sort((left, right) => right.updatedAt - left.updatedAt).map(threadListRow);
@@ -1149,6 +1154,7 @@ export const setSettlement = mutation({
       settledAt: args.settled ? now : undefined,
       pinnedAt: args.settled ? undefined : thread.pinnedAt,
       snoozedUntil: undefined,
+      ...(args.settled ? { waiting: undefined } : {}),
       updatedAt: now,
     }));
     return null;
@@ -1346,7 +1352,7 @@ export const stopActiveTurn = mutation({
     const thread = yield* requireOwnedThread(args.threadId);
     const run = activeRun(thread);
     if (!run || (run.runId !== args.runId && run.assistantMessageId !== args.assistantMessageId)) return null;
-    if (!run.stopped) yield* dbWrite((db) => db.patch(thread._id, { run: { ...run, stopped: true } }));
+    if (!run.stopped) yield* dbWrite((db) => db.patch(thread._id, { run: { ...run, stopped: true }, waiting: undefined }));
     return run.runId;
   })),
 });
@@ -1426,15 +1432,17 @@ export interface RunFinishedFromAgent {
   readonly autopilot: AutopilotFollowUp;
   readonly wake: string[];
   readonly queue: PromptQueueWake | null;
+  readonly waitDue: boolean;
 }
 
 const wakeAfterRun = Effect.fnUntraced(function* (thread: Doc<"threads">, stopped: boolean) {
   const latest = yield* dbRead((db) => db.get(thread._id));
-  if (!latest) return { wake: [], queue: null };
+  if (!latest) return { wake: [], queue: null, waitDue: false };
   const targets = yield* subagentWakeTargets(latest);
   return {
     wake: stopped ? targets.filter((target) => target !== thread.threadId) : targets,
     queue: yield* promptQueueWake(latest),
+    waitDue: dueWaits(latest, yield* Clock.currentTimeMillis).length > 0,
   };
 });
 

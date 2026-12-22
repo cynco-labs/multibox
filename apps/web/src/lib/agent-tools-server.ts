@@ -1,6 +1,7 @@
 import "@tanstack/react-start/server-only";
 
-import { agentTool, AskUserError, askUserTool, crewTools, modelTools, subagentTools, type AgentTool } from "@kael/agent";
+import { agentTool, AskUserError, askUserTool, crewTools, modelTools, subagentTools, waitTools, type AgentTool } from "@kael/agent";
+import type { SandboxSession } from "@kael/agent/sandbox";
 import { api } from "@kael/backend/convex/_generated/api";
 import type { ToolSet } from "ai";
 import { Effect, Schema } from "effect";
@@ -8,6 +9,7 @@ import { Effect, Schema } from "effect";
 import { makeCrewPort } from "#/lib/pilot-server";
 import { crewTranscript } from "#/lib/pilot-report";
 import { makeSubagentPort } from "#/lib/subagent-server";
+import { makeWaitPort } from "#/lib/wait-server";
 import { AgentConvex } from "#/trigger/convex";
 
 export interface TurnToolsContext {
@@ -17,6 +19,7 @@ export interface TurnToolsContext {
   readonly organizationId?: string | undefined;
   readonly sandboxId: string;
   readonly asksUser: boolean;
+  readonly waitsOn?: Pick<SandboxSession, "sdk"> | undefined;
   readonly subagents?: { readonly path?: string | undefined } | undefined;
   readonly pilot?: { readonly name: string; readonly organizationId?: string | undefined } | undefined;
   readonly saveDrive: Effect.Effect<boolean>;
@@ -71,10 +74,17 @@ export function turnAgentTools(context: TurnToolsContext): AgentTool<AgentConvex
     Effect.filterOrFail((asked) => asked, () => new AskUserError({ message: "The turn has ended, so the question was not asked." })),
     Effect.as("Asked. Your turn ends now, and the answer arrives as the user's next message."),
   ));
-  const { pilot, subagents } = context;
+  const { pilot, subagents, waitsOn } = context;
   return [
     threadRead,
     ...(context.asksUser ? [askUser] : []),
+    ...(waitsOn
+      ? waitTools(makeWaitPort({
+          grant: context.grant,
+          owner: { authorId: context.userId, ...(context.organizationId ? { organizationId: context.organizationId } : {}) },
+          session: waitsOn,
+        }))
+      : []),
     ...(subagents
       ? subagentTools(makeSubagentPort(
           { authorId: context.userId, organizationId: context.organizationId },

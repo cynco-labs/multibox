@@ -1,5 +1,6 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import { isAutopilotWakeMetadata } from "@kael/backend/convex/lib/autopilot";
+import { waitWakeOf } from "@kael/shared/thread-wait";
 import {
   contextTokensFromUsage,
   formatRunCost,
@@ -671,6 +672,9 @@ function UserMessage({ message, content }: { message: ThreadDisplayMessage; cont
       <View style={styles.messageMeta}>
         {isAutopilotWakeMetadata(message.metadata) ? (
           <Text style={[styles.timestamp, { color: theme.faint }]}>Sent automatically by Kael autopilot</Text>
+        ) : null}
+        {waitWakeOf(message.metadata) ? (
+          <Text style={[styles.timestamp, { color: theme.faint }]}>Sent automatically when a wait ended</Text>
         ) : null}
         {timestamp ? <Text style={[styles.timestamp, { color: theme.faint }]}>{timestamp}</Text> : null}
         {copyText ? (
