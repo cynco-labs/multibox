@@ -12,10 +12,11 @@ vi.mock("./model-price-server", async () => {
 });
 
 import { userModel } from "./agent-model-server";
-import { codexUsage, deviceSignIn } from "./chatgpt-device-server";
+import { codexUsage, deviceSignIn, forgetChatGPTDevice } from "./chatgpt-device-server";
 import { chatGPTSession, chatGPTModels, disconnectChatGPT, finishChatGPT, startChatGPT } from "./chatgpt-server";
 import { activeChatGPT, harnessKeyHints, readHarnessKeys, removeHarnessKey, saveHarnessKey, selectOpenAISource, updateChatGPT } from "./harness-keys-server";
 import type { WorkOSAuth } from "./workos-session";
+import { WorkOSClient } from "./workos-client";
 import { fakeVault, fakeWorkOSLayer, resetFakeVault } from "./workos-vault-store.fake";
 
 const issuer = "https://auth.openai.com";
@@ -299,18 +300,93 @@ describe("ChatGPT device login", () => {
     }).pipe(Effect.provide(fakeWorkOSLayer)));
   });
 
-  it.each([
-    ["another email", { email: "attacker@example.com", email_verified: true }],
-    ["the same email that ChatGPT has not verified", { email: "owner@example.com", email_verified: false }],
-  ])("refuses and revokes an approval by a ChatGPT account with %s", async (_case, other) => {
-    approver = other;
+  const createMagicAuth = vi.fn(async (_input: { email: string }) => ({ code: "123456" }));
+  const mailLayer = WorkOSClient.layerTest({ vault: fakeVault as never, userManagement: { createMagicAuth } as never });
+  const approveAs = Effect.fnUntraced(function* (email: string) {
+    approver = { email, email_verified: true };
+    createMagicAuth.mockClear();
+    const { id } = yield* deviceSignIn(auth, { action: "start" });
+    if (!id) throw new Error("Missing challenge");
+    vi.advanceTimersByTime(5000);
+    yield* deviceSignIn(auth, { action: "poll", id });
+    vi.advanceTimersByTime(5000);
+    return { id, polled: yield* deviceSignIn(auth, { action: "poll", id }) };
+  });
+
+  it("connects a ChatGPT account with another email only after its emailed code", async () => {
+    await Effect.runPromise(Effect.gen(function* () {
+      const { id, polled } = yield* approveAs("work@example.org");
+      expect(polled).toEqual({ connected: false, confirm: "w•••@example.org" });
+      expect(yield* deviceSignIn(auth, { action: "poll", id })).toEqual(polled);
+      expect(createMagicAuth.mock.calls).toEqual([[{ email: "work@example.org" }]]);
+      expect(yield* readHarnessKeys("owner")).toEqual({});
+      yield* Effect.flip(deviceSignIn({ ...auth, sessionId: "another" }, { action: "confirm", id, code: "123456" }));
+      expect(yield* Effect.flip(deviceSignIn(auth, { action: "confirm", id, code: "000000" }))).toMatchObject({ code: "WRONG_CODE" });
+      expect(yield* readHarnessKeys("owner")).toEqual({});
+      expect(yield* deviceSignIn(auth, { action: "confirm", id, code: " 123 456 " })).toEqual({ connected: true });
+      expect((yield* readHarnessKeys("owner")).chatgpt).toMatchObject({ subject: "user", codexAccountId: "account" });
+      yield* Effect.flip(deviceSignIn(auth, { action: "confirm", id, code: "123456" }));
+    }).pipe(Effect.provide(mailLayer)));
+  });
+
+  it("revokes the approval after five wrong codes", async () => {
+    await Effect.runPromise(Effect.gen(function* () {
+      const { id } = yield* approveAs("work@example.org");
+      const wrong = Effect.flip(deviceSignIn(auth, { action: "confirm", id, code: "000000" }));
+      for (let tries = 0; tries < 4; tries++) expect(yield* wrong).toMatchObject({ code: "WRONG_CODE" });
+      expect(yield* wrong).toMatchObject({ code: "CODE_EXPIRED" });
+      expect(grants.at(-1)?.get("token")).toBe("device-refresh");
+      expect(yield* Effect.flip(deviceSignIn(auth, { action: "confirm", id, code: "123456" }))).toMatchObject({ code: "CODE_EXPIRED" });
+      expect(yield* readHarnessKeys("owner")).toEqual({});
+    }).pipe(Effect.provide(mailLayer)));
+  });
+
+  it("revokes a waiting approval when the account is deleted", async () => {
+    await Effect.runPromise(Effect.gen(function* () {
+      const { id } = yield* approveAs("work@example.org");
+      yield* forgetChatGPTDevice(auth);
+      expect(grants.at(-1)?.get("token")).toBe("device-refresh");
+      expect(yield* Effect.flip(deviceSignIn(auth, { action: "confirm", id, code: "123456" }))).toMatchObject({ code: "CODE_EXPIRED" });
+    }).pipe(Effect.provide(mailLayer)));
+  });
+
+  it("refuses the right code after ten minutes", async () => {
+    await Effect.runPromise(Effect.gen(function* () {
+      const { id } = yield* approveAs("work@example.org");
+      vi.advanceTimersByTime(600_000);
+      expect(yield* Effect.flip(deviceSignIn(auth, { action: "confirm", id, code: "123456" }))).toMatchObject({ code: "CODE_EXPIRED" });
+      expect(yield* readHarnessKeys("owner")).toEqual({});
+    }).pipe(Effect.provide(mailLayer)));
+  });
+
+  it("revokes a waiting approval on cancel, and one whose email cannot be sent", async () => {
+    await Effect.runPromise(Effect.gen(function* () {
+      const { id } = yield* approveAs("work@example.org");
+      expect(yield* deviceSignIn(auth, { action: "cancel", id })).toEqual({ connected: false });
+      expect(grants.at(-1)?.get("token")).toBe("device-refresh");
+      yield* Effect.flip(deviceSignIn(auth, { action: "confirm", id, code: "123456" }));
+      const revoked = grants.length;
+      createMagicAuth.mockRejectedValueOnce(new Error("down"));
+      vi.advanceTimersByTime(10_000);
+      const next = yield* deviceSignIn(auth, { action: "start" });
+      if (!next.id) throw new Error("Missing challenge");
+      vi.advanceTimersByTime(5000);
+      expect(yield* Effect.flip(deviceSignIn(auth, { action: "poll", id: next.id }))).toMatchObject({ code: "EMAIL_NOT_SENT" });
+      expect(grants.length).toBeGreaterThan(revoked);
+      expect(grants.at(-1)?.get("token")).toBe("device-refresh");
+      expect(yield* readHarnessKeys("owner")).toEqual({});
+    }).pipe(Effect.provide(mailLayer)));
+  });
+
+  it("refuses and revokes an approval whose email ChatGPT has not verified", async () => {
+    approver = { email: "owner@example.com", email_verified: false };
     await Effect.runPromise(Effect.gen(function* () {
       const { id } = yield* deviceSignIn(auth, { action: "start" });
       if (!id) throw new Error("Missing challenge");
       vi.advanceTimersByTime(5000);
       expect(yield* deviceSignIn(auth, { action: "poll", id })).toEqual({ connected: false });
       vi.advanceTimersByTime(5000);
-      expect(yield* Effect.flip(deviceSignIn(auth, { action: "poll", id }))).toMatchObject({ code: "EMAIL_MISMATCH" });
+      expect(yield* Effect.flip(deviceSignIn(auth, { action: "poll", id }))).toMatchObject({ code: "EMAIL_UNVERIFIED" });
       expect(yield* readHarnessKeys("owner")).toEqual({});
       expect(grants.at(-1)?.get("token")).toBe("device-refresh");
     }).pipe(Effect.provide(fakeWorkOSLayer)));

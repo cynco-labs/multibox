@@ -7,7 +7,7 @@ import { Effect, Option, Schema } from "effect";
 import { ApiError } from "#/lib/api-route-server";
 import { vaultStore } from "#/lib/workos-vault-store";
 
-const ChatGPTSession = Schema.Struct({
+export const ChatGPTSession = Schema.Struct({
   id: Schema.String,
   clientId: Schema.String,
   subject: Schema.String,
