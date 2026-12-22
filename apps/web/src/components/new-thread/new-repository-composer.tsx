@@ -13,7 +13,7 @@ import { useState, type ComponentProps, type FormEvent, type ReactNode } from "r
 import { AgentModelPicker } from "#/components/agent-model-picker";
 import { BranchPicker } from "#/components/branch-picker";
 import { BranchModeToggle } from "#/components/new-thread/branch-mode-toggle";
-import { ModelConnectionNotice } from "#/components/model-connection-notice";
+import { ConnectionNotice } from "#/components/connection-notice";
 import { EnvironmentPicker, useSandboxBackendChoice } from "#/components/new-thread/environment-picker";
 import { NewThreadCanvas } from "#/components/new-thread/new-thread-canvas";
 import { ProjectPicker } from "#/components/new-thread/project-picker";
@@ -103,7 +103,7 @@ export function NewRepositoryComposer() {
     repository,
     branch,
     githubApp,
-    connected: modelProviders.connected,
+    connected: modelProviders.connected && !sandboxBackend.issue,
     selectedModel,
     prompt,
     starting: startThread.isPending,
@@ -131,7 +131,7 @@ export function NewRepositoryComposer() {
           onAddRepository={addRepository}
           onProjectChosen={closeDraft}
           onBranchChoice={setBranchChoice}
-          environment={<EnvironmentPicker backend={sandboxBackend.backend} options={sandboxBackend.options} onChange={sandboxBackend.choose} />}
+          environment={<EnvironmentPicker backend={sandboxBackend.backend} options={sandboxBackend.options} issue={sandboxBackend.issue} onChange={sandboxBackend.choose} />}
         />
       )}
       footer={(
@@ -144,7 +144,7 @@ export function NewRepositoryComposer() {
     >
       <ComposerForm
         repository={repository}
-        issue={modelProviders.issue}
+        issue={modelProviders.issue ?? sandboxBackend.issue}
         prompt={prompt}
         onPromptChange={setPrompt}
         onSubmit={submit}
@@ -305,7 +305,7 @@ function ComposerForm({
   canSend,
 }: {
   repository: GithubRepositoryChoice | undefined;
-  issue: ComponentProps<typeof ModelConnectionNotice>["issue"];
+  issue: ComponentProps<typeof ConnectionNotice>["issue"];
   prompt: string;
   onPromptChange: (prompt: string) => void;
   onSubmit: (event?: FormEvent) => void;
@@ -320,7 +320,7 @@ function ComposerForm({
 }) {
   return (
     <form onSubmit={onSubmit} className="kael-chat-composer overflow-hidden rounded-[var(--radius-xl)] border shadow-[0_12px_40px_-24px_rgb(0_0_0/0.45)]">
-      <ModelConnectionNotice issue={repository ? issue : undefined} className="rounded-t-[var(--radius-xl)] border-b-border/40 bg-transparent px-3.5" />
+      <ConnectionNotice issue={repository ? issue : undefined} className="rounded-t-[var(--radius-xl)] border-b-border/40 bg-transparent px-3.5" />
       <div className="px-4 pt-3.5">
         <textarea
           aria-label="Thread prompt"

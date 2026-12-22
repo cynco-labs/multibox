@@ -3,11 +3,11 @@ import type { SandboxRetentionDays } from "@kael/backend/convex/lib/userPreferen
 import {
   API_KEY_PROVIDERS,
   type ApiKeyBackend,
-  DEFAULT_SANDBOX_BACKEND,
   isApiKeyBackend,
   SANDBOX_BACKENDS,
   SANDBOX_PROVIDERS,
   type SandboxBackendName,
+  usableSandboxBackend,
 } from "@kael/shared/sandbox-backends";
 import { Button } from "@kael/ui/components/button";
 import {
@@ -236,8 +236,8 @@ export function SandboxProviderSettings({
   const [errors, setErrors] = useState<Partial<Record<SandboxBackendName, string>>>({});
 
   const connected = (backend: SandboxBackendName) =>
-    isApiKeyBackend(backend) ? keys?.[backend].connected === true : true;
-  const defaultBackend = connected(preferences.sandboxBackend) ? preferences.sandboxBackend : DEFAULT_SANDBOX_BACKEND;
+    isApiKeyBackend(backend) ? keys?.[backend].connected === true : boat?.connected === true;
+  const defaultBackend = usableSandboxBackend(preferences.sandboxBackend, SANDBOX_BACKENDS.filter(connected));
 
   const run = async (backend: SandboxBackendName, change: () => Promise<unknown>, failure: string) => {
     setBusy(backend);
@@ -269,7 +269,7 @@ export function SandboxProviderSettings({
             <ProviderRow
               key={backend}
               backend={backend}
-              isDefault={backend === defaultBackend}
+              isDefault={connected(backend) && backend === defaultBackend}
               status={boat ? boatStatusLine(boat) : "Checking…"}
               error={errors[backend]}
               actions={boat === undefined ? null : boat.connected ? (
@@ -294,7 +294,7 @@ export function SandboxProviderSettings({
           <ProviderRow
             key={backend}
             backend={backend}
-            isDefault={backend === defaultBackend}
+            isDefault={hasKey && backend === defaultBackend}
             status={status ? keyStatusLine(status) : "Checking…"}
             error={errors[backend]}
             actions={status === undefined || editing === backend ? null : hasKey ? (

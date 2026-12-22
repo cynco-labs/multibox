@@ -3,6 +3,7 @@
 import { getAgentModelOptions, parseModelCatalog } from "@kael/backend/convex/lib/agentModels";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { NewRepositoryComposer } from "./new-repository-composer";
@@ -13,9 +14,13 @@ const mocks = vi.hoisted(() => ({
   createThread: vi.fn(),
   connected: true,
   branchesLoaded: true,
+  sandbox: true,
 }));
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => mocks.navigate,
+  Link: ({ children }: { children: ReactNode }) => <a href="/settings">{children}</a>,
+}));
 vi.mock("convex/react", () => ({
   useConvexAuth: () => ({ isAuthenticated: true }),
   useQuery: () => [],
@@ -43,7 +48,7 @@ vi.mock("#/lib/github-branches", () => ({
 vi.mock("#/components/new-thread/project-picker", () => ({ ProjectPicker: () => null }));
 vi.mock("#/components/new-thread/environment-picker", () => ({
   EnvironmentPicker: () => null,
-  useSandboxBackendChoice: () => ({ backend: "bruny", options: ["boat", "bruny"], choose: () => {} }),
+  useSandboxBackendChoice: () => ({ backend: "bruny", options: ["boat", "bruny"], choose: () => {}, issue: mocks.sandbox ? undefined : "missing-sandbox" }),
 }));
 vi.mock("#/components/branch-picker", () => ({ BranchPicker: () => null }));
 vi.mock("#/components/thread/thread-start-preview", () => ({
@@ -86,6 +91,7 @@ afterEach(() => {
   mocks.createThread.mockReset();
   mocks.connected = true;
   mocks.branchesLoaded = true;
+  mocks.sandbox = true;
   closeDraft.mockClear();
 });
 
@@ -96,6 +102,15 @@ describe("NewRepositoryComposer", () => {
 
     typePrompt("Fix the login bug");
     expect((screen.getByRole("button", { name: "Start thread" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("asks for a sandbox, and sends nothing, until one is connected", () => {
+    mocks.sandbox = false;
+    renderComposer();
+
+    typePrompt("Fix the login bug");
+    expect(screen.getByRole("status").textContent).toContain("Connect a sandbox before sending a prompt.");
+    expect((screen.getByRole("button", { name: "Start thread" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("starts on a new branch unless the prompt box is switched to keep working on the chosen branch", async () => {

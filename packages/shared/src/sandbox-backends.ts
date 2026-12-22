@@ -100,6 +100,9 @@ export const isApiKeyBackend = (backend: SandboxBackendName): backend is ApiKeyB
 
 export const API_KEY_BACKENDS: readonly ApiKeyBackend[] = SANDBOX_BACKENDS.filter(isApiKeyBackend);
 
+export const usableSandboxBackend = (preferred: SandboxBackendName, connected: readonly SandboxBackendName[]): SandboxBackendName =>
+  connected.includes(preferred) ? preferred : connected[0] ?? preferred;
+
 export const perKeyBackend = <A>(make: (backend: ApiKeyBackend) => A): Record<ApiKeyBackend, A> => ({
   e2b: make("e2b"),
   daytona: make("daytona"),

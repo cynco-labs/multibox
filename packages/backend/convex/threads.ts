@@ -23,7 +23,7 @@ import {
 } from "./lib/auth";
 import { deleteThreadData } from "./lib/cascadeDelete";
 import { sandboxBackendValidator } from "./lib/sandboxBackends";
-import { getUserSettingsForAuthor } from "./lib/userSettings";
+import { sandboxBackendForNewMachines } from "./lib/userSettings";
 import {
   autopilotFollowUp,
   autopilotPublishOperationId,
@@ -363,7 +363,7 @@ export const getWorktreeContextInternal = internalQuery({
   },
   handler: (ctx, args) => runQueryHandler(ctx, Effect.gen(function* () {
     const context = yield* requireOwnedThreadInProject(args.projectId, args.threadId, args.authorId);
-    const sandboxBackend = context.thread.sandboxBackend ?? (yield* getUserSettingsForAuthor(args.authorId)).sandboxBackend;
+    const sandboxBackend = context.thread.sandboxBackend ?? (yield* sandboxBackendForNewMachines(args.authorId));
     return { ...context, sandboxBackend };
   })),
 });

@@ -36,7 +36,7 @@ import {
 import { VideoAttachmentCard } from "#/components/thread/video-attachment";
 import { isPromptAttachment, isVideo, PROMPT_ATTACHMENT_ACCEPT } from "@kael/shared/prompt-file-part";
 import { MobileSidebarTrigger } from "#/components/mobile-sidebar-trigger";
-import { ModelConnectionNotice } from "#/components/model-connection-notice";
+import { ConnectionNotice } from "#/components/connection-notice";
 import { storedModelSelection, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import {
   agentModelKey,
@@ -135,8 +135,8 @@ function ProjectOverviewPage() {
     selectedBranchChoice,
   );
   const displayedError = error ?? branchesError;
-  const modelConnectionIssue = modelProviders.issue;
-  const promptReady = Boolean(project && modelProviders.connected && selectedModel);
+  const connectionIssue = modelProviders.issue ?? sandboxBackend.issue;
+  const promptReady = Boolean(project && modelProviders.connected && selectedModel && !sandboxBackend.issue);
   const promptControlsDisabled = !promptReady || isCreatingThread;
 
   useEffect(() => {
@@ -248,7 +248,7 @@ function ProjectOverviewPage() {
         toolbar={(
           <>
             <ProjectPicker projects={projects} activeProjectId={projectId} onAddRepository={addRepository} onDeleteProject={deleteProject} />
-            <EnvironmentPicker backend={sandboxBackend.backend} options={sandboxBackend.options} onChange={sandboxBackend.choose} />
+            <EnvironmentPicker backend={sandboxBackend.backend} options={sandboxBackend.options} issue={sandboxBackend.issue} onChange={sandboxBackend.choose} />
             <SetupAction disabled={promptControlsDisabled} onStart={(prompt) => void startThread(prompt)} />
             <div className="ml-auto flex min-w-0 items-center">
               <BranchPicker
@@ -283,7 +283,7 @@ function ProjectOverviewPage() {
             onChange={handlePromptImageInputChange}
           />
           <div className="kael-chat-composer overflow-hidden rounded-[var(--radius-xl)] border shadow-[0_12px_40px_-24px_rgb(0_0_0/0.45)]">
-            <ModelConnectionNotice issue={modelConnectionIssue} className="rounded-t-[var(--radius-xl)] border-b-border/40 bg-transparent px-3.5" />
+            <ConnectionNotice issue={connectionIssue} className="rounded-t-[var(--radius-xl)] border-b-border/40 bg-transparent px-3.5" />
             <PromptImageStrip images={promptImages} disabled={promptControlsDisabled} onRemove={removePromptImage} />
 
             <div className={`relative px-4 ${promptImages.length > 0 ? "pt-2" : "pt-3.5"}`}>
