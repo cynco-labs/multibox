@@ -16,7 +16,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@kael/ui/components/dropdown-menu";
-import { ArrowUpRight, Key, Loader, LogOut, MoreHorizontal, Star, Trash } from "@kael/ui/components/icons";
+import { ArrowUpRight, Key, LogOut, MoreHorizontal, Star, Trash } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { Input } from "@kael/ui/components/input";
 import { cn } from "@kael/ui/lib/utils";
 import type { FunctionReturnType } from "convex/server";
@@ -95,7 +96,7 @@ function ProviderMenu({
         disabled={disabled}
         render={<button type="button" aria-label={`${SANDBOX_BACKEND_LABELS[backend]} options`} className={cn(actionClass, "w-8 justify-center px-0")} />}
       >
-        {busy ? <Loader className="size-3.5 animate-spin" aria-hidden="true" /> : <MoreHorizontal className="size-4" aria-hidden="true" />}
+        {busy ? <KaelLoader /> : <MoreHorizontal className="size-4" aria-hidden="true" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={6} className="w-48 rounded-[var(--radius-xl)] p-1 shadow-lg">
         {canMakeDefault ? (
@@ -222,7 +223,7 @@ function ApiKeyForm({
           className="h-8 min-w-40 flex-1 text-sm"
         />
         <Button type="submit" size="sm" disabled={busy || !value.trim()}>
-          {busy ? <Loader className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+          {busy ? <KaelLoader /> : null}
           {replacing ? "Replace" : "Save"}
         </Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>

@@ -3,6 +3,7 @@ import { gitWorkflowProgress } from "@kael/backend/convex/lib/gitWorkflow";
 import { Button } from "@kael/ui/components/button";
 import { cn } from "@kael/ui/lib/utils";
 import { AlertTriangle, Check, Circle, Loader, RotateLeft } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 
 import { GitHubLogo } from "#/components/icons/github-logo";
 
@@ -70,7 +71,7 @@ export function ThreadGitOperationProgress({
           ) : null}
           {operation.failure.retryable && onRetry ? (
             <Button type="button" variant="outline" size="sm" className="mt-3 h-7 gap-1.5 text-xs" disabled={retrying} onClick={onRetry}>
-              {retrying ? <Loader className="size-3 animate-spin" aria-hidden /> : <RotateLeft className="size-3" aria-hidden />}
+              {retrying ? <KaelLoader /> : <RotateLeft className="size-3" aria-hidden />}
               Retry from {operation.failure.phase.replace("_", " ")}
             </Button>
           ) : null}

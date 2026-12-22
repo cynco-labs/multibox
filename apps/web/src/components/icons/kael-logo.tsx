@@ -1,12 +1,11 @@
 import type { SVGProps } from "react";
 
-export function KaelIcon(props: SVGProps<SVGSVGElement>) {
+export function KaelIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="8 8 48 48" fill="none" strokeWidth={7} strokeLinecap="round" aria-hidden="true" {...props}>
-      <path d="M20 12V52" stroke="#A78BFA" />
-      <path d="M28 28L45 12" stroke="#22D3EE" />
-      <path d="M28 36L45 52" stroke="#F5B544" />
-    </svg>
+    <span className={className ? `kael-mark ${className}` : "kael-mark"} aria-hidden="true">
+      <img className="kael-mark-light" src="/brand/white-hair/favicon.svg" alt="" width={16} height={16} />
+      <img className="kael-mark-dark" src="/brand/hooded/favicon.svg" alt="" width={16} height={16} />
+    </span>
   );
 }
 

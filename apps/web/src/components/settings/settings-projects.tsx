@@ -1,5 +1,6 @@
 import { projectCheckedOutBranch } from "@kael/backend/convex/lib/threadWorktree";
-import { ChevronRight, GitBranch, Loader } from "@kael/ui/components/icons";
+import { ChevronRight, GitBranch } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { formatRelativeTime } from "@kael/shared/relative-time";
 import type { WorkspaceProject } from "#/components/workspace-sidebar";
 
@@ -34,10 +35,7 @@ export function SettingsProjects({ projects, onSelect }: SettingsProjectsProps) 
 
       {projects === undefined ? (
         <div className="flex min-h-28 items-center justify-center gap-2 text-xs text-muted-foreground">
-          <Loader
-            className="size-4 animate-spin"
-            aria-hidden="true"
-          />
+          <KaelLoader />
           Loading projects
         </div>
       ) : projects.length === 0 ? (

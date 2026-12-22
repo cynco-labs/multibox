@@ -1,6 +1,7 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Loader } from "@kael/ui/components/icons";
+import { ArrowLeft } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 
 import { ProjectAgentSettingsForm } from "#/components/project-agent-settings";
 import { ENVIRONMENT_DESCRIPTION, SandboxEnvironmentView } from "#/components/thread/sandbox-environment-view";
@@ -29,7 +30,7 @@ export function SettingsProject({ projectId, onBack }: { projectId: string; onBa
 
       {project === undefined ? (
         <div className="flex min-h-28 items-center justify-center gap-2 text-xs text-muted-foreground">
-          <Loader className="size-4 animate-spin" aria-hidden="true" />
+          <KaelLoader />
           Loading project
         </div>
       ) : project === null ? (

@@ -839,3 +839,49 @@
     max-height: min(12.5rem, 32dvh);
   }
 }
+
+.kael-mark {
+  display: inline-block;
+  flex: none;
+}
+
+.kael-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.kael-mark .kael-mark-dark,
+.dark .kael-mark .kael-mark-light {
+  display: none;
+}
+
+.dark .kael-mark .kael-mark-dark {
+  display: block;
+}
+
+.kael-mark picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.kael-loader-mascot {
+  width: 64px;
+  height: 64px;
+}
+
+.kael-loader-inline {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 10px;
+}
+
+.kael-loader-inline img {
+  display: block;
+  width: 24px;
+  height: 10px;
+  image-rendering: pixelated;
+}

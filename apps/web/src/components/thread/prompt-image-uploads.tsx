@@ -3,7 +3,8 @@ import { useUploadFile } from "@convex-dev/r2/react";
 import { useConvex } from "convex/react";
 import type { FileUIPart } from "ai";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@kael/ui/components/dropdown-menu";
-import { CircleAlert, Loader, PicturePlus, Plus, X } from "@kael/ui/components/icons";
+import { CircleAlert, PicturePlus, Plus, X } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import {
@@ -333,7 +334,7 @@ export function PromptImageAttachments({
                 aria-label="Image upload in progress"
                 className="absolute inset-0 grid place-items-center bg-background/70"
               >
-                <Loader className="size-4 animate-spin text-muted-foreground" aria-hidden />
+                <KaelLoader />
               </output>
             ) : null}
             {uploadState?.status === "error" ? (

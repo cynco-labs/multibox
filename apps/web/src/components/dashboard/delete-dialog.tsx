@@ -8,7 +8,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@kael/ui/components/dialog";
-import { Loader, Trash } from "@kael/ui/components/icons";
+import { Trash } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 
 interface DeleteDialogProps {
   open: boolean;
@@ -50,7 +51,7 @@ export function DeleteDialog({
             className="h-10 gap-2 px-5"
           >
             {isDeleting ? (
-              <Loader className="size-4 animate-spin" aria-hidden="true" />
+              <KaelLoader />
             ) : (
               <Trash className="size-4" aria-hidden="true" />
             )}

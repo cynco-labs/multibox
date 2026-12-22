@@ -48,7 +48,6 @@ import {
   CircleX,
   Clock,
   Compose,
-  Loader,
   LogOut,
   Mail,
   MoreHorizontal,
@@ -64,6 +63,7 @@ import {
   Trash,
   X,
 } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import {
   useCallback,
   useEffect,
@@ -465,7 +465,7 @@ function ThreadActivityStatus({
   if (activity === "working") {
     return (
       <span className="inline-flex items-center gap-1 text-[11px] text-sidebar-foreground/65">
-        <Loader className="size-3 animate-spin" aria-hidden="true" />
+        <KaelLoader />
         Working
       </span>
     );
@@ -983,7 +983,7 @@ function SidebarThreadsPlaceholder({
   if (state === "loading") {
     return (
       <div className="flex items-center gap-2 px-2 py-5 text-[12px] text-sidebar-foreground/40">
-        <Loader className="size-3.5 animate-spin" aria-hidden="true" />
+        <KaelLoader />
         Loading threads
       </div>
     );
@@ -1194,7 +1194,7 @@ function DeleteThreadDialog({
             disabled={deleting}
             onClick={onConfirm}
           >
-            {deleting ? <Loader className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+            {deleting ? <KaelLoader /> : null}
             Delete
           </Button>
         </DialogFooter>
@@ -1682,7 +1682,7 @@ export function WorkspaceSidebar({
               title="Toggle sidebar (⌘B)"
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] transition hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/50"
             >
-              <KaelIcon className="size-6 text-sidebar-foreground" />
+              <KaelIcon className="size-8" />
             </button>
             <span className="flex-1 group-data-[collapsible=icon]:hidden" />
             <button
