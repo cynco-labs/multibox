@@ -38,6 +38,9 @@ const TOOL_LABELS: Record<string, string> = {
   process_logs: "Process logs",
   stop_process: "Stop process",
   ask_user: "Asked you",
+  wait_for_timer: "Set a timer",
+  wait_for_process: "Wait for process",
+  cancel_waits: "Canceled waits",
   crew_list: "Crew",
   crew_start: "Start crew thread",
   crew_message: "Message crew thread",
@@ -125,6 +128,9 @@ export function formatToolSummaryLine(slug: string, input: unknown): string {
       return Array.isArray(input.questions)
         ? input.questions.flatMap((item: unknown) => Predicate.isObject(item) && Predicate.isString(item.question) ? [item.question.replace(/\s+/g, " ").trim()] : []).join(" · ")
         : "";
+    case "wait_for_timer":
+    case "wait_for_process":
+      return Predicate.isString(input.note) ? input.note.replace(/\s+/g, " ").trim() : "";
     case "subagent_draft":
       return Predicate.isString(input.title) ? input.title : "";
     case "subagent_start":

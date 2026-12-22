@@ -86,6 +86,7 @@ export const endRun = Effect.fnUntraced(function* (
   const nextLastRun = runId ? { runId, issue: finished.issue ?? lastRun?.issue } : lastRun;
   const continues = ended && Boolean(yield* sendablePrompt({ threadId: thread.threadId, lastRun: nextLastRun }));
   const asked = running !== undefined && thread.inputRequest?.assistantMessageId === running.assistantMessageId;
+  const waiting = thread.waiting !== undefined && !running?.stopped;
   yield* dbWrite((db) => db.patch(thread._id, {
     run: queued?.assistantMessageId === finished.assistantMessageId ? undefined : queued,
     ...(runId ? { lastRun: nextLastRun } : {}),
@@ -105,7 +106,7 @@ export const endRun = Effect.fnUntraced(function* (
   const alert = running?.stopped || thread.pilotThreadId ? undefined
     : finished.issue ? (lastRun?.issue?.runId === finished.issue.runId ? undefined : "failed")
     : asked && !continues ? "needs_you"
-    : ended && !continues && finished.outcome === "succeeded" && !(yield* automaticTurn(thread, running?.assistantMessageId)) ? "finished"
+    : ended && !continues && !waiting && finished.outcome === "succeeded" && !(yield* automaticTurn(thread, running?.assistantMessageId)) ? "finished"
     : undefined;
   if (alert) yield* raiseAlert(thread, alert);
 });

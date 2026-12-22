@@ -6,7 +6,7 @@ import {
 import { cn } from "@kael/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useConvex } from "convex/react";
-import { Bot, Chat, File, Pencil, Plus, Terminal, Users, Wrench, X, type IconComponent } from "@kael/ui/components/icons";
+import { Bot, Chat, Clock, File, Pencil, Plus, Terminal, Users, Wrench, X, type IconComponent } from "@kael/ui/components/icons";
 import type { ComponentProps, ReactNode } from "react";
 import { Fragment, isValidElement, useEffect, useRef, useState } from "react";
 import type { BundledLanguage } from "shiki";
@@ -301,6 +301,9 @@ const TOOL_ICONS: Record<string, IconComponent> = {
   process_logs: Terminal,
   thread_read: Chat,
   ask_user: Chat,
+  wait_for_timer: Clock,
+  wait_for_process: Clock,
+  cancel_waits: Clock,
 };
 
 function toolIcon(slug: string, state: ToolPart["state"], created: boolean | undefined): IconComponent {

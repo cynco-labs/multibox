@@ -10,7 +10,7 @@ import {
   subagentReportMetadata,
   type SubagentPlacement,
 } from "@kael/shared/subagent";
-import { Cause, Clock, Effect, Schedule } from "effect";
+import { Cause, Effect } from "effect";
 import type { HttpServerRequest } from "effect/http";
 import { nanoid } from "nanoid";
 
@@ -23,6 +23,7 @@ import { crewTranscript, reportedTurn, threadDiffText } from "#/lib/pilot-report
 import { type ServerServices, ServerRuntime } from "#/lib/server-runtime";
 import { describeSubagent, formatSubagents, subagentReportText } from "#/lib/subagent-report";
 import { triggerSubagentWake } from "#/lib/subagent-trigger";
+import { wakeThread } from "#/lib/thread-wake-server";
 import { readThreadDiff, shipThreadPullRequest, stopThreadTurn } from "#/lib/thread-work-server";
 
 export interface SubagentOwner {
@@ -168,47 +169,28 @@ export const runSubagentWake = Effect.fn("runSubagentWake")(function* (wake: Sub
       Effect.catch((error) => Effect.as(Effect.logWarning("Could not read a subagent's last message", error), {})),
       Effect.map((turn) => ({ ...report, ...turn })),
     ), { concurrency: 4 });
-  const messageId = nanoid();
-  const started = yield* Effect.result(startThreadAgentTurn({ projectId: pending.projectId, threadId: wake.threadId }, {
-    message: {
-      id: messageId,
-      role: "user",
-      parts: [{ type: "text", text: subagentReportText(reports) }],
-      metadata: subagentReportMetadata(reports.map((report) => ({
-        threadId: report.threadId,
-        path: report.path,
-        title: report.title,
-        status: report.status,
-        reportedAt: report.reportedAt,
-        ...(report.pullRequest ? { pullRequest: { number: report.pullRequest.number, url: report.pullRequest.url } } : {}),
-      }))),
-    },
-  }));
-  if (started._tag === "Success") return;
-  const expected = started.failure instanceof ApiError
-    && (started.failure.code === "AGENT_RUN_ACTIVE" || started.failure.code === "SUBAGENT_WAKE_STALE");
-  if (expected) return;
-  yield* Effect.logWarning("The thread could not start a turn for its subagent reports", started.failure);
-  yield* convex.mutation(api.subagents.restoreReports, {
-    threadId: wake.threadId,
-    messageId,
-    reports: pending.reports.map(({ threadId, reportedAt }) => ({ threadId, reportedAt })),
-  });
   const retry = (wake.retry ?? 0) + 1;
-  const rescheduled = retry <= MAX_SUBAGENT_WAKE_RETRIES && (yield* Effect.tryPromise(() => triggerSubagentWake({ ...wake, retry })).pipe(
-    Effect.retry({ times: 2, schedule: Schedule.exponential("1 second") }),
-    Effect.as(true),
-    Effect.catch((error) => Effect.as(Effect.logWarning("Could not schedule another subagent wake", error), false)),
-  ));
-  if (rescheduled) return;
-  yield* convex.mutation(api.threads.recordAgentRunIssue, {
+  yield* wakeThread({
+    name: "subagent-wake",
+    projectId: pending.projectId,
     threadId: wake.threadId,
-    neverLaunched: true,
-    issue: {
-      runId: `subagent-wake-${nanoid()}`,
-      message: `Subagent reports are waiting, but this thread could not start a turn: ${failureMessage(started.failure, "check its model connection and its machine.")}`,
-      occurredAt: yield* Clock.currentTimeMillis,
-    },
+    text: subagentReportText(reports),
+    metadata: subagentReportMetadata(reports.map((report) => ({
+      threadId: report.threadId,
+      path: report.path,
+      title: report.title,
+      status: report.status,
+      reportedAt: report.reportedAt,
+      ...(report.pullRequest ? { pullRequest: { number: report.pullRequest.number, url: report.pullRequest.url } } : {}),
+    }))),
+    staleCode: "SUBAGENT_WAKE_STALE",
+    undo: (messageId) => convex.mutation(api.subagents.restoreReports, {
+      threadId: wake.threadId,
+      messageId,
+      reports: pending.reports.map(({ threadId, reportedAt }) => ({ threadId, reportedAt })),
+    }),
+    retry: retry <= MAX_SUBAGENT_WAKE_RETRIES ? () => triggerSubagentWake({ ...wake, retry }) : undefined,
+    failure: "Subagent reports are waiting, but this thread could not start a turn",
   });
 }, (effect, wake) => effect.pipe(
   asOwner(wake),

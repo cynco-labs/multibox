@@ -21,5 +21,6 @@ export { AgentLayer } from "./layer";
 export { ASK_USER_TOOL, AskUserError, askUserTool, type AskUserInput } from "./ask-user";
 export { CrewError, crewTools, type CrewPort } from "./crew";
 export { SubagentError, subagentInstructions, subagentTools, type SubagentPort } from "./subagents";
+export { WaitError, waitTools, type WaitPort } from "./waits";
 export { agentTool, modelTools, type AgentTool, type ToolCallContext } from "./tool";
 export { forkWorkspace } from "./fork";

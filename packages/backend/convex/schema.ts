@@ -10,6 +10,7 @@ import { gitStatusInvalidationReasonValidator, threadGitStatusValidator } from "
 import { agentRunMetricValidator, pullRequestCiOutcomeValidator } from "./lib/modelScorecard";
 import { threadPullRequestValidator } from "./lib/githubPullRequest";
 import { inputRequestValidator } from "./lib/inputRequest";
+import { threadWaitingValidator } from "./lib/threadWait";
 import {
   gitLeaseValidator,
   gitWorkflowActionValidator,
@@ -163,6 +164,8 @@ export default defineSchema({
     unreadAt: v.optional(v.number()),
     alert: v.optional(threadAlertValidator),
     inputRequest: v.optional(inputRequestValidator),
+    waiting: v.optional(threadWaitingValidator),
+    waitTurns: v.optional(v.number()),
     snoozedUntil: v.optional(v.number()),
     settledOverride: v.optional(v.union(v.literal("settled"), v.literal("active"))),
     settledAt: v.optional(v.number()),
@@ -217,6 +220,8 @@ export default defineSchema({
     .index("by_author_top_level_updated", ["authorId", "parentThreadId", "subagent.parentThreadId", "updatedAt"])
     .index("by_author_snoozed", ["authorId", "snoozedUntil"])
     .index("by_author_input_request", ["authorId", "inputRequest.askedAt"])
+    .index("by_author_wake_at", ["authorId", "waiting.wakeAt"])
+    .index("by_wake_at", ["waiting.wakeAt"])
     .index("by_author_settled_override", ["authorId", "settledOverride"])
     .index("by_author_pilot", ["authorId", "pilot.face"])
     .index("by_author_project", ["authorId", "projectId"])

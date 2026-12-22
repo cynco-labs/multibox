@@ -35,6 +35,7 @@ describe("turnAgentTools", () => {
       "subagent_diff",
       "subagent_open_pr",
     ]);
+    expect(names(turnAgentTools({ ...context, waitsOn: { sdk: {} as never }, subagents: undefined }))).toEqual(["thread_read", "ask_user", "wait_for_timer", "wait_for_process", "cancel_waits"]);
     expect(names(turnAgentTools({ ...context, asksUser: false, subagents: undefined }))).toEqual(["thread_read"]);
     expect(names(turnAgentTools({ ...context, pilot: { name: "Pilot" } }))).toEqual(expect.arrayContaining([...CREW_TOOL_NAMES]));
   });

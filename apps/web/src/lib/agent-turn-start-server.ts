@@ -62,6 +62,7 @@ const TurnConflictData = Schema.Struct({
     "AUTOPILOT_WAKE_STALE",
     "PILOT_WAKE_STALE",
     "SUBAGENT_WAKE_STALE",
+    "WAIT_WAKE_STALE",
     "THREAD_MACHINE_DELETING",
     "QUEUED_PROMPT_GONE",
   ]),
@@ -73,6 +74,7 @@ const turnConflictMessages = {
   AUTOPILOT_WAKE_STALE: "Autopilot no longer wants this turn.",
   PILOT_WAKE_STALE: "The Pilot no longer takes crew reports.",
   SUBAGENT_WAKE_STALE: "This thread has taken as many subagent reports as it can without a message from the user.",
+  WAIT_WAKE_STALE: "The thread no longer waits for this.",
   THREAD_MACHINE_DELETING: "This thread's machine is being deleted.",
   QUEUED_PROMPT_GONE: "This queued message was already sent or discarded.",
 };

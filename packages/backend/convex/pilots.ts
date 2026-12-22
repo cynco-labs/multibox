@@ -105,6 +105,7 @@ export const setArchived = mutation({
     const now = yield* Clock.currentTimeMillis;
     yield* dbWrite((db) => db.patch(pilot._id, {
       pilot: { ...pilot.pilot, archivedAt: args.archived ? now : undefined, automaticTurns: 0 },
+      ...(args.archived ? { waiting: undefined } : {}),
       updatedAt: now,
     }));
     return null;

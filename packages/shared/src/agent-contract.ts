@@ -39,6 +39,9 @@ export const AGENT_TOOL_NAMES = [
   "process_logs",
   "stop_process",
   "ask_user",
+  "wait_for_timer",
+  "wait_for_process",
+  "cancel_waits",
   ...SUBAGENT_TOOL_NAMES,
   ...CREW_TOOL_NAMES,
 ] as const;
