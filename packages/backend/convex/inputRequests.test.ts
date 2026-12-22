@@ -4,11 +4,9 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
 
-import type { Doc } from "./_generated/dataModel";
 import { askFromAgentInternal, dismiss } from "./inputRequests";
 import { hashAgentPersistenceToken } from "./lib/agentPersistence";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
-import { threadActivity } from "./lib/threadListRow";
 import { createTurn } from "./messages";
 import { enqueue } from "./promptQueue";
 import { listForSidebar, markRunFinished, markRunFinishedFromAgentInternal, stopActiveTurn } from "./threads";
@@ -34,7 +32,8 @@ async function context(fields: Record<string, unknown> = {}) {
   const grant = { threadId: "t1", assistantMessageId: "a1", tokenHash };
   return {
     ctx, alerts, grant,
-    thread: () => rows("threads")[0] as unknown as Doc<"threads">,
+    thread: () => rows("threads")[0]!,
+    sidebar: () => handlerOf(listForSidebar)(ctx, { settledBefore: 0 }),
     ask: (args: Record<string, unknown> = {}) => handlerOf(askFromAgentInternal)(ctx, { ...grant, questions: QUESTIONS, ...args }),
     finish: () => handlerOf(markRunFinishedFromAgentInternal)(ctx, { ...grant, runId: "run-1", outcome: "succeeded" }),
     send: (metadata?: unknown) => handlerOf(createTurn)(ctx, {
@@ -46,13 +45,13 @@ async function context(fields: Record<string, unknown> = {}) {
 
 describe("asking the user", () => {
   it("stores the questions, and reads as needs you with one alert when the turn ends", async () => {
-    const { ctx, ask, finish, alerts, thread } = await context();
+    const { ctx, ask, finish, alerts, thread, sidebar } = await context();
     expect(await ask()).toBe(true);
     expect(alerts).toEqual([]);
-    expect(threadActivity(thread())).toBe("working");
+    expect(await sidebar()).toMatchObject([{ activity: "working" }]);
     await finish();
     expect(thread().inputRequest).toMatchObject({ assistantMessageId: "a1", questions: QUESTIONS });
-    expect(threadActivity(thread())).toBe("needs_you");
+    expect(await sidebar()).toMatchObject([{ activity: "needs_you" }]);
     expect(alerts).toEqual(["needs_you"]);
     await handlerOf(markRunFinished)(ctx, { threadId: "t1", runId: "run-1" });
     expect(alerts).toEqual(["needs_you"]);
@@ -128,11 +127,11 @@ describe("an open question", () => {
   });
 
   it("keeps an old thread in the active list until the user settles it", async () => {
-    const { ctx, thread } = await context({ run: undefined, inputRequest: OPEN });
+    const { ctx } = await context({ run: undefined, inputRequest: OPEN });
     const now = Date.now();
     expect(await handlerOf(listForSidebar)(ctx, { settledBefore: now })).toMatchObject([{ threadId: "t1", activity: "needs_you" }]);
-    expect(isThreadSettled(thread(), now)).toBe(false);
-    expect(isThreadSettled({ ...thread(), settledOverride: "settled" }, now)).toBe(true);
-    expect(isThreadSettled({ ...thread(), inputRequest: undefined }, now)).toBe(true);
+    expect(isThreadSettled({ updatedAt: 1, inputRequest: OPEN }, now)).toBe(false);
+    expect(isThreadSettled({ updatedAt: 1, inputRequest: OPEN, settledOverride: "settled" }, now)).toBe(true);
+    expect(isThreadSettled({ updatedAt: 1 }, now)).toBe(true);
   });
 });
