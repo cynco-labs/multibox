@@ -60,7 +60,7 @@ describe("githubWebhookTargets", () => {
   it("reports a pull request that closed without merging or reopened", () => {
     const change = (action: string, merged_at: string | null = null) =>
       githubWebhookTargets("pull_request", JSON.stringify({ repository, action, pull_request: { number: 7, merged_at, head: { sha: "a" } } })).stateChange;
-    expect(change("closed")).toEqual({ repository: "acme/app", number: 7, state: "closed" });
+    expect(change("closed")).toEqual({ repository: "acme/app", number: 7, state: "closed", headSha: "a" });
     expect(change("reopened")).toEqual({ repository: "acme/app", number: 7, state: "open" });
     expect(change("closed", "2026-01-01T00:00:00Z")).toBeUndefined();
     expect(change("synchronize")).toBeUndefined();

@@ -37,7 +37,12 @@ const receive = Effect.fn("githubWebhook")(function* (request: Request) {
   if (source && (pullRequests.length > 0 || commits.length > 0 || baseBranches.length > 0 || merged)) {
     yield* ConvexServer.use((convex) => convex.mutation(api.rateLimits.consumeWebhook, { source })).pipe(asServer);
   }
-  if (stateChange) yield* ConvexServer.use((convex) => convex.mutation(api.threads.recordPullRequestState, stateChange)).pipe(asServer);
+  if (stateChange) {
+    yield* ConvexServer.use((convex) => convex.mutation(api.threads.recordPullRequestState, stateChange)).pipe(
+      asServer,
+      Effect.catch((error) => Effect.logError("Could not record that a pull request closed or reopened", error)),
+    );
+  }
   yield* Effect.all([
     ...pullRequests.map((target) => triggerCall(() => triggerAutopilotForPullRequest(target, deliveryId))),
     ...commits.map((commit) => triggerCall(() => triggerAutopilotForCommit(commit, deliveryId))),

@@ -72,7 +72,7 @@ describe("idle thread machine cleanup", () => {
 describe("merged thread machine cleanup", () => {
   const merged = {
     threadId: "thread-1", sandboxId: "machine-1", authorId: "owner-1", projectId: "project-1",
-    headSha: "abc", mergedShas: ["abc", "older"], mergedAt: 1, retryUntil: 24 * 60 * 60_000,
+    headSha: "abc", finishedShas: ["abc", "older"], mergedAt: 1, retryUntil: 24 * 60 * 60_000,
   };
   const busy = new ClientError({ code: "THREAD_MACHINE_UNAVAILABLE" });
 

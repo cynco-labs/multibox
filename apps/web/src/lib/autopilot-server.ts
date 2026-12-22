@@ -209,7 +209,7 @@ const attemptWake = Effect.fn("autopilot.attemptWake")(function* (threadId: stri
   const settle = (outcome: "busy" | "failed") => convex.mutation(api.autopilot.settleWake, { threadId, pullRequestKey, key: wake.key, outcome });
   const metadata: AutopilotWakeMetadata = { autopilot: { kind: wake.kind, headSha: observed.headSha } };
   const started = yield* Effect.gen(function* () {
-    const checkout = thread.morePullRequests ? yield* checkOutPullRequest(project, thread, branch) : undefined;
+    const checkout = yield* checkOutPullRequest(project, thread, branch);
     if (wake.kind === "conflict") {
       yield* fetchBaseBranch(project, thread, snapshot.detail.baseRef).pipe(
         Effect.catchCause((cause) => Effect.logWarning("Autopilot could not fetch the base branch", Cause.squash(cause))),

@@ -34,7 +34,7 @@ import {
   GitWorkflowPhaseError,
   type GitWorkflowPhaseHandlers,
 } from "#/lib/git-workflow-runner";
-import { GithubApi, GithubConnectionError } from "#/lib/github-api";
+import { GithubApi, GithubConnectionError, openedBy } from "#/lib/github-api";
 import { currentUserGithubToken, GithubAccount, GithubApp, safeErrorMessage, userRepositoryReadToken } from "#/lib/github-oauth-server";
 import {
   commitStagedChanges,
@@ -180,8 +180,12 @@ export const workingBranch = Effect.fnUntraced(function* (
   return current && current !== baseBranch ? current : featureBranch;
 });
 
+export const belongsToThread = (thread: Doc<"threads">, branch: string, author: string | undefined, username: string | undefined) =>
+  isOwnBranch(thread, branch) || author === undefined || (username !== undefined && openedBy({ user: author }, username));
+
 interface GitAccess {
   readonly author: { readonly name: string; readonly email: string };
+  readonly username?: string | undefined;
   readonly token?: Redacted.Redacted<string>;
   readonly repositoryToken?: Redacted.Redacted<string>;
   readonly pushToken?: Redacted.Redacted<string>;
@@ -208,6 +212,7 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
   const token = yield* GithubAccount.use((account) => account.oauthToken(auth.user.id));
   const remote = threadRemote(project, importedPullRequest(thread, action, branch));
   let author: GitAccess["author"];
+  let username: string | undefined;
   if (pushes) {
     const identity = yield* github.userIdentity(auth.user, token);
     const [owner, repo, ...extra] = remote.repository.split("/");
@@ -216,6 +221,7 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
     }
     yield* github.requireWriteAccess(token, owner, repo, identity.username);
     author = identity;
+    username = identity.username;
   } else {
     author = yield* github.userIdentity(auth.user, token).pipe(
       Effect.catchTag("GithubConnectionError", () => Effect.succeed(workosAuthor)),
@@ -226,7 +232,7 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
     opensPullRequest ? app.repositoryReadToken(project.repoOwner, project.repoName) : Effect.undefined,
     pushes ? app.repositoryWriteTokenForFullName(remote.repository) : Effect.undefined,
   ], { concurrency: "unbounded" });
-  return { author, token, repositoryToken, pushToken } satisfies GitAccess;
+  return { author, username, token, repositoryToken, pushToken } satisfies GitAccess;
 });
 
 export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* (options: {
@@ -426,7 +432,7 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
           head.branch,
           { state: "open", headOwner: head.owner },
         );
-        let pull: { number: number; htmlUrl: string; title?: string } | undefined = imported && thread.pullRequest
+        let pull: { number: number; htmlUrl: string; title?: string; user?: string } | undefined = imported && thread.pullRequest
           ? { number: thread.pullRequest.number, htmlUrl: thread.pullRequest.url }
           : yield* findOpenPullRequest;
         let status: "succeeded" | "skipped" = "skipped";
@@ -464,13 +470,15 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
             if (!pull) return yield* created.failure;
           }
         }
-        yield* convex.mutation(api.threads.markPullRequestCreated, {
-          threadId,
-          branch: head.branch,
-          url: pull.htmlUrl,
-          number: pull.number,
-          title: pull.title,
-        });
+        if (belongsToThread(thread, head.branch, pull.user, access.username)) {
+          yield* convex.mutation(api.threads.markPullRequestCreated, {
+            threadId,
+            branch: head.branch,
+            url: pull.htmlUrl,
+            number: pull.number,
+            title: pull.title,
+          });
+        }
         return {
           status,
           pullRequestNumber: pull.number,

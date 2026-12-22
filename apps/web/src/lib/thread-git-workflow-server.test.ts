@@ -13,7 +13,7 @@ import { ConvexServer } from "./convex-server";
 import { GithubApi, GithubConnectionError } from "./github-api";
 import { GithubAccount, GithubApp } from "./github-oauth-server";
 import { threadGitLock } from "./thread-git-mutation-server";
-import { runThreadGitWorkflow } from "./thread-git-workflow-server";
+import { belongsToThread, runThreadGitWorkflow } from "./thread-git-workflow-server";
 import { WorkOSClient } from "./workos-client";
 import { WorkOSSession } from "./workos-session";
 
@@ -214,6 +214,13 @@ describe("runThreadGitWorkflow", () => {
       assert.deepStrictEqual(yield* pushedTo("push_create_pr", "open"), ["fork/widget"]);
       assert.deepStrictEqual(yield* pushedTo("push_create_pr", "merged"), ["acme/widget"]);
     });
+  });
+
+  it("does not take over a colleague's pull request found on another branch", () => {
+    assert.isTrue(belongsToThread(thread, "feat/second", undefined, "ada"));
+    assert.isTrue(belongsToThread(thread, "feat/second", "Ada", "ada"));
+    assert.isFalse(belongsToThread(thread, "feat/second", "grace", "ada"));
+    assert.isTrue(belongsToThread(thread, "multibox/fix-widget", "grace", "ada"));
   });
 
   it.effect("refuses to open a pull request for a user who cannot push, before any write token exists", () => {

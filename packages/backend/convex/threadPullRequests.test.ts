@@ -14,7 +14,7 @@ import {
   markPullRequestCreated,
   markRunFinishedFromAgentInternal,
   markRunStarted,
-  mergedHeadsInternal,
+  finishedHeadsInternal,
   recordPullRequestState,
   type RunFinishedFromAgent,
 } from "./threads";
@@ -112,11 +112,11 @@ describe("several pull requests on one thread", () => {
   it("keeps a merged pull request in the list when its branch opens another", async () => {
     const { owner, row, more } = context();
     await created(owner, { threadId: "thread-1", branch: "first", url: "u7", number: 7 });
-    row("thread-1").pullRequest = { number: 7, url: "u7", branch: "first", state: "merged", mergedSha: "a1" };
+    row("thread-1").pullRequest = { number: 7, url: "u7", branch: "first", state: "merged", finalSha: "a1" };
     await created(owner, { threadId: "thread-1", branch: "first", url: "u9", number: 9 });
     expect(row("thread-1")).toMatchObject({ pullRequest: { number: 9, state: "open" }, autopilot: { pullRequestKey: "acme/app#9" }, morePullRequests: { total: 1, open: 0 } });
-    expect(row("thread-1").pullRequest).not.toHaveProperty("mergedSha");
-    expect(more()[0]).toMatchObject({ number: 7, state: "merged", mergedSha: "a1" });
+    expect(row("thread-1").pullRequest).not.toHaveProperty("finalSha");
+    expect(more()[0]).toMatchObject({ number: 7, state: "merged", finalSha: "a1" });
   });
 
   it("asks about pushed branches only when no open pull request is known for them", async () => {
@@ -164,6 +164,18 @@ describe("several pull requests on one thread", () => {
     await handlerOf(endGitMutation)(owner, { threadId: "thread-1", mutationId: "second" });
   });
 
+  it("remembers the branch to return to across automatic turns, until the user writes", async () => {
+    const { owner, row, more, observeSecond } = await withTwoPullRequests();
+    more()[0]!.autopilot = { ...more()[0]!.autopilot as object, returnBranch: "first" };
+    await observeSecond();
+    const message = { projectId: "project-1", threadId: "thread-1" };
+    await turn(owner, { ...message, userMessage: { messageId: "wake", parts: [] }, assistantMessageId: "auto", automatic: { wakeKey: ciWake.key, pullRequestKey: KEY_8 } });
+    expect(more()[0]).toMatchObject({ autopilot: { returnBranch: "first" } });
+    row("thread-1").run = undefined;
+    await turn(owner, { ...message, userMessage: { messageId: "m", parts: [] }, assistantMessageId: "a" });
+    expect(more()[0]).toMatchObject({ autopilot: { returnBranch: undefined } });
+  });
+
   it("does not switch branches under a subagent that shares the checkout", async () => {
     const { owner, row } = await withTwoPullRequests();
     await owner.db.insert("threads", {
@@ -179,21 +191,23 @@ describe("several pull requests on one thread", () => {
   it("follows GitHub when a pull request closes or reopens, even with autopilot off", async () => {
     const { owner, server, row, more } = await withTwoPullRequests();
     await toggled(owner, { threadId: "thread-1", pullRequestKey: KEY_8, enabled: false });
-    const change = (number: number, state: "open" | "closed") => handlerOf(recordPullRequestState)(server, { repository: "Acme/App", number, state });
+    const change = (number: number, state: "open" | "closed") => handlerOf(recordPullRequestState)(server, { repository: "Acme/App", number, state, ...(state === "closed" ? { headSha: `head-${number}` } : {}) });
     await change(8, "closed");
     await change(7, "closed");
     expect(more()[0]).toMatchObject({ state: "closed" });
     expect(row("thread-1")).toMatchObject({ pullRequest: { state: "closed" }, morePullRequests: { open: 0 } });
+    expect(await handlerOf(finishedHeadsInternal)(owner, { threadId: "thread-1" })).toEqual(["head-7", "head-8"]);
     await change(8, "open");
+    expect(await handlerOf(finishedHeadsInternal)(owner, { threadId: "thread-1" })).toEqual(["head-7"]);
     expect(row("thread-1")).toMatchObject({ morePullRequests: { open: 1 } });
     await expect(handlerOf(recordPullRequestState)(owner, { repository: "acme/app", number: 8, state: "closed" })).rejects.toThrow();
   });
 
   it("lists the merged heads of every pull request, so their commits do not count as unpushed", async () => {
     const { owner, row, more } = await withTwoPullRequests();
-    row("thread-1").pullRequest = { number: 7, url: "u7", branch: "first", state: "merged", mergedSha: "a1" };
-    Object.assign(more()[0]!, { state: "merged", mergedSha: "b1" });
-    expect(await handlerOf(mergedHeadsInternal)(owner, { threadId: "thread-1" })).toEqual(["a1", "b1"]);
+    row("thread-1").pullRequest = { number: 7, url: "u7", branch: "first", state: "merged", finalSha: "a1" };
+    Object.assign(more()[0]!, { state: "merged", finalSha: "b1" });
+    expect(await handlerOf(finishedHeadsInternal)(owner, { threadId: "thread-1" })).toEqual(["a1", "b1"]);
   });
 
   it("still hands back another pull request's wake when the user stops an automatic run", async () => {

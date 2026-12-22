@@ -40,7 +40,7 @@ function setup(
       return { project: { ...project, ...options.project }, thread: { ...thread, ...worktree, threadId, ...options.threads?.[threadId] }, sandboxBackend: options.backend ?? "boat" };
     }
     if (name === "threads:forkSourceMachineInternal") return options.forkSource ?? null;
-    if (name === "threads:mergedHeadsInternal") return [];
+    if (name === "threads:finishedHeadsInternal") return [];
     if (name === "threads:reserveWorktreeInternal") return options.reservation ?? { acquired: true };
     if (name === "threads:recordThreadMachineInternal") return options.recorded ?? true;
     return true;

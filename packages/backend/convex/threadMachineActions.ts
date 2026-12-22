@@ -73,7 +73,7 @@ const mergedMachineArgs = v.object({
   threadId: v.string(),
   sandboxId: v.string(),
   headSha: v.string(),
-  mergedShas: v.optional(v.array(v.string())),
+  finishedShas: v.optional(v.array(v.string())),
   mergedAt: v.number(),
   retryUntil: v.number(),
 });
@@ -81,10 +81,10 @@ const mergedMachineArgs = v.object({
 export const cleanupMergedThreadMachine = Effect.fn("cleanupMergedThreadMachine")(function* (
   args: Infer<typeof mergedMachineArgs>,
 ): Effect.fn.Return<null, ConvexFailure, ActionContext | BoatOAuth | ThreadWorkspaces> {
-  const { authorId, projectId, threadId, sandboxId, headSha, mergedShas = [], mergedAt, retryUntil } = args;
+  const { authorId, projectId, threadId, sandboxId, headSha, finishedShas = [], mergedAt, retryUntil } = args;
   if (!(yield* runQuery(internal.threads.isMergedMachineUnusedInternal, { threadId, sandboxId, mergedAt }))) return null;
   yield* ThreadWorkspaces.use((workspaces) =>
-    workspaces.deleteMerged({ authorId, projectId, threadId }, { sandboxId, headShas: [...new Set([headSha, ...mergedShas])] })).pipe(
+    workspaces.deleteMerged({ authorId, projectId, threadId }, { sandboxId, headShas: [...new Set([headSha, ...finishedShas])] })).pipe(
     asSandboxOwner(authorId),
     Effect.catch((error) => Effect.gen(function* () {
       if (error instanceof ClientError && error.code === "THREAD_WORKTREE_DIRTY") return;

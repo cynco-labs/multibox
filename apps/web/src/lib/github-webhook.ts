@@ -13,6 +13,7 @@ export interface MergedPullRequest extends GithubWebhookTarget {
 
 export interface PullRequestStateChange extends GithubWebhookTarget {
   readonly state: "open" | "closed";
+  readonly headSha?: string;
 }
 
 const SIGNATURE_PREFIX = "sha256=";
@@ -101,8 +102,8 @@ function mergedPullRequest(event: string, repository: string, payload: typeof Pa
 function pullRequestStateChange(event: string, repository: string, payload: typeof Payload.Type): PullRequestStateChange | undefined {
   const { action, pull_request: pullRequest } = payload;
   if (event !== "pull_request" || !pullRequest || pullRequest.merged_at) return undefined;
-  const { number } = pullRequest;
-  if (action === "closed") return { repository, number, state: "closed" };
+  const { number, head } = pullRequest;
+  if (action === "closed") return { repository, number, state: "closed", ...(head ? { headSha: head.sha } : {}) };
   return action === "reopened" ? { repository, number, state: "open" } : undefined;
 }
 

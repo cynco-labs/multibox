@@ -10,7 +10,7 @@ export const threadPullRequestValidator = v.object({
   url: v.string(),
   branch: v.string(),
   state: v.optional(pullRequestStateValidator),
-  mergedSha: v.optional(v.string()),
+  finalSha: v.optional(v.string()),
   imported: v.optional(v.object({
     title: v.string(),
     state: pullRequestStateValidator,

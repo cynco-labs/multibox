@@ -42,7 +42,7 @@ import {
   isOwnBranch,
   linkPullRequest,
   markPullRequestState,
-  mergedHeads,
+  finishedHeads,
   otherAutopilots,
 } from "./lib/threadPullRequests";
 import { currentIdentity, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler, withMutationCtx } from "./lib/functions";
@@ -706,12 +706,12 @@ export const listIdleThreadMachinesInternal = internalQuery({
   })),
 });
 
-export const mergedHeadsInternal = internalQuery({
+export const finishedHeadsInternal = internalQuery({
   args: { threadId: v.string() },
   returns: v.array(v.string()),
   handler: (ctx, args) => runQueryHandler(ctx, Effect.gen(function* () {
     const thread = yield* machineThreadRow(args.threadId);
-    return thread ? yield* mergedHeads(thread) : [];
+    return thread ? yield* finishedHeads(thread) : [];
   })),
 });
 
@@ -725,12 +725,12 @@ const threadsOnRepositoryPullRequest = Effect.fnUntraced(function* (repository: 
 });
 
 export const recordPullRequestState = mutation({
-  args: { repository: v.string(), number: v.number(), state: v.union(v.literal("open"), v.literal("closed")) },
+  args: { repository: v.string(), number: v.number(), state: v.union(v.literal("open"), v.literal("closed")), headSha: v.optional(v.string()) },
   returns: v.null(),
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     yield* requireServer;
     for (const thread of yield* threadsOnRepositoryPullRequest(args.repository, args.number)) {
-      yield* markPullRequestState(thread, args.number, { state: args.state });
+      yield* markPullRequestState(thread, args.number, { state: args.state, finalSha: args.headSha });
     }
     return null;
   })),
@@ -745,14 +745,14 @@ export const deleteMergedPullRequestMachines = mutation({
     const threads = yield* threadsOnRepositoryPullRequest(repository, number);
     const retryUntil = (yield* Clock.currentTimeMillis) + MERGED_MACHINE_RETRY_MS;
     for (const matched of threads) {
-      yield* markPullRequestState(matched, number, { state: "merged", mergedSha: headSha });
+      yield* markPullRequestState(matched, number, { state: "merged", finalSha: headSha });
       const latest = yield* dbRead((db) => db.get(matched._id));
       if (!latest || hasOpenPullRequest(latest)) continue;
       const { authorId, projectId, threadId, sandboxId } = latest;
       if (!sandboxId || !hasOwnMachine(latest)) continue;
-      const mergedShas = yield* mergedHeads(latest);
+      const finishedShas = yield* finishedHeads(latest);
       yield* withMutationCtx((ctx): Promise<unknown> => ctx.scheduler.runAfter(0, internal.threadMachineActions.deleteMergedThreadMachine, {
-        authorId, projectId, threadId, sandboxId, headSha, mergedShas, mergedAt, retryUntil,
+        authorId, projectId, threadId, sandboxId, headSha, finishedShas, mergedAt, retryUntil,
       }));
     }
     return null;

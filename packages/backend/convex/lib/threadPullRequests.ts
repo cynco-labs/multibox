@@ -15,7 +15,7 @@ export const threadPullRequestRowFields = {
   title: v.optional(v.string()),
   branch: v.string(),
   state: pullRequestStateValidator,
-  mergedSha: v.optional(v.string()),
+  finalSha: v.optional(v.string()),
   pushedAt: v.number(),
   autopilot: autopilotStateValidator,
   createdAt: v.number(),
@@ -94,10 +94,10 @@ export const otherAutopilots = (thread: Thread) =>
   Effect.map(morePullRequestsOf(thread), (rows) => rows.map(({ autopilot }) => autopilot));
 
 export const resetAutomaticTurns = Effect.fnUntraced(function* (thread: Thread, now: number) {
-  const spent = (yield* morePullRequestsOf(thread)).filter(({ autopilot }) => autopilot.automaticTurns > 0 || autopilot.needsUser);
+  const spent = (yield* morePullRequestsOf(thread)).filter(({ autopilot }) => autopilot.automaticTurns > 0 || autopilot.needsUser || autopilot.returnBranch);
   if (spent.length === 0) return;
   for (const row of spent) {
-    yield* dbWrite((db) => db.patch(row._id, { autopilot: { ...row.autopilot, automaticTurns: 0, needsUser: undefined, updatedAt: now } }));
+    yield* dbWrite((db) => db.patch(row._id, { autopilot: { ...row.autopilot, automaticTurns: 0, needsUser: undefined, returnBranch: undefined, updatedAt: now } }));
   }
   yield* summarizeMorePullRequests(thread.threadId);
 });
@@ -138,7 +138,7 @@ const keepReplacedPullRequest = Effect.fnUntraced(function* (thread: Thread, rep
     title: pullRequest.imported?.title ?? observedPullRequest(thread)?.title,
     branch: pullRequest.branch,
     state: observed === "merged" ? "merged" : "closed",
-    mergedSha: pullRequest.mergedSha,
+    finalSha: pullRequest.finalSha,
     pushedAt: now,
     autopilot: { ...autopilot, pendingWake: undefined, needsUser: undefined },
     createdAt: now,
@@ -222,7 +222,7 @@ export const linkPullRequest = Effect.fnUntraced(function* (
 export const markPullRequestState = Effect.fnUntraced(function* (
   thread: Thread,
   number: number,
-  change: { readonly state: PullRequestState; readonly mergedSha?: string },
+  change: { readonly state: PullRequestState; readonly finalSha?: string | undefined },
 ) {
   if (thread.pullRequest?.number === number) {
     const pullRequest = { ...thread.pullRequest, ...change };
@@ -235,5 +235,5 @@ export const markPullRequestState = Effect.fnUntraced(function* (
   }
 });
 
-export const mergedHeads = (thread: Thread) =>
-  Effect.map(morePullRequestsOf(thread), (rows) => [thread.pullRequest, ...rows].flatMap((merged) => merged?.mergedSha ?? []));
+export const finishedHeads = (thread: Thread) =>
+  Effect.map(morePullRequestsOf(thread), (rows) => [thread.pullRequest, ...rows].flatMap((pullRequest) => pullRequest?.finalSha ?? []));

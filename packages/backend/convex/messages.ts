@@ -713,7 +713,7 @@ export const createTurn = mutation({
 
     yield* dbWrite((db) => db.patch(thread._id, {
       ...(thread.autopilot && fromUser
-        ? { autopilot: { ...thread.autopilot, automaticTurns: 0, needsUser: undefined, updatedAt: now } }
+        ? { autopilot: { ...thread.autopilot, automaticTurns: 0, needsUser: undefined, returnBranch: undefined, updatedAt: now } }
         : {}),
       ...(thread.pilot && fromUser ? { pilot: { ...thread.pilot, automaticTurns: 0, archivedAt: undefined } } : {}),
       ...(thread.pilot && crewReport
@@ -734,7 +734,7 @@ export const createTurn = mutation({
       yield* saveAutopilot(thread, woken, {
         ...woken.state,
         automaticAssistantMessageId: args.assistantMessageId,
-        returnBranch: automatic.returnBranch,
+        returnBranch: automatic.returnBranch ?? woken.state.returnBranch,
         feedbackCursor: automatic.feedbackCursor ?? woken.state.feedbackCursor,
         updatedAt: now,
       });

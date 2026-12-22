@@ -9,7 +9,7 @@ import { Effect } from "effect";
 import { asOwner } from "#/lib/autopilot-server";
 import { triggerAutopilotForPullRequest } from "#/lib/autopilot-trigger";
 import { ConvexServer } from "#/lib/convex-server";
-import { GithubApi } from "#/lib/github-api";
+import { GithubApi, openedBy } from "#/lib/github-api";
 import { currentUserGithubToken } from "#/lib/github-oauth-server";
 import { WorkOSSession } from "#/lib/workos-session";
 
@@ -52,18 +52,18 @@ export const linkPushedPullRequests = Effect.fn("linkPushedPullRequests")(functi
   if (!project) return;
   const github = yield* GithubApi;
   const token = yield* currentUserGithubToken;
-  const opened = yield* Effect.forEach(unlinked.slice(0, MAX_LOOKUPS), ({ branch, pushedAt }) =>
+  const found = yield* Effect.forEach(unlinked.slice(0, MAX_LOOKUPS), ({ branch, pushedAt }) =>
     Effect.map(
       github.pullRequestForBranch(token, project.repoOwner, project.repoName, branch, { state: "open" }),
-      (pull) => pull ? [{ author: pull.user, linked: { number: pull.number, url: pull.htmlUrl, title: pull.title, branch, pushedAt } }] : [],
+      (pull) => pull ? [{ pull, linked: { number: pull.number, url: pull.htmlUrl, title: pull.title, branch, pushedAt } }] : [],
     ), { concurrency: 4 });
-  const pulls = opened.flat();
+  const pulls = found.flat();
   if (pulls.length === 0) return;
   const { user } = yield* WorkOSSession.use((session) => session.requireAuth);
   const { username } = yield* github.userIdentity(user, token);
-  const own = pulls.filter(({ author }) => author.toLowerCase() === username.toLowerCase());
-  yield* Effect.forEach(own, ({ linked: pull }) => Effect.gen(function* () {
-    const linked = yield* convex.mutation(api.threadPullRequests.link, { threadId: thread.threadId, ...pull });
+  const own = pulls.filter(({ pull }) => openedBy(pull, username));
+  yield* Effect.forEach(own, ({ linked: opened }) => Effect.gen(function* () {
+    const linked = yield* convex.mutation(api.threadPullRequests.link, { threadId: thread.threadId, ...opened });
     if (!linked?.added) return;
     yield* Effect.tryPromise(() => triggerAutopilotForPullRequest(parsePullRequestKey(linked.key), `linked-${thread.threadId}`));
   }), { discard: true });

@@ -229,7 +229,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
     const deleteMachine = Effect.fnUntraced(function* (
       key: ThreadKey,
       { project, thread }: { project: Doc<"projects">; thread: Doc<"threads"> },
-      { mergedShas, keepStashes }: { mergedShas: readonly string[]; keepStashes: boolean },
+      { finishedShas, keepStashes }: { finishedShas: readonly string[]; keepStashes: boolean },
     ) {
       const target = thread.sandboxId ? { sandboxId: thread.sandboxId } : undefined;
       const claim = { threadId: key.threadId, sandboxId: thread.sandboxId, attemptId: crypto.randomUUID() };
@@ -249,7 +249,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
               "HEAD --branches",
               ...(keepStashes ? ["--glob='refs/stas[h]'"] : []),
               "--not --remotes --ignore-missing",
-              ...mergedShas.map(shellQuote),
+              ...finishedShas.map(shellQuote),
             ].join(" ");
             const unpushed = yield* runGit(session, `git -C ${repository} rev-list --count ${commits}`);
             return sandboxCommandText(unpushed) !== "0";
@@ -269,8 +269,8 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
     const cleanup = Effect.fn("ThreadWorkspaces.cleanup")(function* (key: ThreadKey) {
       const context = yield* worktreeContext(key);
       if (!hasOwnMachine(context.thread)) return { removed: false, branchPreserved: true };
-      const mergedShas = yield* runQuery(internal.threads.mergedHeadsInternal, { threadId: key.threadId });
-      yield* deleteMachine(key, context, { mergedShas, keepStashes: false });
+      const finishedShas = yield* runQuery(internal.threads.finishedHeadsInternal, { threadId: key.threadId });
+      yield* deleteMachine(key, context, { finishedShas, keepStashes: false });
       yield* runMutation(internal.threads.markWorktreeCleanedInternal, { authorId: key.authorId, threadId: key.threadId });
       return { removed: true, branchPreserved: false };
     });
@@ -282,7 +282,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
       const context = yield* worktreeContext(key);
       const { thread } = context;
       if (!hasOwnMachine(thread) || thread.sandboxId !== sandboxId || thread.worktreeStatus !== "ready") return;
-      const attemptId = yield* deleteMachine(key, context, { mergedShas: headShas, keepStashes: true });
+      const attemptId = yield* deleteMachine(key, context, { finishedShas: headShas, keepStashes: true });
       yield* runMutation(internal.threads.markThreadMachineDeletedInternal, { threadId: key.threadId, sandboxId, attemptId });
     });
 

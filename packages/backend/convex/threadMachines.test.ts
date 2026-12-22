@@ -326,7 +326,7 @@ describe("machines of merged pull requests", () => {
     await merge(8, "second-head");
     expect(runAfter).not.toHaveBeenCalled();
     await merge(7, "first-head");
-    expect(runAfter.mock.calls.map(([, , args]) => args.mergedShas)).toEqual([["first-head", "second-head"]]);
+    expect(runAfter.mock.calls.map(([, , args]) => args.finishedShas)).toEqual([["first-head", "second-head"]]);
   });
 
   it("counts a machine as unused until someone messages the thread after the merge", async () => {
