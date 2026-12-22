@@ -54,7 +54,12 @@ Once, with the Expo account that will own the app:
 2. `npx eas-cli credentials` in `apps/mobile` to let EAS manage
    the iOS signing certificate and provisioning profile with your Apple
    Developer account, and to upload a Google Play service account key.
-3. Create an Expo access token and save it as the `EXPO_TOKEN` secret of the
+3. In the same `credentials` command, let EAS create an Apple push key, and
+   upload a Firebase service account key for Android push (FCM V1). The
+   `google-services.json` of that Firebase app goes in `apps/mobile`, named by
+   `android.googleServicesFile` in `app.config.ts`. Without the project id and
+   these keys, **Settings → Notifications** cannot be turned on.
+4. Create an Expo access token and save it as the `EXPO_TOKEN` secret of the
    `production` GitHub environment.
 
 Then run the `mobile` workflow from the Actions tab. It builds the chosen

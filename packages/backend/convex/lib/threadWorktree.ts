@@ -39,6 +39,7 @@ export interface ProjectBranchMetadata {
 }
 
 export const MAX_BRANCH_LENGTH = 120;
+const LEGACY_BRANCH_PREFIX = "multibox/";
 const MAX_SLUG_LENGTH = 72;
 
 function safeIdentifier(value: string, fallback: string) {
@@ -61,13 +62,14 @@ function threadBranchSuffix(threadId: string) {
 export function createThreadFeatureBranch(title: string, threadId: string) {
   const slug = safeIdentifier(title, "thread");
   const suffix = threadBranchSuffix(threadId);
-  const availableSlugLength = Math.max(1, MAX_BRANCH_LENGTH - "multibox//-".length - suffix.length);
+  const availableSlugLength = Math.max(1, MAX_BRANCH_LENGTH - "kael//-".length - suffix.length);
   const trimmedSlug = slug.slice(0, availableSlugLength).replace(/-+$/g, "") || "thread";
   return `kael/${trimmedSlug}-${suffix}`;
 }
 
 export function isTemporaryThreadFeatureBranch(branch: string | undefined, threadId: string) {
-  return branch === createThreadFeatureBranch(DEFAULT_THREAD_TITLE, threadId);
+  const temporary = createThreadFeatureBranch(DEFAULT_THREAD_TITLE, threadId);
+  return branch === temporary || branch === temporary.replace(/^kael\//, LEGACY_BRANCH_PREFIX);
 }
 
 export const SEMANTIC_BRANCH_PREFIXES = ["feat", "fix", "refactor", "perf", "docs", "test", "chore", "build", "ci", "style"] as const;
@@ -89,7 +91,7 @@ export function createGeneratedFeatureBranch(value: string, naming: BranchNaming
     const branch = parts.map((part) => safeIdentifier(part, "")).filter(Boolean).join("/").slice(0, MAX_BRANCH_LENGTH).replace(/[-/]+$/g, "");
     if (branch) return branch;
   }
-  return prefixedBranch("multibox", rest.length > 0 && /^(?:multibox|feature|feat|fix|chore)$/i.test(first) ? rest : parts);
+  return prefixedBranch("kael", rest.length > 0 && /^(?:kael|multibox|feature|feat|fix|chore)$/i.test(first) ? rest : parts);
 }
 
 export function resolveAvailableThreadFeatureBranch(

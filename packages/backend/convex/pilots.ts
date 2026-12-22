@@ -5,6 +5,7 @@ import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 
 import { internalMutation, mutation, query } from "./_generated/server";
+import { raiseAlert } from "./lib/alerts";
 import { findOwnedThread, identityOrganizationId, requireOwnedProject, requireOwnedThread } from "./lib/auth";
 import { deleteDriveData, driveFile, pilotDrive } from "./lib/drive";
 import { ClientError } from "./lib/errors";
@@ -271,6 +272,7 @@ export const setNeedsYouInternal = internalMutation({
     if ((digest?.r2Key ?? null) !== args.digestKey) return null;
     if (pilot && (pilot.pilot.needsYou ?? 0) !== args.needsYou) {
       yield* dbWrite((db) => db.patch(pilot._id, { pilot: { ...pilot.pilot, needsYou: args.needsYou } }));
+      if (args.needsYou > (pilot.pilot.needsYou ?? 0) && !pilot.pilot.archivedAt) yield* raiseAlert(pilot, "needs_you");
     }
     return null;
   })),

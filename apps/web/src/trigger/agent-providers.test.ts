@@ -187,7 +187,7 @@ function services(session: SandboxSession, rows: unknown[]) {
         convexCalls.push({ name, args });
         if (name === "drive:agentMount") return Effect.fail(new AgentConvexError({ message: "no Drive in this test" })) as never;
         if (name === "messages:patchAssistantFromAgent") return Effect.succeed({ status: "saved", pieces: [], flushed: 0 }) as never;
-        if (name === "threads:markRunFinishedFromAgent" || name === "threads:recordAgentRunIssueFromAgent") return Effect.succeed({ autopilot: null, wake: [] }) as never;
+        if (name === "threads:markRunFinishedFromAgent" || name === "threads:recordAgentRunIssueFromAgent") return Effect.succeed({ autopilot: null, wake: [], queue: null }) as never;
         return Effect.succeed(name === "messages:listThreadFromAgent" ? { threadId: "thread-1", title: "Widget", older: false, messages: rows } : null) as never;
       },
     })),

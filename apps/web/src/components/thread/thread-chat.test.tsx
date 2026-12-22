@@ -22,6 +22,12 @@ const mocks = vi.hoisted(() => ({
   staleChunkReloadPending: false,
   getAccessToken: vi.fn().mockResolvedValue("test-token"),
   mutation: vi.fn(),
+  savedPrompts: undefined as undefined | Array<{ promptId: string; text: string; files: unknown[]; contexts: unknown[]; error?: string }>,
+  queueMutations: {
+    "promptQueue:enqueue": vi.fn(),
+    "promptQueue:remove": vi.fn(),
+    "promptQueue:moveToFront": vi.fn(),
+  } as Record<string, ReturnType<typeof vi.fn>>,
   composerText: "Follow up",
   composerFiles: [] as unknown[],
   resolveImages: vi.fn(async (files: unknown[]) => files),
@@ -44,7 +50,17 @@ vi.mock("#/lib/stale-chunk-reload", () => ({ reloadForStaleChunk: mocks.reloadFo
 vi.mock("@workos/authkit-tanstack-react-start/client", () => ({
   useAccessToken: () => ({ getAccessToken: mocks.getAccessToken }),
 }));
-vi.mock("convex/react", () => ({ useMutation: () => mocks.mutation, useQuery: () => undefined }));
+vi.mock("convex/react", async () => {
+  const { getFunctionName } = await import("convex/server");
+  return {
+    useMutation: (ref: Parameters<typeof getFunctionName>[0]) => {
+      const name = getFunctionName(ref);
+      return mocks.queueMutations[name] ?? mocks.mutation;
+    },
+    useQuery: (ref: Parameters<typeof getFunctionName>[0]) =>
+      getFunctionName(ref) === "promptQueue:list" ? mocks.savedPrompts : undefined,
+  };
+});
 vi.mock("#/lib/user-preferences", () => ({
   useUserPreferences: () => ({ preferences: mocks.keyBehaviors, loaded: true, update: vi.fn() }),
 }));
@@ -141,6 +157,11 @@ beforeEach(() => {
   mocks.chat.messages = [];
   mocks.composerText = "Follow up";
   mocks.composerFiles = [];
+  mocks.savedPrompts = undefined;
+  window.localStorage.clear();
+  mocks.queueMutations["promptQueue:enqueue"]!.mockResolvedValue(false);
+  mocks.queueMutations["promptQueue:remove"]!.mockResolvedValue(true);
+  mocks.queueMutations["promptQueue:moveToFront"]!.mockResolvedValue(true);
   mocks.keyBehaviors = { enterBehavior: "queue", modEnterBehavior: "interrupt", altEnterBehavior: "queue" };
   mocks.chat.sendMessage = vi.fn().mockResolvedValue(undefined);
   mocks.pullRequestChecks.data = undefined;
@@ -268,6 +289,96 @@ describe("ThreadChat follow-ups while the agent runs", () => {
     await act(async () => finishUpload([image]));
     expect(mocks.chat.sendMessage).not.toHaveBeenCalled();
     expect(mocks.composer.attachments.restore).toHaveBeenCalledWith([image]);
+  });
+
+  const saved = (promptId: string, text: string, error?: string) =>
+    ({ promptId, text, files: [], contexts: [], ...(error ? { error } : {}) });
+
+  it("saves a follow-up to the thread's queue while a run is active, so it survives closing the tab", async () => {
+    const enqueue = mocks.queueMutations["promptQueue:enqueue"]!.mockResolvedValue(true);
+    render(<ThreadChat {...props} currentRunId="run-1" />);
+    await pressEnter();
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ threadId: "thread-1", text: "Follow up", files: [], contexts: [] }));
+    expect(mocks.chat.sendMessage).not.toHaveBeenCalled();
+    expect(mocks.chat.stop).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
+  });
+
+  it("saves an interrupting message to the front before it stops the run", async () => {
+    const order: string[] = [];
+    mocks.queueMutations["promptQueue:enqueue"]!.mockImplementation(async ({ first }: { first?: boolean }) => {
+      order.push(`saved first: ${first}`);
+      return true;
+    });
+    mocks.chat.stop.mockImplementation(() => void order.push("stopped"));
+    render(<ThreadChat {...props} currentRunId="run-1" />);
+    await pressEnter({ metaKey: true });
+    expect(order).toEqual(["saved first: true", "stopped"]);
+  });
+
+  it("lets the run go on when an interrupting message could not be saved", async () => {
+    mocks.queueMutations["promptQueue:enqueue"]!.mockRejectedValue(new Error("full"));
+    render(<ThreadChat {...props} currentRunId="run-1" />);
+    await pressEnter({ metaKey: true });
+    expect(queuedText()).toContain("Couldn't send");
+    expect(mocks.chat.stop).not.toHaveBeenCalled();
+  });
+
+  it("keeps Send now ahead of another message the server is about to send", async () => {
+    const enqueue = mocks.queueMutations["promptQueue:enqueue"]!.mockResolvedValue(true);
+    mocks.savedPrompts = [saved("p1", "First"), saved("p2", "Second")];
+    render(<ThreadChat {...props} />);
+    await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Send queued message now" })[1]!));
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ promptId: "p2", first: true }));
+  });
+
+  it("sends a follow-up itself when the run ended before the queue could take it", async () => {
+    const { rerender } = render(<ThreadChat {...props} currentRunId="run-1" />);
+    await pressEnter();
+    expect(queuedText()).toContain("Follow up");
+    await act(async () => rerender(<ThreadChat {...props} />));
+    expect(mocks.chat.sendMessage).toHaveBeenCalledExactlyOnceWith({ text: "Follow up" });
+    expect(mocks.queueMutations["promptQueue:enqueue"]).toHaveBeenCalledOnce();
+  });
+
+  it("leaves saved messages to the server, and queues behind one that is being sent", async () => {
+    const enqueue = mocks.queueMutations["promptQueue:enqueue"]!.mockResolvedValue(true);
+    mocks.savedPrompts = [saved("p1", "Saved earlier")];
+    render(<ThreadChat {...props} />);
+    await act(async () => {});
+    expect(queuedText()).toContain("Saved earlier");
+    expect(queuedText()).toContain("Sending…");
+    await pressEnter();
+    expect(enqueue).toHaveBeenCalledOnce();
+    expect(mocks.chat.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("shows why a saved message could not be sent, and Send now sends it from here", async () => {
+    mocks.savedPrompts = [saved("p1", "Saved earlier", "Connect a model provider")];
+    render(<ThreadChat {...props} />);
+    expect(queuedText()).toContain("Connect a model provider");
+    expect(queuedText()).toContain("Couldn't send");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send queued message now" })));
+    expect(mocks.queueMutations["promptQueue:remove"]).toHaveBeenCalledWith({ threadId: "thread-1", promptId: "p1" });
+    expect(mocks.chat.sendMessage).toHaveBeenCalledExactlyOnceWith({ text: "Saved earlier" });
+  });
+
+  it("does not send or restore a saved message that was already sent", async () => {
+    mocks.queueMutations["promptQueue:remove"]!.mockResolvedValue(false);
+    mocks.savedPrompts = [saved("p1", "Saved earlier")];
+    render(<ThreadChat {...props} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send queued message now" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Edit queued message" })));
+    expect(mocks.chat.sendMessage).not.toHaveBeenCalled();
+    expect(mocks.composer.textInput.setInput).not.toHaveBeenCalled();
+  });
+
+  it("moves a saved message to the front and stops the run on Send now", async () => {
+    mocks.savedPrompts = [saved("p1", "First"), saved("p2", "Second")];
+    render(<ThreadChat {...props} currentRunId="run-1" />);
+    await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Send queued message now" })[1]!));
+    expect(mocks.queueMutations["promptQueue:moveToFront"]).toHaveBeenCalledWith({ threadId: "thread-1", promptId: "p2" });
+    expect(mocks.chat.stop).toHaveBeenCalledOnce();
   });
 
   it("loads the changes panel on first open and keeps it mounted when closed", async () => {

@@ -90,7 +90,7 @@ describe("nameThread", () => {
   it.effect("names the thread and its branch with one model call, without the machine, while it is still being prepared", () => {
     const naming = setup({});
     return Effect.gen(function* () {
-      expect(yield* naming.name).toEqual({ title: "Speed up dashboard loading", updated: true, branch: "multibox/faster-dashboard" });
+      expect(yield* naming.name).toEqual({ title: "Speed up dashboard loading", updated: true, branch: "kael/faster-dashboard" });
       expect(generateHarnessText).toHaveBeenCalledTimes(1);
       expect(naming.commands).toEqual([]);
     });
@@ -99,7 +99,7 @@ describe("nameThread", () => {
   it.effect("renames the checked-out branch with the same model call when the machine is ready first", () => {
     const naming = setup({}, { readyOnceTitled: true });
     return Effect.gen(function* () {
-      expect(yield* naming.name).toMatchObject({ branch: "multibox/faster-dashboard" });
+      expect(yield* naming.name).toMatchObject({ branch: "kael/faster-dashboard" });
       expect(generateHarnessText).toHaveBeenCalledTimes(1);
       expect(naming.calls).not.toContain("threads:claimFeatureBranchBeforeCheckout");
       expect(naming.commands.some((command) => command.includes("branch -m"))).toBe(true);
@@ -109,7 +109,7 @@ describe("nameThread", () => {
   it.effect("names a leftover temporary branch from the title it already has, without a model call", () => {
     const naming = setup({ ...checkedOut, title: "Speed up dashboard loading" });
     return Effect.gen(function* () {
-      expect(yield* naming.name).toMatchObject({ updated: false, branch: "multibox/speed-up-dashboard-loading" });
+      expect(yield* naming.name).toMatchObject({ updated: false, branch: "kael/speed-up-dashboard-loading" });
       expect(generateHarnessText).not.toHaveBeenCalled();
     });
   });

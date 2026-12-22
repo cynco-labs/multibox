@@ -87,7 +87,7 @@ import { deleteThreadWithCleanup } from "#/lib/delete-thread";
 import { fetchJson } from "#/lib/fetch-json";
 import { formatRelativeTime } from "@kael/shared/relative-time";
 import { threadApi } from "@kael/shared/web-api";
-import { isThreadSettled, mergeThreadLists } from "@kael/shared/thread-settled";
+import { isThreadSettled, mergeThreadLists, withSearchMatches } from "@kael/shared/thread-settled";
 import type { PullRequestSignal, ThreadActivity } from "@kael/backend/convex/lib/threadListRow";
 import { sidebarSettledBefore } from "#/lib/sidebar-threads";
 import { prefetchThread } from "#/lib/thread-messages-query";
@@ -116,7 +116,7 @@ const MOBILE_PREFETCH_THREADS = 10;
 const THREAD_MENU_ITEM = "gap-2.5 rounded-md px-2 py-1.5 text-[13px]";
 const THREAD_MENU_ICON = "size-4 text-muted-foreground";
 
-export type WorkspaceThread = FunctionReturnType<typeof api.threads.listForSidebar>[number];
+export type WorkspaceThread = FunctionReturnType<typeof api.threads.listForSidebar>[number] & { match?: string };
 export type WorkspaceProject = FunctionReturnType<typeof api.projects.list>[number];
 
 const sidebarIconButtonClassName = "inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] text-sidebar-foreground/60 transition hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/50 disabled:cursor-not-allowed disabled:opacity-35";
@@ -506,6 +506,7 @@ type ThreadRowLayoutProps = Pick<ThreadRowProps, "thread" | "hoverCard" | "activ
 };
 
 function ThreadRowItem({ thread, hoverCard, children }: Pick<ThreadRowProps, "thread" | "hoverCard"> & { children: ReactNode }) {
+  const { match } = thread;
   return (
     <HoverCardTrigger
       handle={hoverCard}
@@ -517,6 +518,9 @@ function ThreadRowItem({ thread, hoverCard, children }: Pick<ThreadRowProps, "th
       className="group/thread relative list-none"
     >
       {children}
+      {match ? (
+        <p className="pointer-events-none truncate px-2.5 pb-1.5 text-[11.5px] text-sidebar-foreground/50">{match}</p>
+      ) : null}
     </HoverCardTrigger>
   );
 }
@@ -1301,7 +1305,7 @@ export function WorkspaceSidebar({
   const serverSearch = useDeferredValue((paletteOpen ? paletteQuery : searchQuery).trim());
   const searchResults = useQuery(api.threads.searchForSidebar, isAuthenticated && serverSearch ? { search: serverSearch } : "skip");
   const threads = useMemo(
-    () => liveThreads && mergeThreadLists([liveThreads, settledPages.results, searchResults]),
+    () => liveThreads && withSearchMatches(mergeThreadLists([liveThreads, settledPages.results, searchResults]), searchResults),
     [liveThreads, searchResults, settledPages.results],
   );
   const moreSettled = !searchQuery.trim() && settledPages.status !== "Exhausted";
@@ -1889,6 +1893,7 @@ export function WorkspaceSidebar({
         threads={(threads ?? []).map((thread) => ({
           threadId: thread.threadId,
           title: thread.title,
+          match: thread.match,
           projectLabel: projectName(projectsById.get(thread.projectId)?.repoFullName ?? "Project"),
         }))}
         onOpenThread={(threadId) => {

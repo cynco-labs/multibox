@@ -18,6 +18,7 @@ import { useTheme } from "next-themes";
 import { UserAvatar } from "#/components/auth/user-avatar";
 import type { SettingsTab } from "#/components/settings/settings-tab";
 import { MODE_OPTIONS } from "#/lib/palette";
+import { signOutOfApp } from "#/lib/sign-out";
 
 const ITEM = "gap-2.5 rounded-md px-2 py-1.5 text-[13px]";
 const ICON = "size-4 text-muted-foreground";
@@ -81,7 +82,7 @@ export function WorkOSUserButton({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator className={SEPARATOR} />
-        <DropdownMenuItem className={ITEM} variant="destructive" onClick={() => void signOut({ returnTo: window.location.origin })}>
+        <DropdownMenuItem className={ITEM} variant="destructive" onClick={() => signOutOfApp(signOut)}>
           <LogOut aria-hidden="true" />
           Sign out
         </DropdownMenuItem>

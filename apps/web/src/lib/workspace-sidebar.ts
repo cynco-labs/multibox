@@ -16,6 +16,12 @@ export interface SidebarThreadRecord {
   snoozedUntil?: number;
   settledOverride?: "settled" | "active";
   pullRequest?: { imported?: { state: "open" | "closed" | "merged" } };
+  match?: string;
+}
+
+export function threadMatchesSearch(thread: Pick<SidebarThreadRecord, "threadId" | "title" | "match">, search: string) {
+  const query = search.trim().toLocaleLowerCase();
+  return !query || Boolean(thread.match) || `${thread.title ?? ""} ${thread.threadId}`.toLocaleLowerCase().includes(query);
 }
 
 export function partitionSidebarThreads<T extends SidebarThreadRecord>(
@@ -25,13 +31,7 @@ export function partitionSidebarThreads<T extends SidebarThreadRecord>(
     now?: number;
   },
 ): { pinned: T[]; active: T[]; snoozed: T[]; settled: T[] } {
-  const normalizedSearch = options.search.trim().toLocaleLowerCase();
-  const visible = threads.filter((thread) => {
-    if (!normalizedSearch) return true;
-    return `${thread.title ?? ""} ${thread.threadId}`
-      .toLocaleLowerCase()
-      .includes(normalizedSearch);
-  });
+  const visible = threads.filter((thread) => threadMatchesSearch(thread, options.search));
   const active: T[] = [];
   const pinned: T[] = [];
   const snoozed: T[] = [];

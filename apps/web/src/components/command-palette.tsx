@@ -13,6 +13,7 @@ import { useState, type KeyboardEvent } from "react";
 export type CommandPaletteThread = {
   threadId: string;
   title?: string;
+  match?: string;
   projectLabel: string;
 };
 
@@ -103,11 +104,20 @@ export function CommandPalette({
                   <CommandItem
                     key={thread.threadId}
                     value={`thread:${thread.threadId}`}
-                    keywords={[thread.title ?? "Untitled thread", thread.projectLabel]}
+                    keywords={[
+                      thread.title ?? "Untitled thread",
+                      thread.projectLabel,
+                      ...(thread.match ? [`${thread.match} ${query}`] : []),
+                    ]}
                     onSelect={() => run(() => onOpenThread(thread.threadId))}
                   >
                     <Chat className="size-4 text-muted-foreground" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">{thread.title ?? "Untitled thread"}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{thread.title ?? "Untitled thread"}</span>
+                      {thread.match ? (
+                        <span className="block truncate text-[11.5px] text-muted-foreground">{thread.match}</span>
+                      ) : null}
+                    </span>
                     <span className="shrink-0 text-[11px] text-muted-foreground">{thread.projectLabel}</span>
                   </CommandItem>
                 ))}

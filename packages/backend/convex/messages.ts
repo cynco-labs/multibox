@@ -7,6 +7,7 @@ import { assistantPieces, type AssistantPieceRequest, type AssistantSaveResult }
 import { COMPACTION_PART, stripClientProviderMetadata } from "@kael/shared/assistant-parts";
 import { deferMachineToolContent, machineToolContent } from "@kael/shared/deferred-tool-content";
 import { modelCostTotals } from "@kael/shared/assistant-message-metadata";
+import { searchableText } from "@kael/shared/message-text";
 import { firstUserMessageForTitle } from "@kael/shared/thread-title";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
@@ -38,8 +39,11 @@ import {
   type QueryContext,
   runMutationHandler,
   runQueryHandler,
+  withMutationCtx,
 } from "./lib/functions";
 import { isGitLeaseActive } from "./lib/gitWorkflow";
+import { indexedText, indexMessageText } from "./lib/messageTexts";
+import { queuedPromptById } from "./lib/promptQueue";
 import { partsSharedWithForks } from "./lib/threadFork";
 import { requireThreadMachineAvailable } from "./lib/threadMachine";
 import { agentRunMetricValidator, type AgentRunMetric } from "./lib/modelScorecard";
@@ -585,6 +589,7 @@ export const createTurn = mutation({
     assistantMessageId: v.string(),
     agentPersistenceTokenHash: v.optional(v.string()),
     automatic: v.optional(v.object({ wakeKey: v.string(), feedbackCursor: v.optional(v.string()) })),
+    fromQueue: v.optional(v.boolean()),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const authorId = yield* currentUserId;
@@ -592,6 +597,11 @@ export const createTurn = mutation({
 
     if (thread.projectId !== args.projectId) {
       return yield* new ClientError({ code: "UNAUTHORIZED" });
+    }
+
+    const queued = args.fromQueue ? yield* queuedPromptById(args.userMessage.messageId) : null;
+    if (args.fromQueue && queued?.threadId !== thread.threadId) {
+      return yield* new ClientError({ code: "QUEUED_PROMPT_GONE" });
     }
 
     const existingUser = (yield* dbRead((db) => db
@@ -663,6 +673,10 @@ export const createTurn = mutation({
       }
     }
     yield* consumeRateLimit("agentTurn", authorId);
+    if (queued) yield* dbWrite((db) => db.delete(queued._id));
+    if (fromUser) {
+      yield* indexMessageText({ ...args, authorId, messageId: args.userMessage.messageId }, searchableText(args.userMessage.parts));
+    }
     yield* dbWrite((db) => db.insert("messages", {
       threadId: args.threadId,
       projectId: args.projectId,
@@ -767,6 +781,7 @@ export const patchAssistantInternal = internalMutation({
     agentPersistenceTokenHash: v.optional(v.string()),
     metadata: v.optional(v.any()),
     metrics: v.optional(v.array(agentRunMetricValidator)),
+    text: v.optional(v.string()),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = args.agentPersistenceTokenHash
@@ -812,6 +827,7 @@ export const patchAssistantInternal = internalMutation({
     if (!activeRun(thread)) {
       yield* dbWrite((db) => db.patch(thread._id, { updatedAt: now }));
     }
+    if (args.text) yield* indexMessageText(assistant, args.text);
     if (args.agentPersistenceTokenHash && args.metrics) {
       yield* recordAgentRunMetrics(thread, args.assistantMessageId, args.metrics);
     }
@@ -831,6 +847,7 @@ type PatchAssistantPartsArgs = {
   parts: unknown[];
   metadata?: unknown;
   metrics?: AgentRunMetric[];
+  text?: string;
   agentPersistenceTokenHash?: string;
 };
 
@@ -880,6 +897,7 @@ const persistAssistantParts = Effect.fn("persistAssistantParts")(function* (
     metadata: args.metadata,
     agentPersistenceTokenHash: args.agentPersistenceTokenHash,
     metrics: args.metrics,
+    text: args.text,
   }).pipe(Effect.tapError(() => discardFresh));
 
   if (result.status === "conflict") {
@@ -899,6 +917,7 @@ export const patchAssistantFromAgent = action({
     parts: v.array(v.any()),
     metadata: v.optional(v.any()),
     metrics: v.optional(v.array(agentRunMetricValidator)),
+    text: v.optional(v.string()),
   },
   handler: (ctx, args): Promise<AssistantSaveResult> => runDefaultAction(ctx, Effect.gen(function* () {
     const tokenHash = yield* hashAgentPersistenceToken(args.persistenceToken);
@@ -908,5 +927,28 @@ export const patchAssistantFromAgent = action({
       tokenHash,
     });
     return yield* persistAssistantParts(target.authorId, { ...args, agentPersistenceTokenHash: tokenHash });
+  })),
+});
+
+const TEXT_BACKFILL_BATCH = 25;
+
+export const backfillTextsInternal = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  returns: v.null(),
+  handler: (ctx, args): Promise<null> => runMutationHandler(ctx, Effect.gen(function* () {
+    const { page, isDone, continueCursor } = yield* dbRead((db) => db
+      .query("messages")
+      .paginate({ cursor: args.cursor ?? null, numItems: TEXT_BACKFILL_BATCH }));
+    yield* Effect.forEach(page, Effect.fnUntraced(function* (message) {
+      const written = message.role === "assistant"
+        || (message.role === "user" && !pilotMessageOf(message.metadata) && !subagentMessageOf(message.metadata));
+      if (!written || message.partsOwner || (yield* indexedText(message))) return;
+      yield* indexMessageText(message, searchableText(message.parts));
+    }), { discard: true });
+    if (!isDone) {
+      yield* withMutationCtx((ctx): Promise<unknown> =>
+        ctx.scheduler.runAfter(0, internal.messages.backfillTextsInternal, { cursor: continueCursor }));
+    }
+    return null;
   })),
 });

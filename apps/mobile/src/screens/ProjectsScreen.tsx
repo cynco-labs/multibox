@@ -4,7 +4,7 @@ import type { ProjectListRow } from "@kael/backend/convex/lib/projectListRow";
 import { storedAgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import type { ThreadListRow } from "@kael/backend/convex/lib/threadListRow";
 import { formatRelativeTime } from "@kael/shared/relative-time";
-import { isThreadSettled, mergeThreadLists, settledThreadsBefore } from "@kael/shared/thread-settled";
+import { isThreadSettled, mergeThreadLists, settledThreadsBefore, withSearchMatches } from "@kael/shared/thread-settled";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import {
@@ -35,14 +35,16 @@ type ThreadFilter = "all" | "archived";
 
 const SETTLED_PAGE_SIZE = 25;
 
-const threadKey = (thread: ThreadListRow) => thread.threadId;
+type VisibleThread = ThreadListRow & { match?: string };
+
+const threadKey = (thread: VisibleThread) => thread.threadId;
 
 const ThreadRow = memo(function ThreadRow({
   thread,
   project,
   onOpen,
 }: {
-  thread: ThreadListRow;
+  thread: VisibleThread;
   project: ProjectListRow | undefined;
   onOpen: (projectId: string, threadId: string, title: string) => void;
 }) {
@@ -83,6 +85,9 @@ const ThreadRow = memo(function ThreadRow({
       >
         {thread.title}
       </Text>
+      {thread.match ? (
+        <Text numberOfLines={2} style={[styles.match, { color: theme.muted }]}>{thread.match}</Text>
+      ) : null}
       <View style={styles.threadFooter}>
         <Text numberOfLines={1} style={[styles.branch, { color: theme.muted }]}>
           {branch}
@@ -111,8 +116,10 @@ export function ProjectsScreen({ navigation }: Props) {
   const [filter, setFilter] = useState<ThreadFilter>("all");
   const searchResults = useQuery(api.threads.searchForSidebar, search.trim() ? { search: search.trim() } : "skip");
   const threads = useMemo(
-    () => liveThreads && mergeThreadLists([liveThreads, settledPages.results, searchResults])
-      .sort((left, right) => right.updatedAt - left.updatedAt),
+    () => liveThreads && withSearchMatches(
+      mergeThreadLists<ThreadListRow>([liveThreads, settledPages.results, searchResults]),
+      searchResults,
+    ).sort((left, right) => right.updatedAt - left.updatedAt),
     [liveThreads, searchResults, settledPages.results],
   );
   const loadMoreThreads = useCallback(() => {
@@ -128,7 +135,7 @@ export function ProjectsScreen({ navigation }: Props) {
     return (threads ?? []).filter((thread) => {
       const archived = isThreadSettled(thread);
       if (filter === "archived" && !archived) return false;
-      if (!query) return true;
+      if (!query || thread.match) return true;
       const project = projectById.get(thread.projectId);
       return [
         thread.title,
@@ -139,11 +146,14 @@ export function ProjectsScreen({ navigation }: Props) {
     });
   }, [filter, projectById, search, threads]);
 
+  const searching = Boolean(search.trim()) && searchResults === undefined;
+  const emptyTitle = searching ? "Searching…" : search ? "No matching threads" : "No archived threads";
+
   const openThread = useCallback((projectId: string, threadId: string, title: string) => {
     navigation.navigate("Thread", { projectId, threadId, title });
   }, [navigation]);
   const renderThread = useCallback(
-    ({ item }: { item: ThreadListRow }) => (
+    ({ item }: { item: VisibleThread }) => (
       <ThreadRow
         onOpen={openThread}
         project={projectById.get(item.projectId)}
@@ -225,11 +235,11 @@ export function ProjectsScreen({ navigation }: Props) {
         ListEmptyComponent={(
           <View style={styles.empty}>
             <Text style={[styles.emptyTitle, { color: theme.ink }]}>
-              {search ? "No matching threads" : "No archived threads"}
+              {emptyTitle}
             </Text>
             <Text style={[styles.emptyBody, { color: theme.muted }]}>
               {search
-                ? "Try another title, project, or branch."
+                ? "Try a title, a project, a branch, or words from the conversation."
                 : "Threads you archive will appear here."}
             </Text>
           </View>
@@ -320,6 +330,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
     marginTop: 7,
   },
+  match: { fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 18, marginTop: 4 },
   threadFooter: { minHeight: 20, marginTop: 5, flexDirection: "row", alignItems: "center", gap: 8 },
   branch: { flex: 1, fontFamily: "monospace", fontSize: 12 },
   separator: { position: "absolute", height: StyleSheet.hairlineWidth, left: 0, right: 0, bottom: 0 },

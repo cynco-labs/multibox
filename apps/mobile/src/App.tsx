@@ -7,6 +7,7 @@ import {
   DarkTheme as NavigationDarkTheme,
   DefaultTheme as NavigationLightTheme,
   NavigationContainer,
+  useNavigationContainerRef,
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
@@ -18,6 +19,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { configError, mobileConfig } from "./config";
+import { ThreadAlerts } from "./components/ThreadAlerts";
 import { useAppTheme } from "./hooks/useAppTheme";
 import { RuntimeProvider } from "./runtime";
 import { AddProjectScreen } from "./screens/AddProjectScreen";
@@ -80,6 +82,8 @@ function useConvexAuthBridge() {
 function Navigator() {
   const theme = useAppTheme();
   const { session, isLoading } = useAuth();
+  const navigation = useNavigationContainerRef<RootStackParamList>();
+  const [ready, setReady] = useState(false);
   if (isLoading) return <LoadingScreen />;
   if (!session) return <SignInScreen />;
 
@@ -108,7 +112,8 @@ function Navigator() {
       };
 
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer onReady={() => setReady(true)} ref={navigation} theme={navigationTheme}>
+      <ThreadAlerts navigation={navigation} ready={ready} />
       <Stack.Navigator
         screenOptions={{
           headerBackButtonDisplayMode: "minimal",

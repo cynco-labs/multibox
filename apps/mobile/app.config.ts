@@ -24,6 +24,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-image",
+    "expo-notifications",
     "expo-secure-store",
     "expo-web-browser",
     [

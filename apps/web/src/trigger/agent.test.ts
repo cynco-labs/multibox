@@ -6,6 +6,7 @@ import type { UIMessageChunk } from "ai";
 import { beforeEach, describe, expect, vi } from "vite-plus/test";
 
 import type { CliTurnOptions } from "@kael/agent";
+import type { PromptQueueWake } from "@kael/backend/convex/lib/promptQueue";
 import { verifyModelGrant } from "#/lib/model-proxy-grant";
 import type { AgentTaskOptions, AgentTaskPayload } from "#/lib/trigger-agent-contract";
 
@@ -25,6 +26,8 @@ const wakes = vi.hoisted(() => [] as unknown[]);
 vi.mock("#/lib/pilot-trigger", () => ({ triggerPilotWake: async (wake: unknown) => void wakes.push(wake) }));
 const subagentWakes = vi.hoisted(() => [] as unknown[]);
 vi.mock("#/lib/subagent-trigger", () => ({ triggerSubagentWake: async (wake: unknown) => void subagentWakes.push(wake) }));
+const queueSends = vi.hoisted(() => [] as unknown[]);
+vi.mock("#/lib/prompt-queue-trigger", () => ({ triggerPromptQueue: async (send: unknown) => void queueSends.push(send) }));
 const scripted = vi.hoisted(() => ({ model: undefined as unknown, selection: undefined as unknown }));
 vi.mock("#/lib/agent-model-server", async () => {
   const { Effect } = await import("effect");
@@ -90,7 +93,7 @@ const finishedTurn = Effect.succeed({ status: "finished" as const });
 type ConvexAnswer = (name: string, args: Record<string, unknown>) => Effect.Effect<unknown, AgentConvexError | PersistenceGrantInvalid>;
 
 const RUN_ENDS = new Set(["threads:markRunFinishedFromAgent", "threads:recordAgentRunIssueFromAgent"]);
-const settled = (wake: string[] = []): ConvexAnswer => (name) => Effect.succeed(RUN_ENDS.has(name) ? { autopilot: null, wake } : null);
+const settled = (wake: string[] = [], queue: PromptQueueWake | null = null): ConvexAnswer => (name) => Effect.succeed(RUN_ENDS.has(name) ? { autopilot: null, wake, queue } : null);
 
 function runServices(answer: ConvexAnswer = settled()) {
   const convexCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -157,6 +160,16 @@ describe("settleAgentRun", () => {
       expect(wakes).toHaveLength(1);
       wakes.length = 0;
     });
+  });
+
+  it.effect("sends the next queued message when a run ends, however it ended", () => {
+    const next = { threadId: "thread-1", authorId: "owner", organizationId: "org-1" };
+    const { layer } = runServices(settled([], next));
+    return Effect.gen(function* () {
+      yield* settleAgentRun(options, run, finishedTurn);
+      expect(queueSends).toEqual([next]);
+      queueSends.length = 0;
+    }).pipe(Effect.provide(layer));
   });
 
   it.effect("wakes every thread the finished turn owes a subagent report", () => {

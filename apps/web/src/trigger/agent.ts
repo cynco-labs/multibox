@@ -29,6 +29,7 @@ import { isModelProvider } from "@kael/backend/convex/lib/projectSettings";
 import { type CliHarness, HARNESS_LABELS, signsInFromSandbox } from "@kael/shared/agent-harnesses";
 import { getAssistantRunCost, getAssistantRunUsage } from "@kael/shared/assistant-message-metadata";
 import { deferMachineToolContent } from "@kael/shared/deferred-tool-content";
+import { searchableText } from "@kael/shared/message-text";
 import { threadArtifactsDir } from "@kael/shared/workspace-artifacts";
 import { idempotencyKeys, runs, task, tasks } from "@trigger.dev/sdk";
 import type { FunctionReturnType } from "convex/server";
@@ -50,6 +51,7 @@ import { modelListing, type ModelPrice, stepCost } from "#/lib/model-price-serve
 import { signModelGrant } from "#/lib/model-proxy-grant";
 import { pilotBaseNote } from "#/lib/pilot-server";
 import { triggerPilotWake } from "#/lib/pilot-trigger";
+import { triggerPromptQueue } from "#/lib/prompt-queue-trigger";
 import { triggerSubagentWake } from "#/lib/subagent-trigger";
 import { formatPullRequestCiContext } from "#/lib/pull-request-ci";
 import { type SandboxGithubLogin, githubTurnContext, holdGithubLogin, signInSandboxToGithub, signOutSandboxFromGithub } from "#/lib/sandbox-github-signin-server";
@@ -112,8 +114,17 @@ const wakeSubagentThreads = ({ userId, organizationId }: AgentTaskOptions, threa
 
 type RunFinishedFromAgent = FunctionReturnType<typeof api.threads.markRunFinishedFromAgent>;
 
+const sendNextQueuedPrompt = (queue: RunFinishedFromAgent["queue"]) =>
+  queue
+    ? Effect.tryPromise(() => triggerPromptQueue(queue)).pipe(
+        Effect.retry({ times: 3, schedule: Schedule.exponential("1 second") }),
+        Effect.catch((error) => Effect.logError("Failed to send the next queued message after the run", error)),
+      )
+    : Effect.void;
+
 const afterRun = (options: AgentTaskOptions, outcome: RunOutcome) => (finished: RunFinishedFromAgent) =>
-  continueAutopilot(finished.autopilot).pipe(
+  sendNextQueuedPrompt(finished.queue).pipe(
+    Effect.andThen(continueAutopilot(finished.autopilot)),
     Effect.andThen(outcome === "cancelled" && options.pilot?.role === "pilot" ? Effect.void : wakePilot(options)),
     Effect.andThen(wakeSubagentThreads(options, finished.wake)),
   );
@@ -552,7 +563,7 @@ const runTurn = Effect.fn("runAgentTurn")(function* (options: AgentTaskOptions, 
   const { recorder } = turn;
   const tokens = Effect.flatMap(turn.usage, (usage) => tokenTotals(prepared, usage));
   const saveReply = replySaves();
-  const save = (parts: UIMessage["parts"], metadata: unknown, extra: { metrics?: ReturnType<typeof turnRunMetrics> } = {}) =>
+  const save = (parts: UIMessage["parts"], metadata: unknown, extra: { metrics?: ReturnType<typeof turnRunMetrics>; text?: string } = {}) =>
     saveReply(parts, (slice) => convex.action(api.messages.patchAssistantFromAgent, { ...grantArgs(options), ...slice, metadata, ...extra }))
       .pipe(Effect.uninterruptible);
 
@@ -569,11 +580,12 @@ const runTurn = Effect.fn("runAgentTurn")(function* (options: AgentTaskOptions, 
   const saveStopped = Effect.gen(function* () {
     yield* turn.stop.pipe(Effect.interruptible, Effect.timeout(LOOP_STOP_GRACE), Effect.ignore);
     yield* Fiber.interrupt(saving);
-    yield* save(sanitizeStoppedAssistantParts(recorder.parts), {
+    const parts = sanitizeStoppedAssistantParts(recorder.parts);
+    yield* save(parts, {
       usage: yield* tokens,
       ...contextUsage(prepared, yield* turn.usage),
       run: finishedRun(options, yield* Clock.currentTimeMillis),
-    });
+    }, { text: searchableText(parts) });
   }).pipe(Effect.timeout("10 seconds"), Effect.ignore);
 
   const deferredSource = { threadId: options.threadId, messageId: options.assistantMessageId };
@@ -627,6 +639,7 @@ export const streamAgentTurn = Effect.fn("streamAgentTurn")(function* (payload: 
   const metadata = { usage: tokens, ...contextUsage(prepared, usage), run: finishedRun(options, completedAt) };
   const parts = sanitizeStoppedAssistantParts(recorder.parts);
   yield* save(parts, metadata, {
+    text: searchableText(parts),
     metrics: turnRunMetrics(options, parts, { durationMs: completedAt - options.startedAt, ...tokens }),
   });
   yield* prepared.saveDrive;

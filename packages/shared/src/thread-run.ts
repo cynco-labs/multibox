@@ -1,6 +1,6 @@
 export type ThreadRun =
   | { status: "queued"; assistantMessageId: string; expiresAt: number }
-  | { status: "running"; runId: string; assistantMessageId: string; stopped?: boolean };
+  | { status: "running"; runId: string; assistantMessageId: string; startedAt?: number; stopped?: boolean };
 
 type RunOwner = { run?: ThreadRun } | null | undefined;
 

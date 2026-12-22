@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 
 import { mutation, query } from "./_generated/server";
+import { raiseAlert } from "./lib/alerts";
 import { identityOrganizationId, requireOwnedProject, requireOwnedThread } from "./lib/auth";
 import {
   autopilotWakeCandidateValidator,
@@ -63,9 +64,9 @@ export const observe = mutation({
     }
     const decision = decideAutopilotWake(state, { ...args, runActive: Boolean(activeRun(thread)) });
     const now = yield* Clock.currentTimeMillis;
-    yield* dbWrite((db) => db.patch(thread._id, {
-      autopilot: observedAutopilotState(state, { ...args, decision, now }),
-    }));
+    const observed = observedAutopilotState(state, { ...args, decision, now });
+    yield* dbWrite((db) => db.patch(thread._id, { autopilot: observed }));
+    if (state.enabled && observed.needsUser && !state.needsUser) yield* raiseAlert(thread, "needs_you");
     return decision;
   })),
 });
@@ -92,6 +93,7 @@ export const settleWake = mutation({
         }
       : { ...state, needsUser: true, updatedAt: now };
     yield* dbWrite((db) => db.patch(thread._id, { autopilot }));
+    if (args.outcome === "failed" && !state.needsUser) yield* raiseAlert(thread, "needs_you");
     const gitBusy = isGitLeaseActive(thread, now);
     return {
       idle: !isThreadBusy(thread, now) && !gitBusy,
@@ -149,6 +151,7 @@ export const recordReview = mutation({
         updatedAt: now,
       },
     }));
+    if (exhausted && !state.needsUser) yield* raiseAlert(thread, "needs_you");
     return true;
   })),
 });

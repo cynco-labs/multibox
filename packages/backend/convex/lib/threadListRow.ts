@@ -45,6 +45,7 @@ export function threadListRow(thread: Doc<"threads">) {
     pullRequestSignal: activity === "working" ? undefined : pullRequestSignal(thread),
     pinnedAt: thread.pinnedAt,
     unreadAt: thread.unreadAt,
+    alert: thread.alert,
     snoozedUntil: thread.snoozedUntil,
     settledOverride: thread.settledOverride,
     agentProvider: thread.agentProvider,
