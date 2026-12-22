@@ -58,6 +58,7 @@ import {
 } from "./lib/githubPullRequest";
 import {
   DEFAULT_PROJECT_SETTINGS,
+  requestedAgentHarnessValidator,
   requestedAgentProviderValidator,
   isValidModelId,
   requestedReasoningEffortValidator,
@@ -100,6 +101,7 @@ export const create = mutation({
     agentProvider: v.optional(requestedAgentProviderValidator),
     agentModel: v.optional(v.string()),
     agentReasoningEffort: v.optional(requestedReasoningEffortValidator),
+    agentHarness: v.optional(requestedAgentHarnessValidator),
     sandboxBackend: v.optional(sandboxBackendValidator),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
@@ -299,6 +301,7 @@ export const createFromGithubPullRequest = mutation({
       agentProvider: projectModel?.provider,
       agentModel: projectModel?.modelId,
       agentReasoningEffort: projectModel?.reasoningEffort,
+      agentHarness: projectModel?.harness,
       baseBranch: args.pullRequest.base.branch,
       featureBranch: githubPullRequestLocalBranch(args.pullRequest.number, args.pullRequest.head.sha),
       worktreeStatus: "pending",
@@ -1084,6 +1087,7 @@ export const setAgentModelSelection = mutation({
     threadId: v.string(),
     provider: requestedAgentProviderValidator,
     model: v.string(),
+    harness: v.optional(requestedAgentHarnessValidator),
   },
   returns: v.null(),
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
@@ -1100,6 +1104,7 @@ export const setAgentModelSelection = mutation({
       agentReasoningEffort: storedAgentProvider(thread.agentProvider) === args.provider && thread.agentModel === model
         ? storedReasoningEffort(thread.agentReasoningEffort)
         : undefined,
+      ...(args.harness ? { agentHarness: args.harness } : {}),
     }));
     return null;
   })),

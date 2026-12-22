@@ -90,6 +90,7 @@ export const forkThread = Effect.fnUntraced(function* (args: { threadId: string;
     agentProvider: source.agentProvider,
     agentModel: source.agentModel,
     agentReasoningEffort: source.agentReasoningEffort,
+    agentHarness: source.agentHarness,
     agentSettings: source.agentSettings,
     ...(sandboxBackend ? { sandboxBackend } : {}),
     createdAt: now,

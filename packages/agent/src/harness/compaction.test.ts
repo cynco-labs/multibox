@@ -14,7 +14,7 @@ const step = (id: string, chars: number): Entry => ({
 
 describe("contextLimit", () => {
   it("leaves room for a reply and never grows past 200,000 tokens", () => {
-    const model = (inputLimit?: number) => contextLimit({ model: "test", inputLimit });
+    const model = (inputLimit?: number) => contextLimit({ inputLimit });
     expect(model(64_000)).toBe(47_616);
     expect(model(1_000_000)).toBe(200_000);
     expect(model()).toBe(183_616);

@@ -1,3 +1,4 @@
+import { type AgentHarness, isAgentHarness } from "@kael/shared/agent-harnesses";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { api } from "@kael/backend/convex/_generated/api";
 import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
@@ -44,6 +45,7 @@ function initialAgentSelection(search: ThreadSearch) {
     initialProvider,
     initialModel,
     initialReasoningEffort: isReasoningEffort(search.reasoningEffort) ? search.reasoningEffort : undefined,
+    initialHarness: search.harness,
   };
 }
 
@@ -55,6 +57,7 @@ function threadChatAgentSelection(
     initialProvider: selection.initialModel ? selection.initialProvider : thread?.agentProvider,
     initialModel: selection.initialModel ?? thread?.agentModel,
     initialReasoningEffort: selection.initialReasoningEffort ?? thread?.agentReasoningEffort,
+    initialHarness: selection.initialHarness ?? thread?.agentHarness,
   };
 }
 
@@ -515,6 +518,7 @@ type ThreadSearch = ThreadDiffSearch & {
   provider?: AgentProvider;
   model?: string;
   reasoningEffort?: string;
+  harness?: AgentHarness;
 };
 
 export const Route = createFileRoute("/project/$projectId/thread/$threadId")({
@@ -524,6 +528,7 @@ export const Route = createFileRoute("/project/$projectId/thread/$threadId")({
     ...(isAgentProvider(search.provider) ? { provider: search.provider } : {}),
     ...(typeof search.model === "string" ? { model: search.model } : {}),
     ...(typeof search.reasoningEffort === "string" ? { reasoningEffort: search.reasoningEffort } : {}),
+    ...(isAgentHarness(search.harness) ? { harness: search.harness } : {}),
   }),
   component: ProjectThreadPage,
 });

@@ -90,6 +90,7 @@ import {
   type ThreadChangedFileSummary,
   type ThreadDiffDeepLink,
 } from "#/lib/thread-diff";
+import { needsKaelHarness } from "#/lib/thread-agent-settings";
 import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
 import { CHATGPT_LIMIT_MESSAGE, CHATGPT_USAGE_URL } from "#/lib/chatgpt-usage";
 import { displayAgentError } from "#/lib/agent-run-issue";
@@ -117,6 +118,7 @@ type ThreadChatProps = {
   initialProvider?: string;
   initialModel?: string;
   initialReasoningEffort?: string;
+  initialHarness?: string;
   disabled: boolean;
   modelConnectionIssue?: ModelConnectionIssue;
   diffPanelOpen: boolean;
@@ -715,7 +717,7 @@ function ThreadChatPromptInput({
   );
 }
 
-function ThreadChatModelPicker({ ready, model }: { ready: boolean; model: ModelSelection }) {
+function ThreadChatModelPicker({ ready, model, thread }: { ready: boolean; model: ModelSelection; thread: ThreadDoc }) {
   return (
     <AgentModelPicker
       models={model.modelOptions}
@@ -729,6 +731,7 @@ function ThreadChatModelPicker({ ready, model }: { ready: boolean; model: ModelS
         value: model.selectedReasoningEffort,
         onValueChange: model.setSelectedReasoningEffortChoice,
       }}
+      harness={thread && !needsKaelHarness(thread) ? { value: model.harnessChoice, onValueChange: model.handleHarnessChange } : undefined}
     />
   );
 }
@@ -885,7 +888,7 @@ function ThreadChatComposerDock({
           <ThreadChatComposerStatus
             model={model}
             messages={messages}
-            modelPicker={<ThreadChatModelPicker ready={ready} model={model} />}
+            modelPicker={<ThreadChatModelPicker ready={ready} model={model} thread={thread} />}
             sideThread={sideThread}
             thread={thread}
             composerGitStatusQuery={composerGitStatusQuery}
@@ -943,6 +946,7 @@ function ThreadChatRuntime({
   initialProvider,
   initialModel,
   initialReasoningEffort,
+  initialHarness,
   disabled,
   modelConnectionIssue,
   diffPanelOpen,
@@ -976,7 +980,7 @@ function ThreadChatRuntime({
     thread,
     enabled: gitStatusEnabled,
   });
-  const model = useThreadModelSelection({ threadId, initialProvider, initialModel, initialReasoningEffort });
+  const model = useThreadModelSelection({ threadId, initialProvider, initialModel, initialReasoningEffort, initialHarness });
   const imageUploads = usePromptImageUploadManager();
   const { transport, getRunApi } = useThreadChatTransport({
     projectId,

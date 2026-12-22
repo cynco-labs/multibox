@@ -1,3 +1,4 @@
+import { AGENT_HARNESSES, isAgentHarness, type AgentHarness } from "@kael/shared/agent-harnesses";
 import { v, type Infer } from "convex/values";
 
 import { workspaceModeValidator } from "./threadWorktree";
@@ -15,6 +16,10 @@ export const AGENT_PROVIDERS = ["anthropic", "openai", "google", "xai", "openrou
 export type AgentProvider = (typeof AGENT_PROVIDERS)[number];
 
 export const agentProviderValidator = v.string();
+
+export const agentHarnessValidator = v.string();
+
+export const requestedAgentHarnessValidator = v.union(...AGENT_HARNESSES.map((harness) => v.literal(harness)));
 
 export const requestedAgentProviderValidator = v.union(...AGENT_PROVIDERS.map((provider) => v.literal(provider)));
 
@@ -34,6 +39,10 @@ export function storedReasoningEffort(value: string | undefined): ReasoningEffor
   return isReasoningEffort(value) ? value : undefined;
 }
 
+export function storedAgentHarness(value: string | undefined): AgentHarness | undefined {
+  return isAgentHarness(value) ? value : undefined;
+}
+
 export const MAX_MODEL_ID_LENGTH = 200;
 
 export function isValidModelId(modelId: string) {
@@ -44,6 +53,7 @@ const agentModelSettingValidator = v.object({
   provider: agentProviderValidator,
   modelId: v.string(),
   reasoningEffort: v.optional(reasoningEffortValidator),
+  harness: v.optional(agentHarnessValidator),
 });
 
 export const projectSettingsValidator = v.object({
@@ -66,6 +76,11 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
 export function storedModelSelection(model: ProjectSettings["model"]) {
   const provider = storedAgentProvider(model?.provider);
   return model && provider
-    ? { provider, modelId: model.modelId, reasoningEffort: storedReasoningEffort(model.reasoningEffort) }
+    ? {
+        provider,
+        modelId: model.modelId,
+        reasoningEffort: storedReasoningEffort(model.reasoningEffort),
+        harness: storedAgentHarness(model.harness),
+      }
     : undefined;
 }

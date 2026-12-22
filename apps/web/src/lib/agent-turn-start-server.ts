@@ -6,6 +6,7 @@ import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { catalogModel, PROVIDER_LABELS, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
 import type { AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import { machineOwnerId } from "@kael/backend/convex/lib/subagent";
+import { type AgentHarness, HARNESS_LABELS, selectAgentHarness } from "@kael/shared/agent-harnesses";
 import { r2KeyOf, stripKaelMetadata } from "@kael/shared/prompt-file-part";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
 import type { UIMessage } from "ai";
@@ -22,8 +23,9 @@ import { modelCatalog } from "#/lib/harness-catalog-server";
 import { activeChatGPT, providersWithKeys, readHarnessKeys } from "#/lib/harness-keys-server";
 import { crewTranscript, formatRoster } from "#/lib/pilot-report";
 import { ConvexCallError, ConvexServer } from "#/lib/convex-server";
+import { modelProxyUrl } from "#/lib/model-proxy-grant";
 import { loadThreadPullRequestCiContext } from "#/lib/pull-request-ci-server";
-import { resolveThreadModelRequest } from "#/lib/thread-agent-settings";
+import { needsKaelHarness, resolveThreadModelRequest } from "#/lib/thread-agent-settings";
 import { prepareThreadMachine } from "#/lib/thread-machine-server";
 import { WorkOSSession } from "#/lib/workos-session";
 import {
@@ -165,7 +167,16 @@ export const startThreadAgentTurn = Effect.fn("startThreadAgentTurn")(function* 
     });
   }
   const plan = provider === "openai" ? activeChatGPT(keys) : undefined;
-  const model = yield* turnModel(provider, requestedModel.provider === provider ? requestedModel : {}, auth.user.id, plan?.id);
+  const harness = needsKaelHarness(thread) ? "kael" : selectAgentHarness(provider, requestedModel.harness);
+  const proxyUrl = harness === "kael" ? undefined : yield* modelProxyUrl;
+  if (harness !== "kael" && !proxyUrl) {
+    return yield* new ApiError({
+      status: 409,
+      code: "MODEL_PROXY_UNREACHABLE",
+      message: `${HARNESS_LABELS[harness]} runs in the sandbox and reaches the model through this app, which has no public https address. Set WORKOS_REDIRECT_URI to one, or choose Kael as the agent.`,
+    });
+  }
+  const model = yield* turnModel(provider, harness, requestedModel.provider === provider ? requestedModel : {}, auth.user.id, plan?.id);
 
   const parentThreadId = thread.parentThreadId;
   const machineThreadId = machineOwnerId(thread);
@@ -220,6 +231,7 @@ export const startThreadAgentTurn = Effect.fn("startThreadAgentTurn")(function* 
         ...(auth.organizationId ? { organizationId: auth.organizationId } : {}),
         startedAt,
         model,
+        ...(proxyUrl ? { modelProxyUrl: proxyUrl } : {}),
         repository: project.repoFullName,
         sideThread: Boolean(parentThreadId),
         ...(mainThreadNote ? { mainThreadNote } : {}),
@@ -248,6 +260,7 @@ const MAX_MAIN_THREAD_NOTE_CHARS = 2_000;
 
 const turnModel = Effect.fn("turnModel")(function* (
   provider: AgentProvider,
+  harness: AgentHarness,
   requested: { readonly model?: string | undefined; readonly reasoningEffort?: string | undefined },
   userId: string,
   chatGPTSessionId: string | undefined,
@@ -263,7 +276,7 @@ const turnModel = Effect.fn("turnModel")(function* (
     return yield* new ApiError({ status: 503, code: "MODEL_CATALOG_UNAVAILABLE", message: "Could not load the model list. Try again in a moment." });
   }
   const reasoningEffort = selectAgentReasoningEffort(entry, requested.reasoningEffort);
-  return { provider, modelId, ...(chatGPTSessionId ? { chatGPTSessionId } : {}), ...(reasoningEffort ? { reasoningEffort } : {}) } satisfies TurnModel;
+  return { provider, modelId, harness, ...(chatGPTSessionId ? { chatGPTSessionId } : {}), ...(reasoningEffort ? { reasoningEffort } : {}) } satisfies TurnModel;
 });
 
 const mainThreadExchange = Effect.fnUntraced(function* (parentThreadId: string) {

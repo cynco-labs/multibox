@@ -53,6 +53,19 @@ describe("project agent settings", () => {
     expect(threads()[0]?.agentReasoningEffort).toBeUndefined();
   });
 
+  it("starts threads on the project's agent, and keeps the one a thread chose when its model changes", async () => {
+    const { ctx, threads } = context({ ...settings, model: { provider: "openai", modelId: "gpt-5.6-sol", harness: "codex" } });
+    await createThread(ctx, { projectId: "project-1" });
+    await createThread(ctx, { projectId: "project-1", agentProvider: "openai", agentModel: "gpt-5.6-sol", agentHarness: "kael" });
+    await createThread(ctx, { projectId: "project-1", agentProvider: "anthropic", agentModel: "opus-5-5" });
+    expect(threads().map((thread) => thread.agentHarness)).toEqual(["codex", "kael", undefined]);
+    const threadId = threads()[0]!.threadId;
+    await setModel(ctx, { threadId, provider: "anthropic", model: "opus-5-5" });
+    expect(threads()[0]?.agentHarness).toBe("codex");
+    await setModel(ctx, { threadId, provider: "anthropic", model: "opus-5-5", harness: "claude-code" });
+    expect(threads()[0]?.agentHarness).toBe("claude-code");
+  });
+
   it("only lets the project owner save defaults", async () => {
     const { ctx, project } = context(undefined, { signedInAs: "someone-else" });
     await expect(update(ctx, { projectId: "project-1", settings })).rejects.toThrow("UNAUTHORIZED");

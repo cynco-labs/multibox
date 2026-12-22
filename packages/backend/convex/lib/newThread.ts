@@ -1,3 +1,4 @@
+import type { AgentHarness } from "@kael/shared/agent-harnesses";
 import type { SandboxBackendName } from "@kael/shared/sandbox-backends";
 import { Clock, Effect } from "effect";
 
@@ -15,6 +16,7 @@ export interface NewThread {
   agentProvider?: AgentProvider;
   agentModel?: string;
   agentReasoningEffort?: ReasoningEffort;
+  agentHarness?: AgentHarness;
   pilot?: PilotState;
   pilotThreadId?: string;
   sandboxBackend?: SandboxBackendName;
@@ -51,6 +53,7 @@ export const insertNewThread = Effect.fnUntraced(function* (authorId: string, pr
     agentProvider,
     agentModel,
     agentReasoningEffort,
+    agentHarness: args.agentHarness ?? (usesProjectModel ? projectModel?.harness : undefined),
     agentSettings,
     createdAt: now,
     updatedAt: now,

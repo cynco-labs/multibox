@@ -1,7 +1,7 @@
-import { streamText, type LanguageModelUsage, type ModelMessage } from "ai";
+import { streamText, type LanguageModelUsage, type ModelMessage, type UIMessage } from "ai";
 import { Duration, Effect, Option, Predicate } from "effect";
 
-import { conversationMessages, lastEntries, type Compaction, type Conversation, type Entry } from "./conversation";
+import { buildConversation, compactionText, conversationMessages, lastEntries, type Compaction, type Conversation, type Entry } from "./conversation";
 import type { HarnessModel } from "./model";
 import { ModelError, modelError, ModelRejected, retryModel } from "./model-error";
 
@@ -14,11 +14,12 @@ const IMAGE_TOKENS = 1_200;
 const MAX_TOOL_RESULT_CHARS = 2_000;
 const MAX_CALL_ARGUMENT_CHARS = 1_000;
 const MAX_REQUEST_CHARS = 12_000;
+const MAX_HISTORY_CHARS = 60_000;
 const MAX_LISTED_FILES = 200;
 const SMALLER_SUMMARIES = 3;
 const SUMMARY_TIMEOUT = Duration.minutes(10);
 
-export const contextLimit = (model: HarnessModel) =>
+export const contextLimit = (model: Pick<HarnessModel, "inputLimit">) =>
   Math.min(MAX_CONTEXT_TOKENS, (model.inputLimit ?? DEFAULT_INPUT_LIMIT) - RESERVED_TOKENS);
 
 const SUMMARIZER = `You are a context summarization assistant. You read a conversation between a user and a coding agent and write a structured summary that another model will continue the work from.
@@ -145,6 +146,12 @@ function middleOut(text: string, limit: number) {
   if (text.length <= limit) return text;
   const head = Math.floor(limit / 4);
   return `${wellFormed(text.slice(0, head))}\n\n[${text.length - limit} characters of the conversation left out]\n\n${wellFormed(text.slice(head - limit))}`;
+}
+
+export function historyTranscript(history: readonly UIMessage[]) {
+  const { compaction, entries } = buildConversation({ history, request: { text: "" }, partial: [] });
+  const text = [compaction ? compactionText(compaction) : undefined, transcript(entries.slice(0, -1))].filter(Boolean).join("\n\n");
+  return text ? middleOut(text, MAX_HISTORY_CHARS) : undefined;
 }
 
 type Meter = (usage: LanguageModelUsage) => Effect.Effect<void>;

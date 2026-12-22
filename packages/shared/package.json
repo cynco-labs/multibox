@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./agent-contract": "./src/agent-contract.ts",
+    "./agent-harnesses": "./src/agent-harnesses.ts",
     "./assistant-pieces": "./src/assistant-pieces.ts",
     "./assistant-message-metadata": "./src/assistant-message-metadata.ts",
     "./assistant-parts": "./src/assistant-parts.ts",

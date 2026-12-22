@@ -1,4 +1,5 @@
 import type { ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import type { AgentHarness } from "@kael/shared/agent-harnesses";
 import { Predicate } from "effect";
 import type { FileUIPart } from "ai";
 import type { AgentProvider } from "@kael/backend/convex/lib/projectSettings";
@@ -11,6 +12,7 @@ type ThreadStartNavigationOptions = {
   provider?: AgentProvider;
   model?: string;
   reasoningEffort?: ReasoningEffort;
+  harness?: AgentHarness;
 };
 
 export function handOffThreadStart({
@@ -21,6 +23,7 @@ export function handOffThreadStart({
   provider,
   model,
   reasoningEffort,
+  harness,
 }: ThreadStartNavigationOptions) {
   if (prompt?.trim() || files.length > 0) writeThreadPromptHandoff(threadId, { text: prompt ?? "", files });
   const route = {
@@ -35,6 +38,7 @@ export function handOffThreadStart({
       ...(provider ? { provider } : {}),
       ...(model ? { model } : {}),
       ...(reasoningEffort ? { reasoningEffort } : {}),
+      ...(harness ? { harness } : {}),
     },
     mask: {
       ...route,

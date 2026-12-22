@@ -40,7 +40,7 @@ import { DEFAULT_USER_PREFERENCES } from "@kael/backend/convex/lib/userPreferenc
 import { describe, expect, it } from "@effect/vitest";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Cause, Effect, Exit, Layer, Option, Redacted } from "effect";
+import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { beforeEach } from "vite-plus/test";
 
 import { startThreadAgentTurn } from "./agent-turn-start-server";
@@ -134,7 +134,7 @@ describe("startThreadAgentTurn", () => {
         threadId: "thread-1",
         userId: "user-1",
         userMessageId: "user-1",
-        model: { provider: "anthropic", modelId: "claude-opus-5-5", reasoningEffort: "high" },
+        model: { provider: "anthropic", modelId: "claude-opus-5-5", harness: "kael", reasoningEffort: "high" },
         sandboxId: "machine-1",
         sandboxWorkDir: "/home/user/widget",
         repository: "acme/widget",
@@ -144,6 +144,26 @@ describe("startThreadAgentTurn", () => {
       prompt: { text: "Fix it", files: [{ url: "https://r2.test/bug.png", mediaType: "image/png", filename: "bug.png" }] },
     })]);
     expect(JSON.stringify(fakes.triggered)).not.toContain("sk-ant-test-1234");
+  }));
+
+  it.effect("runs the thread's own agent through this app's address", () => Effect.gen(function* () {
+    yield* withAnthropicKey;
+    fakes.machine = Effect.succeed(machine);
+    const startWith = (saved: object, callback: string) => {
+      answers["threads:get"] = () => ({ ...thread, ...saved });
+      return Effect.exit(startTurn as Effect.Effect<unknown, unknown>).pipe(
+        Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ WORKOS_REDIRECT_URI: callback }))),
+        Effect.ensuring(Effect.sync(() => {
+          answers["threads:get"] = () => thread;
+        })),
+      );
+    };
+    const saved = { agentHarness: "claude-code" };
+    yield* startWith(saved, "https://kael.test/callback");
+    expect(fakes.triggered.at(-1)).toMatchObject({ options: { model: { harness: "claude-code" }, modelProxyUrl: "https://kael.test/api/model-proxy" } });
+    const refused = yield* startWith(saved, "http://localhost:3001/callback");
+    expect(Exit.isFailure(refused) && Cause.squash(refused.cause)).toMatchObject({ code: "MODEL_PROXY_UNREACHABLE", message: expect.stringContaining("Claude Code") });
+    expect(fakes.triggered).toHaveLength(1);
   }));
 
   it.effect("starts a plan-only turn with the account catalog and keeps credentials out of the payload", () => Effect.gen(function* () {

@@ -1,3 +1,4 @@
+import { type AgentHarness, selectAgentHarness } from "@kael/shared/agent-harnesses";
 import { createFileRoute } from "@tanstack/react-router";
 import { api } from "@kael/backend/convex/_generated/api";
 import { DEFAULT_THREAD_TITLE, projectCheckedOutBranch } from "@kael/backend/convex/lib/threadWorktree";
@@ -98,6 +99,8 @@ function ProjectOverviewPage() {
     setSelectedReasoningEffortChoice,
     selectedReasoningEfforts,
     selectedReasoningEffort,
+    selectedHarness,
+    setHarnessChoice,
   } = useProjectModelSelection({
     project,
     modelOptions,
@@ -165,6 +168,7 @@ function ProjectOverviewPage() {
         agentProvider: selectedModel?.provider,
         agentModel: selectedModel?.modelId,
         agentReasoningEffort: selectedReasoningEffort,
+        agentHarness: selectedHarness,
         sandboxBackend: sandboxBackend.backend,
       });
       const navigation = handOffThreadStart({
@@ -175,6 +179,7 @@ function ProjectOverviewPage() {
         provider: selectedModel?.provider,
         model: selectedModel?.modelId,
         reasoningEffort: selectedReasoningEffort,
+        harness: selectedHarness,
       });
       await router.preloadRoute(navigation);
       navigate(navigation);
@@ -199,6 +204,7 @@ function ProjectOverviewPage() {
     sandboxBackend.backend,
     selectedModel,
     selectedReasoningEffort,
+    selectedHarness,
     selectedBranch,
   ]);
 
@@ -316,6 +322,7 @@ function ProjectOverviewPage() {
                 value: selectedReasoningEffort,
                 onValueChange: setSelectedReasoningEffortChoice,
               }}
+              harness={{ value: selectedHarness, onValueChange: setHarnessChoice }}
               branchMode={(
                 <BranchModeToggle
                   branch={selectedBranch}
@@ -370,12 +377,16 @@ function useProjectModelSelection({
   const inheritedReasoning = projectDefaultModel && selectedModel && agentModelKey(projectDefaultModel) === agentModelKey(selectedModel)
     ? projectDefaultModel.reasoningEffort : undefined;
   const selectedReasoningEffort = selectAgentReasoningEffort(selectedModel, selectedReasoningEffortChoice ?? inheritedReasoning);
+  const [harnessChoice, setHarnessChoice] = useState<AgentHarness>();
+  const selectedHarness = selectAgentHarness(selectedModel?.provider, harnessChoice ?? projectDefaultModel?.harness);
 
   return {
     selectedModel,
     setSelectedReasoningEffortChoice,
     selectedReasoningEfforts,
     selectedReasoningEffort,
+    selectedHarness,
+    setHarnessChoice,
   };
 }
 
@@ -667,6 +678,7 @@ function ComposerControls({
   selectedModel,
   onModelChange,
   reasoning,
+  harness,
   branchMode,
   onAddPhotos,
   onQuickAction,
@@ -677,6 +689,7 @@ function ComposerControls({
   selectedModel: ReturnType<typeof selectAgentModel>;
   onModelChange: (value: string) => void;
   reasoning: ComponentProps<typeof AgentModelPicker>["reasoning"];
+  harness: ComponentProps<typeof AgentModelPicker>["harness"];
   branchMode: ReactNode;
   onAddPhotos: () => void;
   onQuickAction: (action: string) => void;
@@ -719,6 +732,7 @@ function ComposerControls({
           triggerClassName="max-w-[15rem]"
           disabled={disabled || models.length === 0}
           reasoning={reasoning}
+          harness={harness}
         />
         {branchMode}
       </div>

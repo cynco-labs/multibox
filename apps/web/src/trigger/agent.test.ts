@@ -1,9 +1,12 @@
 import { it } from "@effect/vitest";
 import { getFunctionName } from "convex/server";
-import { Clock, Deferred, Duration, Effect, Exit, Fiber, Layer } from "effect";
+import { Clock, ConfigProvider, Deferred, Duration, Effect, Exit, Fiber, Layer, Stream } from "effect";
+import { exportPKCS8, generateKeyPair } from "jose";
 import type { UIMessageChunk } from "ai";
 import { beforeEach, describe, expect, vi } from "vite-plus/test";
 
+import type { CliTurnOptions } from "@kael/agent";
+import { verifyModelGrant } from "#/lib/model-proxy-grant";
 import type { AgentTaskOptions, AgentTaskPayload } from "#/lib/trigger-agent-contract";
 
 const triggered = vi.hoisted(() => [] as Array<{ id: string; payload: unknown; options: unknown }>);
@@ -30,6 +33,24 @@ vi.mock("#/lib/agent-model-server", async () => {
       scripted.selection = selection;
       return Effect.succeed({ model: { model: scripted.model }, price: { input: 10, output: 50, cache_read: 1 } });
     },
+  };
+});
+const cli = vi.hoisted(() => ({ options: undefined as CliTurnOptions | undefined, turn: undefined as unknown }));
+vi.mock("@kael/agent", async (importOriginal) => {
+  const { Effect } = await import("effect");
+  return {
+    ...await importOriginal<typeof import("@kael/agent")>(),
+    startCliTurn: (options: CliTurnOptions) => {
+      cli.options = options;
+      return Effect.succeed(cli.turn);
+    },
+  };
+});
+vi.mock("#/lib/model-price-server", async (importOriginal) => {
+  const { Effect } = await import("effect");
+  return {
+    ...await importOriginal<typeof import("#/lib/model-price-server")>(),
+    modelListing: () => Effect.succeed({ price: { input: 10, output: 50 }, inputLimit: 100_000 }),
   };
 });
 vi.mock("@tanstack/react-start/server-only", () => ({}));
@@ -325,6 +346,47 @@ describe("streamAgentTurn", () => {
     })]);
     expect(services.convexCalls.at(-1)).toMatchObject({ name: "threads:markRunFinishedFromAgent", args: { outcome: "succeeded" } });
     expect(triggered).toEqual([]);
+  }));
+
+  it.live("runs a command-line agent with a grant for this turn instead of the user's key", () => Effect.gen(function* () {
+    const session = yield* Effect.promise(() => machine());
+    const services = turnServices(session, earlier);
+    const { privateKey } = yield* Effect.promise(() => generateKeyPair("ES256", { extractable: true }));
+    const config = ConfigProvider.layer(ConfigProvider.fromUnknown({ MULTIBOX_SERVER_JWT_PRIVATE_KEY: yield* Effect.promise(() => exportPKCS8(privateKey)) }));
+    const parts = [{ type: "step-start" }, { type: "text", text: "Done by the agent.", state: "done" }];
+    const calls: string[] = [];
+    cli.turn = {
+      stream: Stream.fromIterable<UIMessageChunk>([{ type: "start-step" }, { type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: "Done by the agent." }, { type: "text-end", id: "t" }, { type: "finish-step" }]),
+      recorder: { parts, version: 1 },
+      usage: Effect.succeed({ modelCalls: 1, inputTokens: 1_000, outputTokens: 10, cachedInputTokens: 0, cacheWriteTokens: 0, contextTokens: 1_010 }),
+      end: Effect.sync(() => {
+        calls.push("end");
+        return { status: "finished", reply: "" };
+      }),
+      stop: Effect.sync(() => calls.push("stop")),
+      detach: Effect.sync(() => calls.push("detach")),
+    };
+    const base = payload();
+    const task = { ...base, options: { ...base.options, model: { ...base.options.model, harness: "claude-code" as const }, modelProxyUrl: "https://kael.test/api/model-proxy" } };
+
+    expect(yield* streamAgentTurn(task, "run-1").pipe(Effect.provide(services.layer), Effect.provide(config))).toEqual({ status: "finished" });
+
+    const started = cli.options!;
+    expect(started).toMatchObject({
+      harness: "claude-code",
+      model: { provider: "anthropic", modelId: "claude-opus-5-5", reasoning: "high" },
+      proxy: { url: "https://kael.test/api/model-proxy" },
+      messageId: "message-1",
+      previousMessageId: "assistant-1",
+    });
+    expect(yield* verifyModelGrant(started.proxy.token).pipe(Effect.provide(config))).toEqual({ sub: "owner", provider: "anthropic", thread: "thread-1", message: "message-1" });
+    expect(started.history).toContain("It renders the dashboard.");
+    expect(started.request).toContain("Add the note and run the tests");
+    expect(started.instructions).toContain("Repository acme/widget is checked out at /workspace");
+    expect(started.instructions).not.toContain(AGENTS_MD);
+    expect(calls).toEqual(["end"]);
+    expect(services.savedParts()).toEqual(parts);
+    expect(services.saves().at(-1)?.metadata).toMatchObject({ usage: { inputTokens: 1_000 }, contextUsage: { totalTokens: 1_010, limit: 83_616 } });
   }));
 
   it.live("signs the machine in to GitHub on the Boat account the thread's owner connected", () => Effect.gen(function* () {

@@ -47,6 +47,15 @@ export class ConversationTooLong extends Schema.TaggedError<ConversationTooLong>
   }
 }
 
+export interface AgentTurn<E = LoopError> {
+  readonly stream: Stream.Stream<UIMessageChunk>;
+  readonly recorder: TurnRecorder;
+  readonly usage: Effect.Effect<LoopUsage>;
+  readonly end: Effect.Effect<LoopEnd, E>;
+  readonly stop: Effect.Effect<void>;
+  readonly detach: Effect.Effect<void>;
+}
+
 export type LoopError = ModelError | StepLimitReached | ReplyStopped | ConversationTooLong;
 
 const MAX_STEPS = 400;
@@ -267,13 +276,13 @@ export const startAgentLoop = Effect.fnUntraced(function* (options: AgentLoopOpt
     Effect.ensuring(Queue.end(queue)),
     Effect.forkScoped,
   );
+  const stop = Fiber.interrupt(running);
   return {
     stream: Stream.fromQueue(queue),
     recorder,
     usage: Ref.get(usage),
     end: Fiber.join(running),
-    stop: Fiber.interrupt(running),
-  };
+    stop,
+    detach: stop,
+  } satisfies AgentTurn;
 });
-
-export type AgentTurn = Effect.Success<ReturnType<typeof startAgentLoop>>;

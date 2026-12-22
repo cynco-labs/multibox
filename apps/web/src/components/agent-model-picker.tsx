@@ -12,6 +12,7 @@ import {
   PopoverTrigger,
 } from "@kael/ui/components/popover";
 import { cn } from "@kael/ui/lib/utils";
+import { type AgentHarness, HARNESS_LABELS, harnessesFor, selectAgentHarness } from "@kael/shared/agent-harnesses";
 import { ChevronDown, ChevronUp, Plus, Star } from "@kael/ui/components/icons";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref, type RefObject } from "react";
 
@@ -37,6 +38,11 @@ type Reasoning = {
   onValueChange: (value: ReasoningEffort) => void;
 };
 
+type HarnessChoice = {
+  value: AgentHarness | undefined;
+  onValueChange: (value: AgentHarness, model: AgentModelOption) => void;
+};
+
 export function AgentModelPicker({
   models,
   value,
@@ -46,6 +52,7 @@ export function AgentModelPicker({
   triggerClassName,
   side = "top",
   reasoning,
+  harness,
 }: {
   models: readonly AgentModelOption[];
   value: string;
@@ -55,6 +62,7 @@ export function AgentModelPicker({
   triggerClassName?: string;
   side?: "top" | "bottom";
   reasoning?: Reasoning;
+  harness?: HarnessChoice;
 }) {
   const { favoriteKeys, toggleFavorite } = useFavoriteModels();
   const favoriteKeySet = new Set(favoriteKeys);
@@ -70,6 +78,8 @@ export function AgentModelPicker({
   const reasoningLabel = reasoning?.value && reasoning.efforts.length > 0
     ? formatReasoningEffort(reasoning.value)
     : undefined;
+  const selectedHarness = harness ? selectAgentHarness(selectedModel?.provider, harness.value) : "kael";
+  const harnessLabel = selectedHarness === "kael" ? undefined : HARNESS_LABELS[selectedHarness];
 
   const Chevron = side === "top" ? ChevronUp : ChevronDown;
 
@@ -100,7 +110,7 @@ export function AgentModelPicker({
       <PopoverTrigger
         type="button"
         disabled={disabled}
-        aria-label={`Choose model, currently ${selectedLabel}${reasoningLabel ? ` with ${reasoningLabel} reasoning` : ""}`}
+        aria-label={`Choose model, currently ${selectedLabel}${reasoningLabel ? ` with ${reasoningLabel} reasoning` : ""}${harnessLabel ? `, run by ${harnessLabel}` : ""}`}
         className={cn(
           "group/model-trigger inline-flex min-w-0 shrink items-center gap-1.5 rounded-lg text-muted-foreground transition-colors outline-none hover:bg-muted/65 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45 disabled:cursor-not-allowed disabled:opacity-45",
           compact ? "h-7 max-w-52 px-1.5 text-xs font-medium" : "h-8 max-w-60 px-2 text-sm font-semibold",
@@ -110,6 +120,7 @@ export function AgentModelPicker({
         {selectedModel ? <AgentProviderLogo provider={selectedModel.provider} className="size-4 shrink-0" /> : null}
         <span className="min-w-0 truncate text-foreground/90">{selectedLabel}</span>
         {reasoningLabel ? <span className="shrink-0 text-muted-foreground/70">{reasoningLabel}</span> : null}
+        {harnessLabel ? <span className="shrink-0 text-muted-foreground/70">· {harnessLabel}</span> : null}
         <Chevron
           className="size-3 shrink-0 opacity-60 transition-transform group-aria-expanded/model-trigger:rotate-180"
           aria-hidden="true"
@@ -177,6 +188,13 @@ export function AgentModelPicker({
               efforts: activeModel.reasoningEfforts,
               value: reasoningFor(activeModel),
               onValueChange: (effort) => chooseModel(activeModel, effort),
+            } : undefined}
+            harness={harness ? {
+              value: selectAgentHarness(activeModel.provider, harness.value),
+              onValueChange: (choice, model) => {
+                if (model.key !== value) onValueChange(model.key);
+                harness.onValueChange(choice, model);
+              },
             } : undefined}
             onToggleFavorite={() => toggleFavorite(activeModel.key, !favoriteKeySet.has(activeModel.key))}
           />
@@ -259,15 +277,18 @@ function ModelDetails({
   model,
   favorite,
   reasoning,
+  harness,
   onToggleFavorite,
 }: {
   ref: Ref<HTMLElement>;
   model: AgentModelOption;
   favorite: boolean;
   reasoning?: Reasoning;
+  harness?: HarnessChoice;
   onToggleFavorite: () => void;
 }) {
   const efforts = model.reasoningEfforts;
+  const harnesses = harnessesFor(model.provider);
 
   return (
     <section
@@ -304,6 +325,11 @@ function ModelDetails({
           <ReasoningSlider reasoning={reasoning} />
         </div>
       ) : null}
+      {harness && harnesses.length > 1 ? (
+        <div className="relative border-t border-border/70 px-3.5 py-3">
+          <HarnessOptions options={harnesses} value={harness.value ?? "kael"} onValueChange={(choice) => harness.onValueChange(choice, model)} />
+        </div>
+      ) : null}
       <div className="relative border-t border-border/70 p-1.5">
         <button
           type="button"
@@ -324,6 +350,51 @@ function DetailRow({ label, value }: { label: string; value: string }) {
     <div className="flex items-center justify-between gap-3">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate text-right text-foreground">{value}</dd>
+    </div>
+  );
+}
+
+function HarnessOptions({ options, value, onValueChange }: {
+  options: readonly AgentHarness[];
+  value: AgentHarness;
+  onValueChange: (value: AgentHarness) => void;
+}) {
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    const next = options[options.findIndex((option) => option === value) + step];
+    if (!step || !next) return;
+    event.preventDefault();
+    onValueChange(next);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-harness="${next}"]`)?.focus();
+  }
+
+  return (
+    <div>
+      <p className="mb-2 text-[13px] text-muted-foreground">Agent</p>
+      <div role="radiogroup" aria-label="Agent" onKeyDown={handleKeyDown} className="flex gap-0.5 rounded-lg bg-muted/55 p-0.5">
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            data-harness={option}
+            aria-checked={option === value}
+            tabIndex={option === value ? 0 : -1}
+            onClick={() => onValueChange(option)}
+            className={cn(
+              "h-7 min-w-0 flex-1 truncate rounded-md px-1.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
+              option === value ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {HARNESS_LABELS[option]}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+        {value === "kael"
+          ? "Kael's own agent, with subagents and side threads."
+          : `${HARNESS_LABELS[value]} runs in your sandbox. Your API key stays out of it.`}
+      </p>
     </div>
   );
 }

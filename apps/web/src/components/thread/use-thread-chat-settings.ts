@@ -3,8 +3,10 @@ import {
   agentModelKey,
   selectAgentModel,
   selectAgentReasoningEffort,
+  type AgentModelOption,
 } from "@kael/backend/convex/lib/agentModels";
-import { storedAgentProvider, storedReasoningEffort, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import { storedAgentHarness, storedAgentProvider, storedReasoningEffort, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import { type AgentHarness, selectAgentHarness } from "@kael/shared/agent-harnesses";
 import { useMutation } from "convex/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -16,49 +18,64 @@ export function useThreadModelSelection({
   initialProvider,
   initialModel,
   initialReasoningEffort,
+  initialHarness,
 }: {
   threadId: string;
   initialProvider?: string;
   initialModel?: string;
   initialReasoningEffort?: string;
+  initialHarness?: string;
 }) {
-  const initialHarness = storedAgentProvider(initialProvider);
+  const savedProvider = storedAgentProvider(initialProvider);
   const { modelOptions, modelsLoaded } = useModelProviders(true);
   const [selectedModelChoice, setSelectedModelChoice] = useState<string | undefined>(() =>
-    initialHarness && initialModel ? agentModelKey({ provider: initialHarness, modelId: initialModel }) : undefined,
+    savedProvider && initialModel ? agentModelKey({ provider: savedProvider, modelId: initialModel }) : undefined,
   );
   const setAgentModelSelection = useMutation(api.threads.setAgentModelSelection);
   const selectedModel = useMemo(() => {
     const requested = modelOptions.find((option) => option.key === selectedModelChoice)
-      ?? (initialHarness ? { provider: initialHarness, modelId: initialModel } : undefined);
+      ?? (savedProvider ? { provider: savedProvider, modelId: initialModel } : undefined);
     return selectAgentModel(modelOptions, requested);
-  }, [initialHarness, initialModel, modelOptions, selectedModelChoice]);
+  }, [savedProvider, initialModel, modelOptions, selectedModelChoice]);
   const [selectedReasoningEffortChoice, setSelectedReasoningEffortChoice] = useState<ReasoningEffort | undefined>(
     () => storedReasoningEffort(initialReasoningEffort),
   );
   const selectedReasoningEfforts = selectedModel?.reasoningEfforts ?? [];
   const selectedReasoningEffort = selectAgentReasoningEffort(selectedModel, selectedReasoningEffortChoice);
 
+  const [harnessChoice, setHarnessChoice] = useState<AgentHarness | undefined>(() => storedAgentHarness(initialHarness));
+
+  const saveSelection = useCallback((model: AgentModelOption, harness: AgentHarness | undefined) => {
+    void setAgentModelSelection({
+      threadId,
+      provider: model.provider,
+      model: model.modelId,
+      harness,
+    }).catch((selectionError) => {
+      console.error("Could not save the thread model selection", selectionError);
+    });
+  }, [setAgentModelSelection, threadId]);
+
   const handleModelSelectionChange = useCallback((value: string) => {
     const model = modelOptions.find((option) => option.key === value);
     if (!model) return;
 
     setSelectedModelChoice(value);
-    void setAgentModelSelection({
-      threadId,
-      provider: model.provider,
-      model: model.modelId,
-    }).catch((selectionError) => {
-      console.error("Could not save the thread model selection", selectionError);
-    });
-  }, [modelOptions, setAgentModelSelection, threadId]);
+    saveSelection(model, harnessChoice);
+  }, [harnessChoice, modelOptions, saveSelection]);
+
+  const handleHarnessChange = useCallback((harness: AgentHarness, model: AgentModelOption) => {
+    setHarnessChoice(harness);
+    saveSelection(model, harness);
+  }, [saveSelection]);
 
   const clientData = useMemo<AgentChatClientInput>(
     () => ({
       ...(selectedModel ? { provider: selectedModel.provider, model: selectedModel.modelId } : {}),
       ...(selectedReasoningEffort ? { reasoningEffort: selectedReasoningEffort } : {}),
+      ...(selectedModel && harnessChoice ? { harness: selectAgentHarness(selectedModel.provider, harnessChoice) } : {}),
     }),
-    [selectedModel, selectedReasoningEffort],
+    [harnessChoice, selectedModel, selectedReasoningEffort],
   );
 
   useEffect(() => {
@@ -79,6 +96,8 @@ export function useThreadModelSelection({
     selectedReasoningEffort,
     setSelectedReasoningEffortChoice,
     handleModelSelectionChange,
+    harnessChoice,
+    handleHarnessChange,
     clientData,
   };
 }
