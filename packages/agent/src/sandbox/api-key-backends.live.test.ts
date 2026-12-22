@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { ApiKeyBackend } from "@kael/shared/sandbox-backends";
+import { API_KEY_PROVIDERS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
 import { Effect, Option } from "effect";
 
 import { bashTool } from "../harness/bash-tool";
@@ -10,24 +10,42 @@ import { writeTool } from "../harness/write-tool";
 import { withSandboxApiKeys } from "./api-keys";
 import { makeBoxComputeClient } from "./boxcompute-api";
 import { brunyProvider, pauseIdleBrunySandboxes } from "./bruny";
+import { daytonaProvider } from "./daytona";
+import { e2bProvider } from "./e2b";
+import { freestyleProvider } from "./freestyle";
 import { SANDBOX_HOME } from "./repo-path";
 import { Sandboxes } from "./sandboxes";
 
 const keys: Record<Exclude<ApiKeyBackend, "sail">, string | undefined> = {
   boxcompute: process.env.BOXCOMPUTE_API_KEY,
   bruny: process.env.BRUNY_API_KEY,
+  e2b: process.env.E2B_API_KEY,
+  daytona: process.env.DAYTONA_API_KEY,
+  freestyle: process.env.FREESTYLE_API_KEY,
 };
+const native = (backend: ApiKeyBackend, sandboxId: string) => sandboxId.slice(API_KEY_PROVIDERS[backend].idPrefix.length);
 const labels = { "multibox-project-id": "live-test" };
 
 const stopped: Record<Exclude<ApiKeyBackend, "sail">, (apiKey: string, sandboxId: string) => Promise<unknown>> = {
-  boxcompute: (apiKey, sandboxId) => makeBoxComputeClient({ apiKey }).json("POST", `/sandboxes/${sandboxId.slice("bc:".length)}/stop`, { body: {} }),
+  boxcompute: (apiKey, sandboxId) => makeBoxComputeClient({ apiKey }).json("POST", `/sandboxes/${native("boxcompute", sandboxId)}/stop`, { body: {} }),
   bruny: (apiKey, sandboxId) => brunyProvider(apiKey).api.request("POST", "/sandboxes/{sandboxId}/pause", {
-    params: { sandboxId: sandboxId.slice("bruny:".length) },
+    params: { sandboxId: native("bruny", sandboxId) },
+    body: {},
+  }),
+  e2b: (apiKey, sandboxId) => e2bProvider(apiKey).api.request("POST", "/sandboxes/{sandboxId}/pause", {
+    params: { sandboxId: native("e2b", sandboxId) },
+    body: {},
+  }),
+  daytona: (apiKey, sandboxId) => daytonaProvider(apiKey).api.request("POST", "/sandbox/{sandboxId}/stop", {
+    params: { sandboxId: native("daytona", sandboxId) },
+  }),
+  freestyle: (apiKey, sandboxId) => freestyleProvider(apiKey).api.request("POST", "/v5/vms/{vmId}/pause", {
+    params: { vmId: native("freestyle", sandboxId) },
     body: {},
   }),
 };
 
-for (const backend of ["boxcompute", "bruny"] as const) {
+for (const backend of ["boxcompute", "bruny", "e2b", "daytona", "freestyle"] as const) {
   const apiKey = keys[backend];
   describe.skipIf(!apiKey)(`Sandboxes on a real ${backend} machine`, () => {
     it.live("runs the agent's tools, keeps files across a stop, refuses what it lacks and deletes the machine", () => {
@@ -36,7 +54,7 @@ for (const backend of ["boxcompute", "bruny"] as const) {
         const sandboxes = yield* Sandboxes;
         const machine = yield* sandboxes.create({ backend, labels });
         created.push(machine.id);
-        expect(machine.id.startsWith(backend === "boxcompute" ? "bc:" : "bruny:")).toBe(true);
+        expect(machine.id.startsWith(API_KEY_PROVIDERS[backend].idPrefix)).toBe(true);
         expect(machine.labels).toEqual(labels);
 
         const session = yield* sandboxes.session({ sandboxId: machine.id, workDir: SANDBOX_HOME });

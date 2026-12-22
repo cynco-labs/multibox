@@ -2,7 +2,7 @@ import { api } from "@kael/backend/convex/_generated/api";
 import {
   API_KEY_BACKENDS,
   DEFAULT_SANDBOX_BACKEND,
-  SANDBOX_BACKEND_LABELS,
+  SANDBOX_PROVIDERS,
   type SandboxBackendName,
 } from "@kael/shared/sandbox-backends";
 import { Popover, PopoverContent, PopoverTrigger } from "@kael/ui/components/popover";
@@ -14,13 +14,6 @@ import { useState } from "react";
 import { SandboxProviderTile } from "#/components/icons/sandbox-provider-logo";
 import { ghostPickerClassName } from "#/components/new-thread/new-thread-canvas";
 import { useUserPreferences } from "#/lib/user-preferences";
-
-const DESCRIPTIONS: Record<SandboxBackendName, string> = {
-  boat: "Desktop, browser, terminal and previews",
-  sail: "Desktop and terminal, forks and snapshots",
-  boxcompute: "Persistent disk, no desktop or forks",
-  bruny: "Pauses when idle, no desktop or forks",
-};
 
 export function useSandboxBackendChoice() {
   const { isAuthenticated } = useConvexAuth();
@@ -43,7 +36,7 @@ export function EnvironmentPicker({
   onChange: (backend: SandboxBackendName) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const name = SANDBOX_BACKEND_LABELS[backend];
+  const name = SANDBOX_PROVIDERS[backend].label;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger type="button" aria-label={`Sandbox: ${name}`} className={ghostPickerClassName}>
@@ -70,8 +63,8 @@ export function EnvironmentPicker({
             >
               <SandboxProviderTile backend={option} size="md" />
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] text-foreground">{SANDBOX_BACKEND_LABELS[option]}</span>
-                <span className="block text-[11px] text-muted-foreground">{DESCRIPTIONS[option]}</span>
+                <span className="block text-[13px] text-foreground">{SANDBOX_PROVIDERS[option].label}</span>
+                <span className="block text-[11px] text-muted-foreground">{SANDBOX_PROVIDERS[option].summary}</span>
               </span>
               {option === backend ? <Check className="size-3.5 shrink-0 text-foreground/80" aria-hidden="true" /> : null}
             </button>

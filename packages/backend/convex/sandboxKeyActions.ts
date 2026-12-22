@@ -1,6 +1,6 @@
 "use node";
 
-import { pauseIdleBrunySandboxes } from "@kael/agent/sandbox";
+import { buildE2bTemplate, pauseIdleBrunySandboxes } from "@kael/agent/sandbox";
 import { v } from "convex/values";
 import { Effect, Option } from "effect";
 
@@ -25,4 +25,15 @@ export const pauseIdleBrunyMachines = internalAction({
     ), { concurrency: 4, discard: true });
     return null;
   })),
+});
+
+export const prepareE2bTemplate = internalAction({
+  args: { authorId: v.string() },
+  returns: v.null(),
+  handler: (ctx, { authorId }): Promise<null> => runNodeAction(ctx, apiKeyFor(authorId, "e2b").pipe(
+    Effect.flatMap(Option.match({ onNone: () => Effect.void, onSome: buildE2bTemplate })),
+    Effect.catch((error) => Effect.logWarning("Could not build the Kael template in E2B; machines start from E2B's base template", error)),
+    Effect.annotateLogs({ authorId }),
+    Effect.as(null),
+  )),
 });

@@ -1,11 +1,14 @@
 import { sandboxBackendOf, type SandboxBackendName } from "@kael/shared/sandbox-backends";
 import { Cache, Context, Duration, Effect, Exit, Layer } from "effect";
 
-import type { SandboxBackend } from "./backend";
+import type { PortAccess, SandboxBackend } from "./backend";
 import { BoatApi, boatBackend, type SandboxStreamSurface } from "./boat";
 import { BoxComputeApi, boxComputeBackend } from "./boxcompute";
-import { BrunyApi, brunyBackend } from "./bruny";
+import { brunyBackend } from "./bruny";
+import { daytonaBackend } from "./daytona";
+import { e2bBackend } from "./e2b";
 import { SandboxError, SandboxRefused } from "./errors";
+import { freestyleBackend } from "./freestyle";
 import {
   sandboxSession,
   type CreateSandboxOptions,
@@ -50,6 +53,7 @@ export class Sandboxes extends Context.Service<Sandboxes, {
   previewRoute(sandboxId: string, surface: PreviewSurface): Effect.Effect<PreviewRoute, SandboxError>;
   streamUrl(sandboxId: string, surface: SandboxStreamSurface): Effect.Effect<string, SandboxError>;
   hostPort(sandboxId: string, port: number): Effect.Effect<string, SandboxError>;
+  portAccess(sandboxId: string, port: number): Effect.Effect<PortAccess, SandboxError>;
   readFile(sandboxId: string, path: string): Effect.Effect<Uint8Array, SandboxError>;
 }>()("@kael/agent/sandbox/Sandboxes") {
   static readonly layerNoDeps = Layer.effect(Sandboxes, Effect.gen(function* () {
@@ -57,7 +61,10 @@ export class Sandboxes extends Context.Service<Sandboxes, {
       boat: boatBackend(yield* BoatApi),
       sail: sailBackend(yield* SailApi),
       boxcompute: boxComputeBackend(yield* BoxComputeApi),
-      bruny: brunyBackend(yield* BrunyApi),
+      bruny: brunyBackend(),
+      e2b: e2bBackend(),
+      daytona: daytonaBackend(),
+      freestyle: freestyleBackend(),
     };
     const backend = (id: string) => backends[sandboxBackendOf(id)];
 
@@ -121,11 +128,16 @@ export class Sandboxes extends Context.Service<Sandboxes, {
         return (chosen.hostPort ? chosen.hostPort(sandboxId, port) : Effect.fail(refuse(sandboxId, "ports")))
           .pipe(Effect.withSpan("Sandboxes.hostPort"));
       },
+      portAccess: (sandboxId, port) => {
+        const chosen = backend(sandboxId);
+        return (chosen.portAccess ? chosen.portAccess(sandboxId, port) : Effect.fail(refuse(sandboxId, "ports")))
+          .pipe(Effect.withSpan("Sandboxes.portAccess"));
+      },
       readFile: (sandboxId, path) => backend(sandboxId).readFile(sandboxId, path).pipe(Effect.withSpan("Sandboxes.readFile")),
     });
   }));
 
   static readonly layer = this.layerNoDeps.pipe(
-    Layer.provide(Layer.mergeAll(BoatApi.layer, SailApi.layer, BoxComputeApi.layer, BrunyApi.layer)),
+    Layer.provide(Layer.mergeAll(BoatApi.layer, SailApi.layer, BoxComputeApi.layer)),
   );
 }

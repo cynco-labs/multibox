@@ -71,6 +71,7 @@ function fakeSandbox(reply: (command: string) => Reply = () => ({})) {
     previewRoute: () => Effect.succeed("hosted" as const),
     streamUrl: () => refused("streamUrl"),
     hostPort: () => refused("hostPort"),
+    portAccess: () => refused("portAccess"),
     readFile: () => refused("readFile"),
   }));
   return {

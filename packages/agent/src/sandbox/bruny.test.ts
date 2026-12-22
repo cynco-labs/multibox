@@ -3,7 +3,7 @@ import { Effect, Option } from "effect";
 import { afterEach, vi } from "vite-plus/test";
 
 import { withSandboxApiKeys } from "./api-keys";
-import { BRUNY_ACTIVE_SECONDS, BRUNY_TEMPLATE, BrunyApi, brunyBackend, pauseIdleBrunySandboxes } from "./bruny";
+import { BRUNY_ACTIVE_SECONDS, BRUNY_TEMPLATE, brunyBackend, pauseIdleBrunySandboxes } from "./bruny";
 
 type Route = (request: Request, url: URL) => Response | Promise<Response>;
 
@@ -61,7 +61,7 @@ describe("Bruny backend", () => {
     const requests = fakeBruny({
       "GET /sandboxes/s1": () => Response.json({ sandboxID: "s1", state: "paused", metadata: { "multibox-project-id": "p1" } }),
     });
-    const bruny = brunyBackend(BrunyApi.make());
+    const bruny = brunyBackend();
     expect(yield* bruny.status("bruny:s1")).toEqual({ status: "stopped", rawState: "paused" });
     expect(yield* bruny.status("bruny:s2")).toEqual({ status: "unknown", rawState: "deleted" });
     const inspect = yield* bruny.inspect("bruny:s1").pipe(Effect.flip);
@@ -73,7 +73,7 @@ describe("Bruny backend", () => {
     const requests = fakeBruny({
       "POST /v2/sandboxes": () => Response.json({ code: 402, message: "card_required" }, { status: 402 }),
     });
-    const error = yield* brunyBackend(BrunyApi.make()).create({ backend: "bruny", labels: { "multibox-project-id": "p1" } }).pipe(Effect.flip);
+    const error = yield* brunyBackend().create({ backend: "bruny", labels: { "multibox-project-id": "p1" } }).pipe(Effect.flip);
     expect(error.reason).toMatchObject({ _tag: "SandboxRefused", message: "Bruny needs a payment card on your account before it starts machines. Add one in Bruny, then try again." });
     const body = yield* Effect.promise(() => requests[0]!.json()) as Effect.Effect<Record<string, unknown>>;
     expect(requests[0]!.url).toBe("https://app.bruny.dev/e2b-api/v2/sandboxes");
@@ -84,7 +84,7 @@ describe("Bruny backend", () => {
   }).pipe(key));
 
   it("offers no fork, snapshot, desktop, browser, terminal or ports", () => {
-    const bruny = brunyBackend(BrunyApi.make());
+    const bruny = brunyBackend();
     expect([bruny.fork, bruny.snapshot, bruny.deleteSnapshot, bruny.streamUrl, bruny.hostPort]).toEqual([undefined, undefined, undefined, undefined, undefined]);
   });
 });

@@ -1,4 +1,4 @@
-import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
+import { API_KEY_PROVIDERS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
 import { SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
 import { Context, Effect, Option } from "effect";
 
@@ -22,7 +22,7 @@ export interface ApiKeyAccounts<Account> {
 }
 
 export const notConnected = (backend: ApiKeyBackend) => new SandboxError({
-  reason: new SandboxRefused({ message: `Add your ${SANDBOX_BACKEND_LABELS[backend]} API key in Settings to use ${SANDBOX_BACKEND_LABELS[backend]} sandboxes.` }),
+  reason: new SandboxRefused({ message: `Add your ${API_KEY_PROVIDERS[backend].label} API key in Settings to use ${API_KEY_PROVIDERS[backend].label} sandboxes.` }),
 });
 
 export function apiKeyAccounts<Account>(backend: ApiKeyBackend, make: (apiKey: string) => Account): ApiKeyAccounts<Account> {
@@ -47,21 +47,15 @@ export function apiKeyAccounts<Account>(backend: ApiKeyBackend, make: (apiKey: s
   };
 }
 
-const PAYMENT_REQUIRED: Record<ApiKeyBackend, string> = {
-  sail: "Sail won't start a machine until your Sail account's billing is sorted. Check it in Sail, then try again.",
-  boxcompute: "Your BoxCompute credit has run out. Add credit in BoxCompute, then try again.",
-  bruny: "Bruny needs a payment card on your account before it starts machines. Add one in Bruny, then try again.",
-};
-
 export function apiKeyBackendError(backend: ApiKeyBackend, sandboxId: string | undefined, cause: unknown) {
   if (cause instanceof SdkError && cause.code === "auth") {
     return new SandboxError({
       sandboxId,
-      reason: new SandboxRefused({ message: `${SANDBOX_BACKEND_LABELS[backend]} rejected your API key. Update it in Settings.` }),
+      reason: new SandboxRefused({ message: `${API_KEY_PROVIDERS[backend].label} rejected your API key. Update it in Settings.` }),
     });
   }
   if (cause instanceof SdkError && cause.code === "quota" && /HTTP 402\b/.test(cause.message)) {
-    return new SandboxError({ sandboxId, reason: new SandboxRefused({ message: PAYMENT_REQUIRED[backend] }) });
+    return new SandboxError({ sandboxId, reason: new SandboxRefused({ message: API_KEY_PROVIDERS[backend].paymentRequired }) });
   }
   if (cause instanceof SdkError && cause.code === "file_not_found") {
     return new SandboxError({ sandboxId, reason: new SandboxFileNotFound({ message: "There is no file at this path." }) });

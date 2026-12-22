@@ -11,6 +11,10 @@ import { apiKey, migrateSailAccountsInternal, remove, save, saveInternal, sealed
 const SAIL_KEY = "sk_live_abcdefgh1234";
 const BOXCOMPUTE_KEY = "bc_live_abcdefgh5678";
 const BRUNY_KEY = "abx_abcdefgh9012";
+const E2B_KEY = "e2b_abcdefgh3456";
+const DAYTONA_KEY = "dtn_abcdefgh7890";
+const FREESTYLE_KEY = "Fs-abcdefgh.2468";
+const DAYTONA_PERMISSIONS = ["write:sandboxes", "delete:sandboxes", "write:snapshots", "delete:snapshots"];
 
 const functions: Record<string, (ctx: unknown, args: never) => unknown> = {
   "sandboxKeys:saveInternal": handlerOf(saveInternal),
@@ -21,10 +25,12 @@ function keyStore(seed: Record<string, Record<string, unknown>[]> = {}) {
   const { db, rows } = fakeDb({ sandboxKeys: [], userSettings: [], sailAccounts: [], ...seed });
   const base = fakeActionCtx((name, args) => functions[name]!({ db }, args as never), "owner");
   const auth = { getUserIdentity: async () => ({ subject: "owner" }) };
+  const runAfter = vi.fn(async () => undefined);
   return {
     db,
     auth,
-    ctx: { ...base, auth },
+    runAfter,
+    ctx: { ...base, auth, scheduler: { runAfter } },
     keys: () => rows("sandboxKeys"),
     defaultBackend: () => rows("userSettings")[0]?.sandboxBackend,
   };
@@ -40,6 +46,7 @@ const replyFor = (url: string) => {
       apiKey: { scopes: ["sandbox:read", "sandbox:create", "sandbox:execute", "sandbox:delete"], workspaceId: null },
     });
   }
+  if (url.endsWith("/api-keys/current")) return Response.json({ name: "kael", permissions: DAYTONA_PERMISSIONS });
   return Response.json([]);
 };
 
@@ -61,22 +68,44 @@ describe("sandbox API keys", () => {
     await handlerOf(save)(store.ctx, { backend: "sail", apiKey: `  ${SAIL_KEY}\n` });
     await handlerOf(save)(store.ctx, { backend: "boxcompute", apiKey: BOXCOMPUTE_KEY });
     await handlerOf(save)(store.ctx, { backend: "bruny", apiKey: BRUNY_KEY });
+    await handlerOf(save)(store.ctx, { backend: "e2b", apiKey: E2B_KEY });
+    await handlerOf(save)(store.ctx, { backend: "daytona", apiKey: DAYTONA_KEY });
+    await handlerOf(save)(store.ctx, { backend: "freestyle", apiKey: FREESTYLE_KEY });
 
     const calls = remote.mock.calls.map(([url, init]) => ({ url: new Request(url).url, headers: new Headers(init?.headers) }));
     expect(calls.map(({ url }) => url)).toEqual([
       "https://sailbox-api.sailresearch.com/v1/whoami",
       "https://api.boxcompute.ai/api/v2/me",
       "https://app.bruny.dev/e2b-api/v2/sandboxes?limit=1",
+      "https://api.e2b.app/v2/sandboxes?limit=1",
+      "https://app.daytona.io/api/api-keys/current",
+      "https://api.freestyle.sh/v5/vms?limit=1",
     ]);
     expect(calls[0]?.headers.get("authorization")).toBe(`Bearer ${SAIL_KEY}`);
     expect(calls[1]?.headers.get("authorization")).toBe(`Bearer ${BOXCOMPUTE_KEY}`);
     expect(calls[2]?.headers.get("x-api-key")).toBe(BRUNY_KEY);
-    expect(JSON.stringify(store.keys())).not.toMatch(/sk_live|bc_live|abx_/);
+    expect(calls[3]?.headers.get("x-api-key")).toBe(E2B_KEY);
+    expect(calls[4]?.headers.get("authorization")).toBe(`Bearer ${DAYTONA_KEY}`);
+    expect(calls[5]?.headers.get("authorization")).toBe(`Bearer ${FREESTYLE_KEY}`);
+    expect(JSON.stringify(store.keys())).not.toMatch(/sk_live|bc_live|abx_|e2b_|dtn_|Fs-/);
     expect(await handlerOf(status)({ db: store.db, auth: store.auth } as never, {})).toEqual({
       sail: { connected: true, keyHint: "1234", account: "org_1" },
       boxcompute: { connected: true, keyHint: "5678", account: "dev@example.com" },
       bruny: { connected: true, keyHint: "9012", account: "" },
+      e2b: { connected: true, keyHint: "3456", account: "" },
+      daytona: { connected: true, keyHint: "7890", account: "kael" },
+      freestyle: { connected: true, keyHint: "2468", account: "" },
     });
+    expect(store.runAfter).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the permissions a Daytona key is missing", async () => {
+    const store = keyStore();
+    remote.mockResolvedValueOnce(Response.json({ name: "read only", permissions: ["write:sandboxes"] }));
+    await expect(handlerOf(save)(store.ctx, { backend: "daytona", apiKey: DAYTONA_KEY })).rejects.toMatchObject({
+      data: { code: "SANDBOX_KEY_REJECTED", message: expect.stringContaining("delete:sandboxes, write:snapshots, delete:snapshots") },
+    });
+    expect(store.keys()).toEqual([]);
   });
 
   it("makes the first saved key's backend the default and falls back to Boat when that key goes", async () => {

@@ -4,7 +4,7 @@ import type { GithubPullRequestSummary } from "@kael/backend/convex/lib/gitStatu
 import { storedAgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import type { ThreadListRow } from "@kael/backend/convex/lib/threadListRow";
 import { formatRelativeTime } from "@kael/shared/relative-time";
-import { SANDBOX_BACKEND_LABELS, threadSandboxBackend } from "@kael/shared/sandbox-backends";
+import { SANDBOX_PROVIDERS, threadSandboxBackend } from "@kael/shared/sandbox-backends";
 import { HoverCard, HoverCardContent, type HoverCardHandle } from "@kael/ui/components/hover-card";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
@@ -98,7 +98,7 @@ function ThreadSummary({
         </span>
         <span className="inline-flex shrink-0 items-center gap-1.5">
           {sandboxBackend ? <SandboxProviderTile backend={sandboxBackend} size="xs" /> : <Sailboat className="size-3" aria-hidden="true" />}
-          {sandboxBackend ? SANDBOX_BACKEND_LABELS[sandboxBackend] : "Sandbox"}
+          {sandboxBackend ? SANDBOX_PROVIDERS[sandboxBackend].label : "Sandbox"}
         </span>
         {provider && modelId ? (
           <span className="inline-flex min-w-0 items-center gap-1.5">

@@ -15,6 +15,9 @@ const keys = {
   sail: { connected: false as const },
   boxcompute: { connected: true as const, keyHint: "aGMA", account: "dev@example.com" },
   bruny: { connected: false as const },
+  e2b: { connected: false as const },
+  daytona: { connected: false as const },
+  freestyle: { connected: false as const },
 };
 
 function renderProviders(onSaveKey = vi.fn(async () => null)) {
@@ -40,7 +43,7 @@ afterEach(() => {
 describe("SandboxProviderSettings", () => {
   it("lists every provider and marks Boat as the default when the chosen one has no key", () => {
     renderProviders();
-    for (const name of ["Boat", "Sail", "BoxCompute", "Bruny"]) expect(row(name)).toBeTruthy();
+    for (const name of ["Boat", "E2B", "Daytona", "Freestyle", "Sail", "BoxCompute", "Bruny"]) expect(row(name)).toBeTruthy();
     expect(within(row("Boat")).getByText("Default")).toBeTruthy();
     expect(within(row("Bruny")).queryByText("Default")).toBeNull();
     expect(within(row("BoxCompute")).getByText("dev@example.com · Key ending in aGMA")).toBeTruthy();

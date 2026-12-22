@@ -1,6 +1,6 @@
 import { SandboxError as SdkError } from "@opencoredev/sandbox-sdk";
 import type { CreateInput, ExecInput, ExecResult, Labels, Provider, SandboxInfo } from "@opencoredev/sandbox-sdk/provider";
-import { sandboxIdPrefix } from "@kael/shared/sandbox-backends";
+import { API_KEY_PROVIDERS } from "@kael/shared/sandbox-backends";
 import { Schema } from "effect";
 
 import { LenientOptional } from "../internal/schema";
@@ -9,7 +9,7 @@ import { decodeOutput, sailFailure, type ExecEvent, type SailClient } from "./sa
 import { shellQuote } from "./shell";
 import { shellFiles } from "./shell-files";
 
-const SAIL_PREFIX = sandboxIdPrefix("sail");
+const SAIL_PREFIX = API_KEY_PROVIDERS.sail.idPrefix;
 const DEFAULT_NAME = "multibox";
 const NAME_LIMIT = 128;
 const LIST_PAGE = 100;
