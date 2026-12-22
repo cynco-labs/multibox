@@ -4,7 +4,8 @@ import {
   CollapsibleTrigger,
 } from "@kael/ui/components/collapsible";
 import { cn } from "@kael/ui/lib/utils";
-import { ChevronRight, Loader } from "@kael/ui/components/icons";
+import { ChevronRight } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 
 import { FileTypeIcon, pathParts } from "#/lib/file-type-icon";
 import type { ThreadChangedFileSummary } from "#/lib/thread-diff";
@@ -94,7 +95,7 @@ export function ThreadChangedFiles({
             const content = (
               <>
                 {loading ? (
-                  <Loader className="size-3.5 shrink-0 animate-spin opacity-70" aria-hidden="true" />
+                  <KaelLoader />
                 ) : (
                   <FileTypeIcon
                     file={file.file}

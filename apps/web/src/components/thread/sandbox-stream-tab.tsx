@@ -1,7 +1,8 @@
 import type { SandboxStreamSurface } from "@kael/agent/sandbox";
 import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { cn } from "@kael/ui/lib/utils";
-import { Globe, Loader, Maximize, Minimize, Monitor, RotateRight } from "@kael/ui/components/icons";
+import { Globe, Maximize, Minimize, Monitor, RotateRight } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { useCallback, useEffect, useState } from "react";
 
 import { useSandboxDesktop } from "./sandbox-desktop";
@@ -77,7 +78,7 @@ function StreamWakePrompt({ statusLoading, runtimeStatus, loading, openLabel, on
         disabled={loading || statusLoading}
         className="group inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-[13px] font-medium text-foreground/85 transition-colors hover:bg-foreground/[0.04] hover:text-foreground disabled:cursor-wait disabled:opacity-50"
       >
-        {loading ? <Loader className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+        {loading ? <KaelLoader /> : null}
         <span>{runtimeStatus === "started" ? openLabel : "Wake the sandbox"}</span>
       </button>
     </div>
