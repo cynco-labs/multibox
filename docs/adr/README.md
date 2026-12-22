@@ -24,3 +24,4 @@ Each ADR keeps only what the code cannot say: why a subsystem works the way it d
 | [0018](0018-model-providers.md) | Google, xAI and OpenRouter models next to Anthropic and OpenAI |
 | [0019](0019-command-line-agents.md) | Claude Code, Codex, OpenCode and Grok Build in the sandbox, and the model proxy |
 | [0020](0020-mcp-servers.md) | MCP servers: storage, sign-in, network guard, and which agents get their tools |
+| [0021](0021-automations.md) | Automations: prompts on a schedule, a GitHub event or a webhook |

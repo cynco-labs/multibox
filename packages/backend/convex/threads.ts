@@ -27,7 +27,6 @@ import { sandboxBackendForNewMachines } from "./lib/userSettings";
 import {
   autopilotFollowUp,
   autopilotPublishOperationId,
-  initialAutopilotState,
   type RunOutcome,
   runOutcomeValidator,
 } from "./lib/autopilot";

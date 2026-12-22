@@ -3,6 +3,8 @@ import { api } from "@kael/backend/convex/_generated/api";
 import { Effect, Option } from "effect";
 
 import { ApiError, runRoute } from "#/lib/api-route-server";
+import { githubAutomationEvent } from "#/lib/automation-events";
+import { triggerGithubAutomations } from "#/lib/automation-trigger";
 import {
   triggerAutopilotForBaseBranch,
   triggerAutopilotForCommit,
@@ -49,6 +51,11 @@ const receive = Effect.fn("githubWebhook")(function* (request: Request) {
     ...baseBranches.map((base) => triggerCall(() => triggerAutopilotForBaseBranch(base, deliveryId))),
     ...(merged ? [triggerCall(() => triggerMergedSandboxCleanup(merged, deliveryId))] : []),
   ], { concurrency: "unbounded", discard: true });
+  const automationEvent = githubAutomationEvent(event, body);
+  if (automationEvent) {
+    const automations = yield* ConvexServer.use((convex) => convex.query(api.automations.forGithubEvent, automationEvent.match)).pipe(asServer);
+    if (automations.length > 0) yield* triggerCall(() => triggerGithubAutomations({ event: automationEvent, automations, deliveryId }));
+  }
   return new Response(null, { status: 202 });
 });
 

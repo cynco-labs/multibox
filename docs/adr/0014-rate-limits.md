@@ -12,6 +12,8 @@
 - GitHub webhook deliveries are limited per App installation (per repository for a delivery without one), after the signature is checked and only for deliveries that trigger work.
 - Mobile sign-in (`/api/mobile/auth`) is unauthenticated, so it is limited per client IP with the Workers rate-limiting binding (`MOBILE_AUTH_RATE_LIMITER` in `apps/web/cloudflare.config.ts`, 120 requests a minute). A Convex bucket would cost a Convex write per anonymous request and leave a row per IP that rotating addresses grow without bound; the binding counts at the edge for free. The limit is high because many phones share one carrier IP.
 
+- An automation's webhook (`/api/automations/webhook/<id>`) is limited twice: per client IP at the edge (`AUTOMATION_WEBHOOK_RATE_LIMITER`), and per automation in Convex, spent only by calls with the right secret so a stranger cannot use up the owner's calls. The turns it starts count toward the owner's agent-turn and new-thread buckets, and each automation has its own daily limit ([ADR 0021](0021-automations.md)).
+
 ## Rejected
 
 - The Workers binding for every route: it counts per Cloudflare location, allows only 10- or 60-second windows, and cannot be tested or read from Convex, so a user could spread requests across locations and automatic turns started outside the Worker would not count.

@@ -20,6 +20,7 @@ export interface NewThread {
   pilot?: PilotState;
   pilotThreadId?: string;
   sandboxBackend?: SandboxBackendName;
+  automationId?: string;
 }
 
 export const insertNewThread = Effect.fnUntraced(function* (authorId: string, project: Doc<"projects">, args: NewThread) {
@@ -67,6 +68,7 @@ export const insertNewThread = Effect.fnUntraced(function* (authorId: string, pr
     ...(args.pilot ? { pilot: args.pilot } : {}),
     ...(args.pilotThreadId ? { pilotThreadId: args.pilotThreadId } : {}),
     ...(args.sandboxBackend ? { sandboxBackend: args.sandboxBackend } : {}),
+    ...(args.automationId ? { automationId: args.automationId } : {}),
   }));
 
   return threadId;

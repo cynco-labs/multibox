@@ -5,6 +5,8 @@ import { Effect, Predicate } from "effect";
 
 export const MOBILE_AUTH_RATE_LIMITER = "MOBILE_AUTH_RATE_LIMITER";
 export const MOBILE_AUTH_RETRY_AFTER_SECONDS = 60;
+export const AUTOMATION_WEBHOOK_RATE_LIMITER = "AUTOMATION_WEBHOOK_RATE_LIMITER";
+export const AUTOMATION_WEBHOOK_RETRY_AFTER_SECONDS = 60;
 
 interface WorkersRateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;

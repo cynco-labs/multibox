@@ -20,6 +20,7 @@ import { Route as ApiAccountRouteImport } from './routes/api/account'
 import { Route as ProjectProjectIdRouteRouteImport } from './routes/project/$projectId/route'
 import { Route as SettingsSectionRouteImport } from './routes/settings.$section'
 import { Route as ApiAuthSignInRouteImport } from './routes/api/auth/sign-in'
+import { Route as ApiAutomationsRunRouteImport } from './routes/api/automations/run'
 import { Route as ApiBoatCallbackRouteImport } from './routes/api/boat/callback'
 import { Route as ApiBoatConnectRouteImport } from './routes/api/boat/connect'
 import { Route as ApiGithubAccountRouteImport } from './routes/api/github/account'
@@ -38,6 +39,7 @@ import { Route as ApiMobileAuthRouteImport } from './routes/api/mobile/auth'
 import { Route as ApiProjectsFromGithubRouteImport } from './routes/api/projects/from-github'
 import { Route as ProjectProjectIdIndexRouteImport } from './routes/project/$projectId/index'
 import { Route as ProjectProjectIdPullsRouteImport } from './routes/project/$projectId/pulls'
+import { Route as ApiAutomationsWebhookAutomationIdRouteImport } from './routes/api/automations/webhook/$automationId'
 import { Route as ApiGithubAuthorizeCallbackRouteImport } from './routes/api/github/authorize/callback'
 import { Route as ApiProjectProjectIdPullsRouteImport } from './routes/api/project/$projectId/pulls'
 import { Route as ProjectProjectIdThreadThreadIdRouteImport } from './routes/project/$projectId/thread/$threadId'
@@ -102,6 +104,11 @@ const SettingsSectionRoute = SettingsSectionRouteImport.update({
 const ApiAuthSignInRoute = ApiAuthSignInRouteImport.update({
   id: '/api/auth/sign-in',
   path: '/api/auth/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAutomationsRunRoute = ApiAutomationsRunRouteImport.update({
+  id: '/api/automations/run',
+  path: '/api/automations/run',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBoatCallbackRoute = ApiBoatCallbackRouteImport.update({
@@ -194,6 +201,12 @@ const ProjectProjectIdPullsRoute = ProjectProjectIdPullsRouteImport.update({
   path: '/pulls',
   getParentRoute: () => ProjectProjectIdRouteRoute,
 } as any)
+const ApiAutomationsWebhookAutomationIdRoute =
+  ApiAutomationsWebhookAutomationIdRouteImport.update({
+    id: '/api/automations/webhook/$automationId',
+    path: '/api/automations/webhook/$automationId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiGithubAuthorizeCallbackRoute =
   ApiGithubAuthorizeCallbackRouteImport.update({
     id: '/callback',
@@ -267,6 +280,7 @@ export interface FileRoutesByFullPath {
   '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/api/auth/sign-in': typeof ApiAuthSignInRoute
+  '/api/automations/run': typeof ApiAutomationsRunRoute
   '/api/boat/callback': typeof ApiBoatCallbackRoute
   '/api/boat/connect': typeof ApiBoatConnectRoute
   '/api/github/account': typeof ApiGithubAccountRoute
@@ -285,6 +299,7 @@ export interface FileRoutesByFullPath {
   '/api/projects/from-github': typeof ApiProjectsFromGithubRoute
   '/project/$projectId/pulls': typeof ProjectProjectIdPullsRoute
   '/project/$projectId/': typeof ProjectProjectIdIndexRoute
+  '/api/automations/webhook/$automationId': typeof ApiAutomationsWebhookAutomationIdRoute
   '/api/github/authorize/callback': typeof ApiGithubAuthorizeCallbackRoute
   '/api/project/$projectId/pulls': typeof ApiProjectProjectIdPullsRoute
   '/project/$projectId/thread/$threadId': typeof ProjectProjectIdThreadThreadIdRoute
@@ -307,6 +322,7 @@ export interface FileRoutesByTo {
   '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/api/auth/sign-in': typeof ApiAuthSignInRoute
+  '/api/automations/run': typeof ApiAutomationsRunRoute
   '/api/boat/callback': typeof ApiBoatCallbackRoute
   '/api/boat/connect': typeof ApiBoatConnectRoute
   '/api/github/account': typeof ApiGithubAccountRoute
@@ -325,6 +341,7 @@ export interface FileRoutesByTo {
   '/api/projects/from-github': typeof ApiProjectsFromGithubRoute
   '/project/$projectId/pulls': typeof ProjectProjectIdPullsRoute
   '/project/$projectId': typeof ProjectProjectIdIndexRoute
+  '/api/automations/webhook/$automationId': typeof ApiAutomationsWebhookAutomationIdRoute
   '/api/github/authorize/callback': typeof ApiGithubAuthorizeCallbackRoute
   '/api/project/$projectId/pulls': typeof ApiProjectProjectIdPullsRoute
   '/project/$projectId/thread/$threadId': typeof ProjectProjectIdThreadThreadIdRoute
@@ -349,6 +366,7 @@ export interface FileRoutesById {
   '/api/account': typeof ApiAccountRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/api/auth/sign-in': typeof ApiAuthSignInRoute
+  '/api/automations/run': typeof ApiAutomationsRunRoute
   '/api/boat/callback': typeof ApiBoatCallbackRoute
   '/api/boat/connect': typeof ApiBoatConnectRoute
   '/api/github/account': typeof ApiGithubAccountRoute
@@ -367,6 +385,7 @@ export interface FileRoutesById {
   '/api/projects/from-github': typeof ApiProjectsFromGithubRoute
   '/project/$projectId/pulls': typeof ProjectProjectIdPullsRoute
   '/project/$projectId/': typeof ProjectProjectIdIndexRoute
+  '/api/automations/webhook/$automationId': typeof ApiAutomationsWebhookAutomationIdRoute
   '/api/github/authorize/callback': typeof ApiGithubAuthorizeCallbackRoute
   '/api/project/$projectId/pulls': typeof ApiProjectProjectIdPullsRoute
   '/project/$projectId/thread/$threadId': typeof ProjectProjectIdThreadThreadIdRoute
@@ -392,6 +411,7 @@ export interface FileRouteTypes {
     | '/api/account'
     | '/settings/$section'
     | '/api/auth/sign-in'
+    | '/api/automations/run'
     | '/api/boat/callback'
     | '/api/boat/connect'
     | '/api/github/account'
@@ -410,6 +430,7 @@ export interface FileRouteTypes {
     | '/api/projects/from-github'
     | '/project/$projectId/pulls'
     | '/project/$projectId/'
+    | '/api/automations/webhook/$automationId'
     | '/api/github/authorize/callback'
     | '/api/project/$projectId/pulls'
     | '/project/$projectId/thread/$threadId'
@@ -432,6 +453,7 @@ export interface FileRouteTypes {
     | '/api/account'
     | '/settings/$section'
     | '/api/auth/sign-in'
+    | '/api/automations/run'
     | '/api/boat/callback'
     | '/api/boat/connect'
     | '/api/github/account'
@@ -450,6 +472,7 @@ export interface FileRouteTypes {
     | '/api/projects/from-github'
     | '/project/$projectId/pulls'
     | '/project/$projectId'
+    | '/api/automations/webhook/$automationId'
     | '/api/github/authorize/callback'
     | '/api/project/$projectId/pulls'
     | '/project/$projectId/thread/$threadId'
@@ -473,6 +496,7 @@ export interface FileRouteTypes {
     | '/api/account'
     | '/settings/$section'
     | '/api/auth/sign-in'
+    | '/api/automations/run'
     | '/api/boat/callback'
     | '/api/boat/connect'
     | '/api/github/account'
@@ -491,6 +515,7 @@ export interface FileRouteTypes {
     | '/api/projects/from-github'
     | '/project/$projectId/pulls'
     | '/project/$projectId/'
+    | '/api/automations/webhook/$automationId'
     | '/api/github/authorize/callback'
     | '/api/project/$projectId/pulls'
     | '/project/$projectId/thread/$threadId'
@@ -514,6 +539,7 @@ export interface RootRouteChildren {
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRouteWithChildren
   ApiAccountRoute: typeof ApiAccountRoute
   ApiAuthSignInRoute: typeof ApiAuthSignInRoute
+  ApiAutomationsRunRoute: typeof ApiAutomationsRunRoute
   ApiBoatCallbackRoute: typeof ApiBoatCallbackRoute
   ApiBoatConnectRoute: typeof ApiBoatConnectRoute
   ApiGithubAccountRoute: typeof ApiGithubAccountRoute
@@ -530,6 +556,7 @@ export interface RootRouteChildren {
   ApiMcpToolsRoute: typeof ApiMcpToolsRoute
   ApiMobileAuthRoute: typeof ApiMobileAuthRoute
   ApiProjectsFromGithubRoute: typeof ApiProjectsFromGithubRoute
+  ApiAutomationsWebhookAutomationIdRoute: typeof ApiAutomationsWebhookAutomationIdRoute
   ApiProjectProjectIdPullsRoute: typeof ApiProjectProjectIdPullsRoute
   ApiProjectProjectIdThreadThreadIdRoute: typeof ApiProjectProjectIdThreadThreadIdRouteWithChildren
 }
@@ -611,6 +638,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/sign-in'
       fullPath: '/api/auth/sign-in'
       preLoaderRoute: typeof ApiAuthSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/automations/run': {
+      id: '/api/automations/run'
+      path: '/api/automations/run'
+      fullPath: '/api/automations/run'
+      preLoaderRoute: typeof ApiAutomationsRunRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/boat/callback': {
@@ -738,6 +772,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/project/$projectId/pulls'
       preLoaderRoute: typeof ProjectProjectIdPullsRouteImport
       parentRoute: typeof ProjectProjectIdRouteRoute
+    }
+    '/api/automations/webhook/$automationId': {
+      id: '/api/automations/webhook/$automationId'
+      path: '/api/automations/webhook/$automationId'
+      fullPath: '/api/automations/webhook/$automationId'
+      preLoaderRoute: typeof ApiAutomationsWebhookAutomationIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/github/authorize/callback': {
       id: '/api/github/authorize/callback'
@@ -928,6 +969,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRouteWithChildren,
   ApiAccountRoute: ApiAccountRoute,
   ApiAuthSignInRoute: ApiAuthSignInRoute,
+  ApiAutomationsRunRoute: ApiAutomationsRunRoute,
   ApiBoatCallbackRoute: ApiBoatCallbackRoute,
   ApiBoatConnectRoute: ApiBoatConnectRoute,
   ApiGithubAccountRoute: ApiGithubAccountRoute,
@@ -944,6 +986,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpToolsRoute: ApiMcpToolsRoute,
   ApiMobileAuthRoute: ApiMobileAuthRoute,
   ApiProjectsFromGithubRoute: ApiProjectsFromGithubRoute,
+  ApiAutomationsWebhookAutomationIdRoute:
+    ApiAutomationsWebhookAutomationIdRoute,
   ApiProjectProjectIdPullsRoute: ApiProjectProjectIdPullsRoute,
   ApiProjectProjectIdThreadThreadIdRoute:
     ApiProjectProjectIdThreadThreadIdRouteWithChildren,

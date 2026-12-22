@@ -13,7 +13,7 @@ type OwnedRows = {
   gitOperations: Doc<"gitOperations">[];
 };
 
-type Row = { _id: Doc<"threads" | "messages" | "recordingArtifacts" | "gitOperations" | "projectEnvironments" | "threadEnvironments" | "projects" | "queuedPrompts" | "messageTexts" | "threadPullRequests">["_id"] };
+type Row = { _id: Doc<"threads" | "messages" | "recordingArtifacts" | "gitOperations" | "projectEnvironments" | "threadEnvironments" | "projects" | "queuedPrompts" | "messageTexts" | "threadPullRequests" | "automations" | "automationRuns">["_id"] };
 
 const deleteRows = (rows: ReadonlyArray<Row>) =>
   Effect.forEach(rows, (row) => dbWrite((db) => db.delete(row._id)), { concurrency: "unbounded", discard: true });
@@ -36,7 +36,7 @@ export const deleteThreadData = Effect.fnUntraced(function* (thread: Doc<"thread
 });
 
 export const deleteProjectData = Effect.fnUntraced(function* (project: Doc<"projects">) {
-  const [messages, recordings, threads, environments, threadEnvironments, queuedPrompts, messageTexts, pullRequests] = yield* Effect.all([
+  const [messages, recordings, threads, environments, threadEnvironments, queuedPrompts, messageTexts, pullRequests, automations, automationRuns] = yield* Effect.all([
     dbRead((db) => db.query("messages").withIndex("by_project", (q) => q.eq("projectId", project.projectId)).collect()),
     dbRead((db) => db.query("recordingArtifacts").withIndex("by_project", (q) => q.eq("projectId", project.projectId)).collect()),
     dbRead((db) => db.query("threads")
@@ -47,6 +47,8 @@ export const deleteProjectData = Effect.fnUntraced(function* (project: Doc<"proj
     dbRead((db) => db.query("queuedPrompts").withIndex("by_project", (q) => q.eq("projectId", project.projectId)).collect()),
     dbRead((db) => db.query("messageTexts").withIndex("by_project", (q) => q.eq("projectId", project.projectId)).collect()),
     dbRead((db) => db.query("threadPullRequests").withIndex("by_project", (q) => q.eq("projectId", project.projectId)).collect()),
+    dbRead((db) => db.query("automations").withIndex("by_project", (q) => q.eq("projectId", project.projectId)).collect()),
+    dbRead((db) => db.query("automationRuns").withIndex("by_project", (q) => q.eq("projectId", project.projectId)).collect()),
   ], { concurrency: "unbounded" });
   const gitOperations = (yield* Effect.forEach(threads, (thread) => threadGitOperations(thread.threadId), { concurrency: "unbounded" })).flat();
   yield* deleteOwnedRows({ messages, recordings, gitOperations });
@@ -54,7 +56,7 @@ export const deleteProjectData = Effect.fnUntraced(function* (project: Doc<"proj
   for (const thread of threads) {
     if (thread.pilot) yield* deleteDriveData(project.authorId, pilotDrive(thread.threadId));
   }
-  yield* deleteRows([...threads, ...environments, ...threadEnvironments, ...queuedPrompts, ...messageTexts, ...pullRequests, project]);
+  yield* deleteRows([...threads, ...environments, ...threadEnvironments, ...queuedPrompts, ...messageTexts, ...pullRequests, ...automations, ...automationRuns, project]);
 });
 
 const unusedPieceKeys = Effect.fnUntraced(function* (deleted: Doc<"messages">) {
