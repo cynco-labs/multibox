@@ -291,6 +291,17 @@ describe("steering", () => {
     expect(box.claims[0]!.parts.map((part) => part.type)).toEqual(["step-start", "tool-bash", "data-steer"]);
   }));
 
+  it.live("ends at a question and leaves a waiting message for the next turn", () => Effect.gen(function* () {
+    const box = inbox([], [message("s1", "Also add a test")]);
+    const asked = tool({ inputSchema: jsonSchema({ type: "object" }), execute: async () => "Asked." });
+    const model = scriptedModel({ tool: "ask_user", id: "call-1", input: {} }, { text: "Never reached." });
+    const turn = yield* start({ model: { model }, tools: { ask_user: asked }, finishAfter: ["ask_user"], steering: box.steering });
+
+    expect(yield* turn.end).toMatchObject({ status: "finished" });
+    expect(model.doStreamCalls).toHaveLength(1);
+    expect(box.claims).toEqual([]);
+  }));
+
   it.live("goes on when a message arrives as the model ends its turn, and replies to that message", () => Effect.gen(function* () {
     const box = inbox([], [message("s1", "Also add a test")]);
     const model = scriptedModel({ text: "Fixed." }, { text: "Added the test." });
