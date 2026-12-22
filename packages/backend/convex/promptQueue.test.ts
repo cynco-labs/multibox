@@ -225,14 +225,15 @@ describe("steering a running turn", () => {
     expect(await reaches({ agentProvider: "anthropic", agentHarness: "claude-code", parentThreadId: "main" })).toBe("next_step");
   });
 
-  it("counts as hearing from the user, so automatic turns start over", async () => {
+  it("counts as hearing from the user, so automatic turns start over and an open question closes", async () => {
     const spent = { enabled: true, automaticTurns: 4, needsUser: "limit", handledWakeKeys: [] };
-    const { ctx, rows, thread } = during({ autopilot: spent, subagentReportTurns: 3, morePullRequests: { number: 8, total: 1, open: 1, needsUser: true } });
+    const { ctx, rows, thread } = during({ autopilot: spent, subagentReportTurns: 3, inputRequest: { requestId: "r", assistantMessageId: "earlier", questions: [], askedAt: 1 }, morePullRequests: { number: 8, total: 1, open: 1, needsUser: true } });
     await ctx.db.insert("threadPullRequests", { threadId: "t1", authorId: "owner", pullRequestKey: "acme/app#8", number: 8, state: "open", autopilot: spent });
     await handlerOf(enqueue)(ctx, prompt("s1", { steer: true }));
     await save(ctx, ["s1"], ["s1"]);
     expect(rows("threadPullRequests")[0]).toMatchObject({ autopilot: { automaticTurns: 0, needsUser: undefined } });
     expect(thread()).toMatchObject({ autopilot: { automaticTurns: 0, needsUser: undefined }, subagentReportTurns: 0 });
+    expect(thread().inputRequest).toBeUndefined();
   });
 
   it("stays in the history when a long reply is cut down to what was said", () => {

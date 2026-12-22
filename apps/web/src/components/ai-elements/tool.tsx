@@ -300,6 +300,7 @@ const TOOL_ICONS: Record<string, IconComponent> = {
   stop_process: Terminal,
   process_logs: Terminal,
   thread_read: Chat,
+  ask_user: Chat,
 };
 
 function toolIcon(slug: string, state: ToolPart["state"], created: boolean | undefined): IconComponent {

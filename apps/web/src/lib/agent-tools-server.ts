@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { agentTool, crewTools, modelTools, subagentTools, type AgentTool } from "@kael/agent";
+import { agentTool, AskUserError, askUserTool, crewTools, modelTools, subagentTools, type AgentTool } from "@kael/agent";
 import { api } from "@kael/backend/convex/_generated/api";
 import type { ToolSet } from "ai";
 import { Effect, Schema } from "effect";
@@ -16,6 +16,7 @@ export interface TurnToolsContext {
   readonly userId: string;
   readonly organizationId?: string | undefined;
   readonly sandboxId: string;
+  readonly asksUser: boolean;
   readonly subagents?: { readonly path?: string | undefined } | undefined;
   readonly pilot?: { readonly name: string; readonly organizationId?: string | undefined } | undefined;
   readonly saveDrive: Effect.Effect<boolean>;
@@ -63,9 +64,17 @@ export function turnAgentTools(context: TurnToolsContext): AgentTool<AgentConvex
       return threadHistory(`Thread "${found.title}" (${found.threadId})`, found.messages, from, found.older);
     }),
   );
+  const askUser = askUserTool(({ questions }) => AgentConvex.use((convex) => convex.action(api.inputRequests.askFromAgent, {
+    ...context.grant,
+    questions: questions.map(({ question, options }) => ({ question, options: [...options] })),
+  })).pipe(
+    Effect.filterOrFail((asked) => asked, () => new AskUserError({ message: "The turn has ended, so the question was not asked." })),
+    Effect.as("Asked. Your turn ends now, and the answer arrives as the user's next message."),
+  ));
   const { pilot, subagents } = context;
   return [
     threadRead,
+    ...(context.asksUser ? [askUser] : []),
     ...(subagents
       ? subagentTools(makeSubagentPort(
           { authorId: context.userId, organizationId: context.organizationId },

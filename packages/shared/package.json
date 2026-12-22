@@ -12,6 +12,7 @@
     "./deferred-tool-content": "./src/deferred-tool-content.ts",
     "./drive": "./src/drive.ts",
     "./env-file": "./src/env-file.ts",
+    "./input-request": "./src/input-request.ts",
     "./machine-tool-parts": "./src/machine-tool-parts.ts",
     "./message-text": "./src/message-text.ts",
     "./patch": "./src/patch.ts",

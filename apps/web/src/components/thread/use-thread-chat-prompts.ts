@@ -210,6 +210,7 @@ export function usePromptQueue({
   const moveSavedPromptToFront = useMutation(api.promptQueue.moveToFront);
   const [savingPromptId, setSavingPromptId] = useState<string>();
   const [refusedPrompt, setRefusedPrompt] = useState<string>();
+  const [answered, setAnswered] = useState<{ requestId: string; promptId: string }>();
   const handingOff = !runActive && !runIssue && Boolean(savedPrompts?.some((prompt) => !prompt.error));
   const refusalKey = (prompt: QueuedPrompt) => `${currentRunId ?? "idle"}:${prompt.id}`;
 
@@ -245,11 +246,25 @@ export function usePromptQueue({
     setQueuedPrompts((current) => current.filter((prompt) => prompt.id !== id));
   }, [setQueuedPrompts]);
 
-  const discardQueuedPrompt = useCallback(async (prompt: QueuedPrompt) => {
+  const sendAnswer = useCallback((requestId: string, text: string) => {
+    const promptId = crypto.randomUUID();
+    setAnswered({ requestId, promptId });
+    setQueuedPrompts((current) => [{ id: promptId, text, files: [], contexts: [], first: true }, ...current]);
+    setPausedPromptId(undefined);
+    if (status === "error" && !busy) clearError();
+  }, [busy, clearError, setQueuedPrompts, status]);
+
+  const takeQueuedPrompt = useCallback(async (prompt: QueuedPrompt) => {
     if (prompt.saved) return await discardSavedPrompt({ threadId, promptId: prompt.id }).catch(() => false);
     removeQueuedPrompt(prompt.id);
     return true;
   }, [discardSavedPrompt, removeQueuedPrompt, threadId]);
+
+  const discardQueuedPrompt = useCallback(async (prompt: QueuedPrompt) => {
+    const taken = await takeQueuedPrompt(prompt);
+    if (taken) setAnswered((current) => current?.promptId === prompt.id ? undefined : current);
+    return taken;
+  }, [takeQueuedPrompt]);
 
   const editQueuedPrompt = useCallback(async (prompt: QueuedPrompt) => {
     if (!(await discardQueuedPrompt(prompt))) return false;
@@ -307,7 +322,7 @@ export function usePromptQueue({
         return;
       }
     }
-    if (prompt.saved && !(await discardQueuedPrompt(prompt))) return;
+    if (prompt.saved && !(await takeQueuedPrompt(prompt))) return;
 
     setPausedPromptId(undefined);
     setQueuedPrompts((current) => [
@@ -319,7 +334,7 @@ export function usePromptQueue({
     } else if (status === "error") {
       clearError();
     }
-  }, [busy, clearError, discardQueuedPrompt, moveSavedPromptToFront, serverStreaming, setQueuedPrompts, status, stopGeneration, stopGenerationRef, threadId]);
+  }, [busy, clearError, takeQueuedPrompt, moveSavedPromptToFront, serverStreaming, setQueuedPrompts, status, stopGeneration, stopGenerationRef, threadId]);
 
   const nextQueuedPrompt = queuedPrompts[0];
   const nextRefusalKey = nextQueuedPrompt && refusalKey(nextQueuedPrompt);
@@ -346,6 +361,8 @@ export function usePromptQueue({
     pausedPromptId,
     handingOff,
     held: status === "error" || (runIssue && !runActive && prompts.length > 0),
+    answeredRequestId: status === "error" ? undefined : answered?.requestId,
+    sendAnswer,
     handleComposerSubmit,
     holdPrompt,
     discardQueuedPrompt,

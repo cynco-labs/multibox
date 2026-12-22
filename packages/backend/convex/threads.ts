@@ -848,7 +848,7 @@ export const listForSidebar = query({
 
     const authorId = identity.subject;
     const settledBefore = args.settledBefore ?? settledThreadsBefore(yield* Clock.currentTimeMillis);
-    const [recent, snoozed, keptActive, pilots] = yield* Effect.all([
+    const [recent, snoozed, asking, keptActive, pilots] = yield* Effect.all([
       dbRead((db) => db
         .query("threads")
         .withIndex("by_author_top_level_updated", (q) => q
@@ -863,6 +863,10 @@ export const listForSidebar = query({
         .collect()),
       dbRead((db) => db
         .query("threads")
+        .withIndex("by_author_input_request", (q) => q.eq("authorId", authorId).gte("inputRequest.askedAt", 0))
+        .collect()),
+      dbRead((db) => db
+        .query("threads")
         .withIndex("by_author_settled_override", (q) => q.eq("authorId", authorId).eq("settledOverride", "active"))
         .collect()),
       dbRead((db) => db
@@ -872,7 +876,7 @@ export const listForSidebar = query({
     ], { concurrency: "unbounded" });
     const crews = yield* Effect.forEach(pilots, crewOf, { concurrency: "unbounded" });
     const threads = new Map<string, Doc<"threads">>();
-    for (const thread of [...recent, ...snoozed, ...keptActive, ...pilots, ...crews.flat()]) {
+    for (const thread of [...recent, ...snoozed, ...asking, ...keptActive, ...pilots, ...crews.flat()]) {
       if (!thread.parentThreadId && !thread.subagent) threads.set(thread.threadId, thread);
     }
     return [...threads.values()].sort((left, right) => right.updatedAt - left.updatedAt).map(threadListRow);

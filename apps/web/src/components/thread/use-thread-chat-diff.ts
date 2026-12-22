@@ -24,6 +24,7 @@ const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "list_files",
   "process_logs",
   "thread_read",
+  "ask_user",
   "crew_list",
   "crew_read",
   "crew_diff",
