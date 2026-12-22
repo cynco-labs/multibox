@@ -44,7 +44,8 @@ export const kaelLabels = (labels: Readonly<Record<string, string>>) =>
 
 function machineProvider(base: Provider, maxCommandMs: number | undefined): Provider {
   const provider = bashProvider(base);
-  const { exec, startProcess } = provider;
+  const exec = provider.exec.bind(provider);
+  const startProcess = provider.startProcess?.bind(provider);
   provider.exec = (id, input) => exec(id, {
     ...input,
     env: { HOME: SANDBOX_HOME, ...input.env },
