@@ -45,6 +45,7 @@ export function useStage(
   const [spell, setSpell] = useState<SpellId | null>(null);
   const [shown, setShown] = useState<Reagent | null>(null);
   const [ready, setReady] = useState(false);
+  const [settled, setSettled] = useState(false);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -74,6 +75,7 @@ export function useStage(
     const root = rootRef.current;
     if (!canvas || !root) return;
     let cancelled = false;
+    let lost = false;
     let cleanup = () => {};
 
     const open = async () => {
@@ -88,12 +90,14 @@ export function useStage(
       });
       stageRef.current = stage;
       const observer = new ResizeObserver(() => stage.resize());
-      observer.observe(canvas);
-      const onVisibility = () => (document.hidden ? stage.stop() : stage.start());
+      observer.observe(canvas.parentElement ?? canvas);
+      const onVisibility = () => (document.hidden || lost ? stage.stop() : stage.start());
       const onLost = (event: Event) => {
         event.preventDefault();
+        lost = true;
         stage.stop();
         setReady(false);
+        setSettled(true);
       };
       document.addEventListener("visibilitychange", onVisibility);
       canvas.addEventListener("webglcontextlost", onLost);
@@ -106,12 +110,17 @@ export function useStage(
       };
       const { scene: current, progress } = readScene(root);
       stage.setScene(current, progress);
+      await stage.build();
+      if (cancelled || lost) return;
       onVisibility();
       setReady(true);
+      setSettled(true);
       await stage.warm();
     };
     open().catch((error: unknown) => {
-      if (!cancelled) console.warn("The landing scene could not start.", error);
+      if (cancelled) return;
+      setSettled(true);
+      console.warn("The landing scene could not start.", error);
     });
     return () => {
       cancelled = true;
@@ -119,5 +128,5 @@ export function useStage(
     };
   }, [canvasRef, rootRef]);
 
-  return { stageRef, scene, spell, shown, ready };
+  return { stageRef, scene, spell, shown, ready, settled };
 }
