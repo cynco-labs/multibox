@@ -18,3 +18,6 @@
 - `useThreadGit` runs git workflows on the app runtime, not a component-scoped mutation, because the commit sheet dismisses as soon as the user submits.
 - Deleting the active project navigates straight to a sibling project, so `WorkspaceShell` stays mounted.
 - `landing.css` paints `html` and `body` with the page color, so rubber-band overscroll matches the page.
+- A thread's finished, failed and needs-you alerts are written once in `raiseAlert`; browser notifications, mobile push and the unread mark all read that (`packages/backend/convex/lib/alerts.ts`). Turns that Kael starts itself, and a run with a queued message after it, raise no finished alert.
+- Browser and mobile notifications are off until the user turns them on in Settings, because the permission prompt can be shown only once.
+- Web drafts stay in this browser's local storage, without images, and are cleared at sign-out (`apps/web/src/lib/composer-drafts.ts`).

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { deleteAccount as deleteWebAccount } from "../api/account";
 import { useAppRuntime } from "../runtime";
+import { stopPushOnThisPhone } from "../lib/pushAlerts";
 import { ThreadStorage } from "../storage/ThreadStorage";
 import { Session, type AuthState } from "./Session";
 
@@ -35,6 +36,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fiber.interruptUnsafe();
     };
   }, [runtime]);
+
+  const signedOut = !state.loading && state.session === null;
+  useEffect(() => {
+    if (signedOut) runtime.runFork(stopPushOnThisPhone);
+  }, [runtime, signedOut]);
 
   const signIn = useCallback(() => runtime.runPromise(Session.use((session) => session.signIn)), [runtime]);
   const signOut = useCallback(() => runtime.runPromise(Effect.all([

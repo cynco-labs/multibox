@@ -32,7 +32,9 @@ import { DeleteAccountRow } from "#/components/settings/settings-delete-account"
 import { SettingsGithub } from "#/components/settings/settings-github";
 import { SettingsRow, SettingsSection } from "#/components/settings/settings-section";
 import { SIDEBAR_PAGE_DISPLAY } from "#/lib/sidebar-pages";
+import { useBrowserAlerts } from "#/lib/thread-alerts";
 import { useUserPreferences } from "#/lib/user-preferences";
+import { signOutOfApp } from "#/lib/sign-out";
 import {
   orderedSidebarPages,
   SIDEBAR_PAGES,
@@ -66,7 +68,7 @@ const SETTINGS_TABS = [
     label: "General",
     group: "Account",
     description: "Interface, input, and your account.",
-    keywords: "interface sidebar pages scroll input enter keyboard queue interrupt newline account sign out profile delete account",
+    keywords: "notifications alerts interface sidebar pages scroll input enter keyboard queue interrupt newline account sign out profile delete account",
     icon: Sliders,
   },
   {
@@ -253,13 +255,14 @@ function GeneralSettings() {
   return (
     <div className="flex flex-col gap-8">
       <InterfaceAndInputSettings />
+      <NotificationSettings />
 
       <SettingsSection title="Account">
         <SettingsRow label={displayName || "Signed in"} description={user?.email ?? "Your WorkOS account."} />
         <SettingsRow label="Sign out" description="End your session on this device.">
           <button
             type="button"
-            onClick={() => void signOut({ returnTo: window.location.origin })}
+            onClick={() => signOutOfApp(signOut)}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <LogOut className="size-3.5" aria-hidden="true" />
@@ -282,6 +285,29 @@ const SEND_BEHAVIOR_OPTIONS = [
   { value: "queue", label: "Queue" },
   { value: "interrupt", label: "Interrupt" },
 ] as const satisfies readonly { value: SendBehavior; label: string }[];
+
+const BROWSER_ALERT_DESCRIPTIONS = {
+  default: "Get a notification when a thread finishes, fails or needs you while you are in another window. Keep a Kael tab open.",
+  granted: "Get a notification when a thread finishes, fails or needs you while you are in another window. Keep a Kael tab open.",
+  denied: "This browser blocks notifications from Kael. Allow them in your browser's site settings, then reload.",
+  unsupported: "This browser does not support notifications.",
+};
+
+function NotificationSettings() {
+  const { enabled, permission, setEnabled } = useBrowserAlerts();
+  return (
+    <SettingsSection title="Notifications">
+      <SettingsRow label="Notify me in this browser" description={BROWSER_ALERT_DESCRIPTIONS[permission]}>
+        <Switch
+          aria-label="Notify me in this browser"
+          checked={enabled}
+          disabled={permission === "denied" || permission === "unsupported"}
+          onCheckedChange={(checked) => void setEnabled(checked)}
+        />
+      </SettingsRow>
+    </SettingsSection>
+  );
+}
 
 function InterfaceAndInputSettings() {
   const { preferences, loaded, update } = useUserPreferences();

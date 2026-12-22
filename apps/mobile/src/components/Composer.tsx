@@ -31,6 +31,7 @@ type Props = {
   onPressReasoning?: (anchor: MenuAnchor) => void;
   onAddImage?: () => void;
   canSend: boolean;
+  sendLabel?: string;
   sending?: boolean;
   onSend: () => void;
   showStop?: boolean;
@@ -54,6 +55,7 @@ export function Composer({
   onPressReasoning,
   onAddImage,
   canSend,
+  sendLabel = "Send message",
   sending = false,
   onSend,
   showStop = false,
@@ -85,7 +87,7 @@ export function Composer({
     pill?.measureInWindow((x, y, width, height) => open({ x, y, width, height }));
   }, []);
 
-  const sendControl = showStop ? (
+  const stopControl = showStop ? (
     <ComposerToolbarButton
       accessibilityLabel="Stop agent"
       icon={CircleStop}
@@ -93,9 +95,10 @@ export function Composer({
       onPress={() => onStop?.()}
       variant="danger"
     />
-  ) : (
+  ) : null;
+  const sendControl = showStop && !canSend && !sending ? null : (
     <ComposerToolbarButton
-      accessibilityLabel="Send message"
+      accessibilityLabel={sendLabel}
       disabled={!canSend}
       icon={ArrowUp}
       loading={sending}
@@ -141,7 +144,7 @@ export function Composer({
             textAlignVertical={expanded ? "top" : "center"}
             value={value}
           />
-          {expanded ? null : sendControl}
+          {expanded ? null : stopControl ?? sendControl}
         </Pressable>
       </GlassSurface>
 
@@ -175,6 +178,7 @@ export function Composer({
               />
             </View>}
           </ComposerToolbarScroller>
+          {stopControl}
           {sendControl}
         </ComposerToolbarRow>
       ) : null}

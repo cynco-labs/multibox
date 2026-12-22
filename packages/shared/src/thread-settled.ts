@@ -26,6 +26,14 @@ export function settledThreadsBefore(now: number): number {
   return Math.floor((now - THREAD_AUTO_SETTLE_MS) / HOUR_MS) * HOUR_MS;
 }
 
+export function withSearchMatches<T extends { threadId: string }>(
+  threads: readonly T[],
+  results: ReadonlyArray<{ threadId: string; match?: string }> | undefined,
+): Array<T & { match?: string }> {
+  const matches = new Map(results?.map((result) => [result.threadId, result.match]));
+  return threads.map((thread) => ({ ...thread, match: matches.get(thread.threadId) }));
+}
+
 export function mergeThreadLists<T extends { threadId: string }>(lists: ReadonlyArray<ReadonlyArray<T> | undefined>): T[] {
   const seen = new Set<string>();
   const merged: T[] = [];

@@ -306,7 +306,7 @@ describe("turns that outlive their worker", () => {
   it("records which message a run streams when the run starts", async () => {
     const { ctx, tokenHash, thread } = await context(reserved);
     expect(await handlerOf(markTaskTurnStartedInternal)(ctx, { ...args, tokenHash, runId: "run-1", sandboxId: "thread-machine-1" })).toBe(true);
-    expect(thread().run).toEqual({ status: "running", runId: "run-1", assistantMessageId: "assistant-1" });
+    expect(thread().run).toEqual({ status: "running", runId: "run-1", assistantMessageId: "assistant-1", startedAt: expect.any(Number) });
     expect(await handlerOf(markTaskTurnStartedInternal)(ctx, { ...args, tokenHash, runId: "run-1", sandboxId: "thread-machine-1" })).toBe(true);
   });
 

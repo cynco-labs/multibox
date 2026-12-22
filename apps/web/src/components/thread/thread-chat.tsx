@@ -86,17 +86,18 @@ import {
 } from "#/components/thread/use-thread-chat-prompts";
 import {
   formatDiffPromptContextLabel,
-  type DiffPromptContext,
   type ThreadChangedFileSummary,
   type ThreadDiffDeepLink,
 } from "#/lib/thread-diff";
 import { needsKaelHarness } from "#/lib/thread-agent-settings";
+import type { DiffPromptContext } from "@kael/shared/queued-prompt";
 import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
 import { CHATGPT_LIMIT_MESSAGE, CHATGPT_USAGE_URL } from "#/lib/chatgpt-usage";
 import { displayAgentError } from "#/lib/agent-run-issue";
 import { appendQuote, composerQuote, type ComposerInsert } from "#/lib/composer-quote";
 import { useLatestRef } from "#/lib/use-latest-ref";
 import { type EarlierMessages, useStreamingReply } from "#/lib/thread-messages-query";
+import { useComposerDraft } from "#/lib/composer-drafts";
 import { composerEnterAction, midRunPlaceholder } from "#/lib/composer-keys";
 import { useUserPreferences } from "#/lib/user-preferences";
 import { useProjectPullRequestChecks } from "#/lib/project-pull-requests";
@@ -172,18 +173,23 @@ function ThreadChatTextarea({
   disabled,
   runActive,
   projectId,
+  threadId,
   insert,
+  unsentText,
   idlePlaceholder = "Ask anything, or describe the next change",
 }: {
   disabled: boolean;
   runActive: boolean;
   projectId: string;
+  threadId: string;
   insert?: ComposerInsert;
+  unsentText: string;
   idlePlaceholder?: string;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const interruptButtonRef = useRef<HTMLButtonElement>(null);
   const text = usePromptInputText();
+  useComposerDraft(threadId, text.value, text.setInput, unsentText);
   useComposerInsert(insert, text, textareaRef);
   const skillPicker = useSkillPicker({ projectId, value: text.value, onValueChange: text.setInput, textareaRef });
   const { preferences } = useUserPreferences();
@@ -645,6 +651,7 @@ function ThreadChatMessagesPane({
 
 function ThreadChatPromptInput({
   projectId,
+  threadId,
   disabled,
   busy,
   status,
@@ -656,10 +663,12 @@ function ThreadChatPromptInput({
   onRemoveDiffPromptContext,
   imageUploads,
   composerInsert,
+  unsentText,
   onSubmit,
   onStop,
 }: {
   projectId: string;
+  threadId: string;
   disabled: boolean;
   busy: boolean;
   status: ChatStatus;
@@ -671,6 +680,7 @@ function ThreadChatPromptInput({
   onRemoveDiffPromptContext: (id: string) => void;
   imageUploads: PromptImageUploadManager;
   composerInsert?: ComposerInsert;
+  unsentText: string;
   onSubmit: PromptQueue["handleComposerSubmit"];
   onStop: () => void;
 }) {
@@ -700,7 +710,9 @@ function ThreadChatPromptInput({
           disabled={disabled}
           runActive={runActive}
           projectId={projectId}
+          threadId={threadId}
           insert={composerInsert}
+          unsentText={unsentText}
           idlePlaceholder={pilotStart ? "Tell the Pilot its purpose" : undefined}
         />
         <PromptInputTools className="shrink-0 gap-1 py-1.5 pr-1.5">
@@ -798,7 +810,6 @@ function ThreadChatComposerDock({
   modelConnectionIssue,
   submitMessage,
   stopGeneration,
-  queuedPrompts,
   queue,
   diffPromptContexts,
   removeDiffPromptContext,
@@ -826,7 +837,6 @@ function ThreadChatComposerDock({
   modelConnectionIssue?: ModelConnectionIssue;
   submitMessage: SubmitMessage;
   stopGeneration: () => void;
-  queuedPrompts: QueuedPrompt[];
   queue: PromptQueue;
   diffPromptContexts: DiffPromptContext[];
   removeDiffPromptContext: (id: string) => void;
@@ -860,17 +870,19 @@ function ThreadChatComposerDock({
             <ThreadSubagentsPanel subagents={subagents} onOpen={onOpenSubagent} />
           ) : null}
           <ThreadQueuedMessages
-            queue={queuedPrompts}
+            queue={queue.prompts}
             runActive={runActive}
             pausedPromptId={queue.pausedPromptId}
-            held={status === "error"}
+            held={queue.held}
+            handingOff={queue.handingOff}
             sendDisabled={disabled}
-            onSendNow={queue.sendQueuedPromptNow}
+            onSendNow={(prompt) => void queue.sendQueuedPromptNow(prompt)}
             onEdit={queue.editQueuedPrompt}
-            onDiscard={queue.removeQueuedPrompt}
+            onDiscard={(prompt) => void queue.discardQueuedPrompt(prompt)}
           />
           <ThreadChatPromptInput
             projectId={projectId}
+            threadId={threadId}
             disabled={disabled}
             busy={busy}
             status={status}
@@ -882,6 +894,7 @@ function ThreadChatComposerDock({
             onRemoveDiffPromptContext={removeDiffPromptContext}
             imageUploads={imageUploads}
             composerInsert={composerInsert}
+            unsentText={queue.unsentText}
             onSubmit={queue.handleComposerSubmit}
             onStop={stopGeneration}
           />
@@ -1039,7 +1052,7 @@ function ThreadChatRuntime({
   });
 
   const { busy, ready } = chatRunState(status, disabled, serverStreaming);
-  useRunTimerSync({ currentRunId, serverStreaming, busy, run });
+  useRunTimerSync({ currentRunId, runStartedAt: activeRun(thread)?.startedAt, serverStreaming, busy, run });
   const { stopGeneration, pendingStopRef } = useStopGeneration({
     busy,
     getRunApi,
@@ -1060,6 +1073,11 @@ function ThreadChatRuntime({
   });
   const runActive = busy || serverStreaming || sendingPrompt;
   const queue = usePromptQueue({
+    threadId,
+    currentRunId,
+    runIssue: Boolean(thread?.lastRun?.issue),
+    clientData: model.clientData,
+    imageUploads,
     queuedPrompts,
     setQueuedPrompts,
     diffPromptContexts,
@@ -1087,7 +1105,7 @@ function ThreadChatRuntime({
     runActive,
     pilot: Boolean(thread?.pilot),
   });
-  const actionsDisabled = !ready || runActive;
+  const actionsDisabled = !ready || runActive || queue.handingOff;
   const showMaximizedDiffPanel = diffPanelOpen && diffPanelMaximized;
   const quote = useSelectionQuote({ threadId, sideThread, thread, composerDraft, onOpenSideThread });
   const [openedSubagent, setOpenedSubagent] = useState<ThreadSubagentLink>();
@@ -1161,7 +1179,6 @@ function ThreadChatRuntime({
           modelConnectionIssue={modelConnectionIssue}
           submitMessage={submitMessage}
           stopGeneration={stopGeneration}
-          queuedPrompts={queuedPrompts}
           queue={queue}
           diffPromptContexts={diffPromptContexts}
           removeDiffPromptContext={removeDiffPromptContext}

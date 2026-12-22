@@ -45,6 +45,7 @@ import {
 } from "@kael/backend/convex/lib/agentModels";
 import type { GithubOAuthBranch } from "#/lib/github-api";
 import { useGithubBranches } from "#/lib/github-branches";
+import { newThreadDraftKey, useComposerDraft } from "#/lib/composer-drafts";
 import { useModelProviders } from "#/lib/model-providers";
 import { handOffThreadStart } from "#/lib/thread-start-navigation";
 import { userErrorMessage } from "#/lib/user-error-message";
@@ -62,7 +63,14 @@ import { ThreadStartPreview } from "#/components/thread/thread-start-preview";
 import { useRepositoryDraft } from "#/components/new-thread/repository-draft";
 import { useDeleteProject } from "#/components/workspace-shell";
 
-const quickActions = ["Summarize latest changes", "Review my latest PR", "Suggest a new feature", "Create a task for…"];
+type QuickAction = { label: string; draft?: string };
+
+const quickActions: readonly QuickAction[] = [
+  { label: "Summarize latest changes" },
+  { label: "Review my latest PR" },
+  { label: "Suggest a new feature" },
+  { label: "Create a task for…", draft: "Create a task for " },
+];
 
 type ProjectPromptImage = {
   id: string;
@@ -119,6 +127,7 @@ function ProjectOverviewPage() {
     textareaRef.current?.focus();
     void navigate({ to: "/project/$projectId", params: { projectId }, search: {}, replace: true });
   }, [handedOffPrompt, navigate, projectId]);
+  const discardDraft = useComposerDraft(newThreadDraftKey(projectId), promptValue, setPromptValue);
   const skillPicker = useSkillPicker({ projectId, value: promptValue, onValueChange: setPromptValue, textareaRef });
   const {
     promptImageInputRef,
@@ -182,6 +191,7 @@ function ProjectOverviewPage() {
         harness: selectedHarness,
       });
       await router.preloadRoute(navigation);
+      if (initialPrompt === undefined) discardDraft();
       navigate(navigation);
       if (initialPrompt === undefined) clearPromptImages();
     } catch (threadError) {
@@ -194,6 +204,7 @@ function ProjectOverviewPage() {
     clearPromptImages,
     continueOnBranch,
     createThread,
+    discardDraft,
     navigate,
     project,
     projectId,
@@ -332,9 +343,17 @@ function ProjectOverviewPage() {
                 />
               )}
               onAddPhotos={() => promptImageInputRef.current?.click()}
-              onQuickAction={(action) => {
-                setPromptValue(action);
-                void startThread(action);
+              onQuickAction={({ label, draft }) => {
+                if (draft === undefined) {
+                  void startThread(label);
+                  return;
+                }
+                setPromptValue((current) => current.trim() ? `${draft}${current}` : draft);
+                requestAnimationFrame(() => {
+                  const textarea = textareaRef.current;
+                  textarea?.focus();
+                  textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+                });
               }}
             />
           </div>
@@ -692,7 +711,7 @@ function ComposerControls({
   harness: ComponentProps<typeof AgentModelPicker>["harness"];
   branchMode: ReactNode;
   onAddPhotos: () => void;
-  onQuickAction: (action: string) => void;
+  onQuickAction: (action: QuickAction) => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-1.5 px-2 pb-2 pt-1">
@@ -715,10 +734,10 @@ function ComposerControls({
               <DropdownMenuLabel>Start a thread</DropdownMenuLabel>
               {quickActions.map((action) => (
                 <DropdownMenuItem
-                  key={action}
+                  key={action.label}
                   onClick={() => onQuickAction(action)}
                 >
-                  {action}
+                  {action.label}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>

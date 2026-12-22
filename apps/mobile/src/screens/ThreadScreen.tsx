@@ -1,6 +1,7 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
 import { promptFilePart, type PromptFilePart } from "@kael/shared/prompt-file-part";
+import { appendDiffPromptContexts } from "@kael/shared/queued-prompt";
 import { rateLimitedMessage } from "@kael/shared/rate-limit";
 import type { RunStreamError } from "@kael/shared/run-stream";
 import { activeRun } from "@kael/shared/thread-run";
@@ -34,6 +35,7 @@ import { GitMenu } from "../components/git/GitMenu";
 import { GlassSurface } from "../components/GlassSurface";
 import type { MenuAnchor } from "../components/MenuSheet";
 import { ModelMenu, ReasoningMenu } from "../components/ModelMenu";
+import { QueuedMessages, type QueuedPrompt } from "../components/thread/QueuedMessages";
 import { ThreadMessage } from "../components/thread/ThreadMessage";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { useThreadData } from "../hooks/useThreadData";
@@ -68,6 +70,13 @@ type PendingImage = {
   uri: string;
   fileName: string;
   mediaType: string;
+};
+
+type Submission = {
+  text: string;
+  files: PromptFilePart[];
+  images: PendingImage[];
+  first?: boolean;
 };
 
 type OptimisticMessage = {
@@ -200,7 +209,8 @@ function composerState({
   hasMessages,
   prompt,
   attachmentCount,
-  running,
+  queueing,
+  sending,
   canStop,
   stopping,
   reasoningEffort,
@@ -212,7 +222,8 @@ function composerState({
   hasMessages: boolean;
   prompt: string;
   attachmentCount: number;
-  running: boolean;
+  queueing: boolean;
+  sending: boolean;
   canStop: boolean;
   stopping: boolean;
   reasoningEffort: ReasoningEffort | undefined;
@@ -227,7 +238,8 @@ function composerState({
   return {
     canChat,
     placeholder,
-    canSend: hasComposerContent && canChat && !running,
+    canSend: hasComposerContent && canChat && !sending,
+    sendLabel: queueing ? "Queue message" : "Send message",
     showStop: canStop || stopping,
     reasoningLabel: reasoningEffort ? formatReasoningEffort(reasoningEffort) : "Default",
     onPressReasoning: hasReasoningOptions ? openReasoningMenu : undefined,
@@ -247,6 +259,10 @@ export function ThreadScreen({ navigation, route }: Props) {
   const updateTitle = useMutation(api.threads.updateTitle);
   const latestGitOperation = useQuery(api.threads.getLatestGitOperation, { threadId });
   const uploadImage = useUploadFile(api.imageUploads);
+  const queuedPrompts = useQuery(api.promptQueue.list, { threadId }) ?? [];
+  const enqueuePrompt = useMutation(api.promptQueue.enqueue);
+  const removeQueuedPrompt = useMutation(api.promptQueue.remove);
+  const moveQueuedPromptToFront = useMutation(api.promptQueue.moveToFront);
   const convex = useConvex();
   const [prompt, setPrompt] = useState(() => route.params.initialPrompt ?? "");
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
@@ -326,6 +342,9 @@ export function ThreadScreen({ navigation, route }: Props) {
     activeStreamRunId: activeStreamRunIdRef.current,
     lastRole: displayMessages.at(-1)?.role,
   });
+  const runFailed = Boolean(thread?.lastRun?.issue) && !running;
+  const handingOff = !running && !runFailed && queuedPrompts.some((queued) => !queued.error);
+  const queueing = running || handingOff;
   const composerAttachments = useMemo<ComposerAttachment[]>(() => [
     ...pendingImages.map((image) => ({
       key: `pending:${image.id}`,
@@ -629,7 +648,7 @@ export function ThreadScreen({ navigation, route }: Props) {
     if (thread && currentRunId) {
       if (!appIsActiveRef.current) return;
       if (streamReconnectTimerRef.current) return;
-      beginAgentStream(currentRunId, thread.updatedAt);
+      beginAgentStream(currentRunId, activeRun(thread)?.startedAt ?? thread.updatedAt);
       return;
     }
     if (activeStreamRunIdRef.current) return;
@@ -736,56 +755,18 @@ export function ThreadScreen({ navigation, route }: Props) {
     ].slice(0, 6));
   };
 
-  const send = async (initial?: {
-    text?: string;
-    files?: PromptFilePart[];
-  }) => {
-    const text = (initial?.text ?? prompt).trim();
-    const attachedImages = pendingImages;
-    const initialFiles = initial?.files ?? (messages.length === 0 ? handoffFiles : []);
-    if (
-      (!text && attachedImages.length === 0 && initialFiles.length === 0)
-      || running
-      || !thread
-      || !project
-    ) return;
-    setSending(true);
-    setSendError(null);
+  const startRun = async (messageId: string, parts: UIMessage["parts"]) => {
     setStreamingAssistant(null);
     pendingStreamMessageRef.current = null;
     if (streamRenderTimerRef.current) {
       clearTimeout(streamRenderTimerRef.current);
       streamRenderTimerRef.current = null;
     }
-    sentAnyMessageRef.current = true;
-    setPrompt("");
-    setPendingImages([]);
-    setHandoffFiles([]);
-    runtime.runFork(ThreadStorage.use((storage) => storage.saveDraft(threadId, "")).pipe(Effect.ignore));
+    const runStartedAt = Date.now();
+    pendingRunStartedAtRef.current = runStartedAt;
+    setActiveRunStartedAt(runStartedAt);
+    setOptimisticMessage({ messageId, role: "user", parts, createdAt: runStartedAt });
     try {
-      const parts: UIMessage["parts"] = [
-        ...(text ? [{ type: "text" as const, text }] : []),
-        ...initialFiles,
-      ];
-      const uploadedImages = await Promise.all(attachedImages.map(async (image) => {
-        const imageResponse = await fetch(image.uri);
-        if (!imageResponse.ok) throw new Error(`The selected image ${image.fileName} could not be read.`);
-        const blob = await imageResponse.blob();
-        const file = Object.assign(blob, {
-          name: image.fileName,
-          lastModified: Date.now(),
-        }) as File;
-        const key = await uploadImage(file);
-        const url = await convex.query(api.imageUploads.getUrl, { key });
-        return promptFilePart({ filename: image.fileName, mediaType: image.mediaType, url, r2Key: key });
-      }));
-      parts.push(...uploadedImages);
-
-      const messageId = newId();
-      const runStartedAt = Date.now();
-      pendingRunStartedAtRef.current = runStartedAt;
-      setActiveRunStartedAt(runStartedAt);
-      setOptimisticMessage({ messageId, role: "user", parts, createdAt: Date.now() });
       const run = await runtime.runPromise(startAgentRun(projectId, threadId, {
         message: { id: messageId, role: "user", parts },
         provider: selectedProvider,
@@ -798,13 +779,100 @@ export function ThreadScreen({ navigation, route }: Props) {
       timedRunIdRef.current = null;
       setActiveRunStartedAt(undefined);
       setOptimisticMessage(null);
+      throw error;
+    }
+  };
+
+  const uploadPendingImage = async (image: PendingImage) => {
+    const imageResponse = await fetch(image.uri);
+    if (!imageResponse.ok) throw new Error(`The selected image ${image.fileName} could not be read.`);
+    const blob = await imageResponse.blob();
+    const file = Object.assign(blob, {
+      name: image.fileName,
+      lastModified: Date.now(),
+    }) as File;
+    const key = await uploadImage(file);
+    const url = await convex.query(api.imageUploads.getUrl, { key });
+    return promptFilePart({ filename: image.fileName, mediaType: image.mediaType, url, r2Key: key });
+  };
+
+  const submit = async ({ text, files, images, first }: Submission, restore: () => void) => {
+    setSending(true);
+    setSendError(null);
+    try {
+      const allFiles = [...files, ...await Promise.all(images.map(uploadPendingImage))];
+      const messageId = newId();
+      const queued = queueing && await enqueuePrompt({
+        threadId,
+        promptId: messageId,
+        text,
+        files: allFiles,
+        contexts: [],
+        ...(first ? { first } : {}),
+        model: {
+          provider: selectedProvider,
+          ...(selectedModel ? { model: selectedModel } : {}),
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+        },
+      });
+      if (!queued) await startRun(messageId, [...(text ? [{ type: "text" as const, text }] : []), ...allFiles]);
+    } catch (error) {
       setSendError(rateLimitedMessage(error) ?? (error instanceof Error ? error.message : "Could not send the message."));
-      setPrompt((current) => current.trim() ? current : text);
-      setPendingImages((current) => current.length > 0 ? current : attachedImages);
-      setHandoffFiles((current) => current.length > 0 ? current : initialFiles);
+      restore();
     } finally {
       setSending(false);
     }
+  };
+
+  const sendComposer = async (submission: Submission) => {
+    if (sending || !thread || !project) return;
+    if (!submission.text && submission.files.length === 0 && submission.images.length === 0) return;
+    sentAnyMessageRef.current = true;
+    setPrompt("");
+    setPendingImages([]);
+    setHandoffFiles([]);
+    runtime.runFork(ThreadStorage.use((storage) => storage.saveDraft(threadId, "")).pipe(Effect.ignore));
+    await submit(submission, () => {
+      setPrompt((current) => current.trim() ? current : submission.text);
+      setPendingImages((current) => current.length > 0 ? current : submission.images);
+      setHandoffFiles((current) => current.length > 0 ? current : submission.files);
+    });
+  };
+
+  const restoreToComposer = (queued: QueuedPrompt) => {
+    const text = appendDiffPromptContexts(queued.text, queued.contexts);
+    setPrompt((current) => [text, current].filter((part) => part.trim()).join("\n\n"));
+    setHandoffFiles((current) => [...queued.files, ...current]);
+  };
+
+  const takeFromQueue = async (queued: QueuedPrompt) => {
+    try {
+      return await removeQueuedPrompt({ threadId, promptId: queued.promptId });
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : "The queued message could not be changed.");
+      return false;
+    }
+  };
+
+  const editQueued = async (queued: QueuedPrompt) => {
+    if (await takeFromQueue(queued)) restoreToComposer(queued);
+  };
+
+  const sendQueuedNow = async (queued: QueuedPrompt) => {
+    try {
+      if (running && await moveQueuedPromptToFront({ threadId, promptId: queued.promptId })) {
+        await stop();
+        return;
+      }
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : "The queued message could not be sent.");
+      return;
+    }
+    if (!(await takeFromQueue(queued))) return;
+    await submit(
+      { text: appendDiffPromptContexts(queued.text, queued.contexts), files: queued.files, images: [], first: true },
+      () => restoreToComposer(queued),
+    );
   };
 
   const stop = async () => {
@@ -861,7 +929,11 @@ export function ThreadScreen({ navigation, route }: Props) {
     autoSubmitRef.current = true;
     const fiber = runtime.runFork(ThreadStorage.use((storage) => storage.claimInitialSubmit(threadId)).pipe(
       Effect.flatMap((claimed) => claimed
-        ? Effect.sync(() => void send({ text: route.params.initialPrompt, files: route.params.initialFiles }))
+        ? Effect.sync(() => void sendComposer({
+            text: (route.params.initialPrompt ?? "").trim(),
+            files: route.params.initialFiles ?? [],
+            images: pendingImages,
+          }))
         : Effect.void),
     ));
     return () => fiber.interruptUnsafe();
@@ -876,6 +948,7 @@ export function ThreadScreen({ navigation, route }: Props) {
     canChat,
     placeholder,
     canSend,
+    sendLabel,
     showStop,
     reasoningLabel,
     onPressReasoning,
@@ -885,7 +958,8 @@ export function ThreadScreen({ navigation, route }: Props) {
     hasMessages: messages.length > 0,
     prompt,
     attachmentCount: pendingImages.length + handoffFiles.length,
-    running,
+    queueing,
+    sending,
     canStop,
     stopping,
     reasoningEffort,
@@ -922,6 +996,15 @@ export function ThreadScreen({ navigation, route }: Props) {
       />
 
       <View style={[styles.composerWrap, { backgroundColor: theme.screen }]}>
+        <QueuedMessages
+          disabled={sending || stopping}
+          handingOff={handingOff}
+          held={runFailed}
+          onDiscard={(queued) => void takeFromQueue(queued)}
+          onEdit={(queued) => void editQueued(queued)}
+          onSendNow={(queued) => void sendQueuedNow(queued)}
+          prompts={queuedPrompts}
+        />
         <Composer
           attachments={composerAttachments.length > 0 ? (
             <FlatList
@@ -942,11 +1025,12 @@ export function ThreadScreen({ navigation, route }: Props) {
           onChangeText={setPrompt}
           onPressModel={setModelMenuAnchor}
           onPressReasoning={onPressReasoning}
-          onSend={() => void send()}
+          onSend={() => void sendComposer({ text: prompt.trim(), files: handoffFiles, images: pendingImages })}
           onStop={() => void stop()}
           placeholder={placeholder}
           provider={selectedProvider}
           reasoningLabel={reasoningLabel}
+          sendLabel={sendLabel}
           sending={sending}
           showStop={showStop}
           stopping={stopping}

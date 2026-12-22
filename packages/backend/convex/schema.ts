@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { lastRunValidator, messageRoleValidator, threadRunValidator } from "./lib/agentRun";
+import { threadAlertValidator } from "./lib/alerts";
 import { autopilotStateValidator, runOutcomeValidator } from "./lib/autopilot";
 import { pilotStateValidator } from "./lib/pilot";
 import { driveVersionActionValidator, repoSkillValidator } from "./lib/driveValidators";
@@ -23,6 +24,7 @@ import {
   sandboxStatusValidator,
 } from "./lib/sandboxStatus";
 import { apiKeyBackendValidator, sandboxBackendValidator } from "./lib/sandboxBackends";
+import { queuedPromptValidator } from "./lib/promptQueue";
 import { subagentStateValidator } from "./lib/subagent";
 import { setupSnapshotValidator } from "./lib/threadMachine";
 import { threadForkValidator, worktreeStatusValidator } from "./lib/threadWorktree";
@@ -157,6 +159,7 @@ export default defineSchema({
     updatedAt: v.number(),
     pinnedAt: v.optional(v.number()),
     unreadAt: v.optional(v.number()),
+    alert: v.optional(threadAlertValidator),
     snoozedUntil: v.optional(v.number()),
     settledOverride: v.optional(v.union(v.literal("settled"), v.literal("active"))),
     settledAt: v.optional(v.number()),
@@ -271,6 +274,32 @@ export default defineSchema({
     .index("by_message_id", ["messageId"])
     .index("by_parts_owner", ["partsOwner.threadId", "partsOwner.messageId"])
     .index("by_project", ["projectId"])
+    .index("by_author", ["authorId"]),
+
+  messageTexts: defineTable({
+    threadId: v.string(),
+    projectId: v.string(),
+    authorId: v.string(),
+    messageId: v.string(),
+    text: v.string(),
+  })
+    .index("by_thread_message", ["threadId", "messageId"])
+    .index("by_project", ["projectId"])
+    .index("by_author", ["authorId"])
+    .searchIndex("search_text", { searchField: "text", filterFields: ["authorId"] }),
+
+  queuedPrompts: defineTable(queuedPromptValidator)
+    .index("by_prompt_id", ["promptId"])
+    .index("by_thread_position", ["threadId", "position"])
+    .index("by_project", ["projectId"])
+    .index("by_author", ["authorId"]),
+
+  pushDevices: defineTable({
+    authorId: v.string(),
+    token: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_token", ["token"])
     .index("by_author", ["authorId"]),
 
   issuedUploads: defineTable({

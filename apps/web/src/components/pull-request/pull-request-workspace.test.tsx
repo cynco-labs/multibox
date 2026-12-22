@@ -52,3 +52,17 @@ it("fetches the linked PR first, its files on Diff, and the list on Back", async
   await screen.findByText("No pull requests yet");
   expect(views.at(-1)).toBe("list");
 });
+
+it("opens on the tab that has something in it", async () => {
+  const pull = {
+    number: 7, title: "Half-done parser", htmlUrl: "https://github.com/org/repo/pull/7", state: "open", draft: true,
+    id: 7, headRef: "draft", baseRef: "main", user: "dev", updatedAt: "2026-01-02",
+  };
+  vi.stubGlobal("fetch", async () => Response.json({ project: { repoFullName: "org/repo" }, pulls: [pull] }));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PullRequestWorkspace projectId="project" variant="page" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Half-done parser")).toBeTruthy();
+});

@@ -1,4 +1,5 @@
 import type { GitChangedFile } from "@kael/backend/convex/lib/gitStatus";
+import type { DiffPromptContext } from "@kael/shared/queued-prompt";
 import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
 import { parsePatch } from "diff";
 
@@ -92,16 +93,6 @@ export function changeCountLabel(count: number, moreUnloaded: boolean) {
   if (count > 99) return "99+";
   return moreUnloaded ? `${count}+` : String(count);
 }
-
-export type DiffPromptContext = {
-  id: string;
-  file: string;
-  start: number;
-  end: number;
-  side: "additions" | "deletions";
-  endSide: "additions" | "deletions";
-  content: string;
-};
 
 export type ThreadDiffDeepLink = {
   entryId: string;
@@ -234,23 +225,4 @@ export function formatDiffPromptContextLabel(context: DiffPromptContext) {
     ? `${context.start}`
     : `${context.start}–${context.end}`;
   return `${fileName} (${range})`;
-}
-
-export function appendDiffPromptContexts(message: string, contexts: DiffPromptContext[]) {
-  if (contexts.length === 0) return message.trim();
-
-  const serialized = contexts
-    .map((context) => {
-      const lines = context.start === context.end
-        ? `${context.start}`
-        : `${context.start}-${context.end}`;
-      return [
-        `<code_context path=${JSON.stringify(context.file)} lines="${lines}" side="${context.side}">`,
-        context.content,
-        "</code_context>",
-      ].join("\n");
-    })
-    .join("\n\n");
-
-  return message.trim() ? `${message.trim()}\n\n${serialized}` : serialized;
 }

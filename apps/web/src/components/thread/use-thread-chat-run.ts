@@ -187,16 +187,18 @@ export function useTaskRunResume({
 
 export function useRunTimerSync({
   currentRunId,
+  runStartedAt,
   serverStreaming,
   busy,
   run,
 }: {
   currentRunId?: string;
+  runStartedAt?: number;
   serverStreaming: boolean;
   busy: boolean;
   run: ActiveRun;
 }) {
-  const { activeRunIdRef, previousRunIdRef, startNewRun, ensureRunStarted, clearRun } = run;
+  const { activeRunIdRef, previousRunIdRef, startedAtRef, startNewRun, ensureRunStarted, clearRun } = run;
 
   useEffect(() => {
     const previousRunId = previousRunIdRef.current;
@@ -204,7 +206,9 @@ export function useRunTimerSync({
 
     if (serverStreaming || busy) {
       if (currentRunId && previousRunId && currentRunId !== previousRunId) {
-        startNewRun(Date.now());
+        startNewRun(runStartedAt ?? Date.now());
+      } else if (runStartedAt !== undefined && runStartedAt < (startedAtRef.current ?? Infinity)) {
+        startNewRun(runStartedAt);
       } else {
         ensureRunStarted(Date.now());
       }
@@ -214,7 +218,7 @@ export function useRunTimerSync({
     if (!activeRunIdRef.current) {
       clearRun();
     }
-  }, [busy, clearRun, currentRunId, ensureRunStarted, serverStreaming, startNewRun]);
+  }, [busy, clearRun, currentRunId, ensureRunStarted, runStartedAt, serverStreaming, startNewRun]);
 }
 
 export function useStopGeneration({

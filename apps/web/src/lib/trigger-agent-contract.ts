@@ -12,6 +12,7 @@ export const AGENT_TASK_ID = "multibox-agent";
 export const AUTOPILOT_TASK_ID = "multibox-autopilot";
 export const PILOT_TASK_ID = "multibox-pilot";
 export const SUBAGENT_WAKE_TASK_ID = "multibox-subagent-wake";
+export const PROMPT_QUEUE_TASK_ID = "multibox-prompt-queue";
 export const PR_REVIEW_TASK_ID = "multibox-pr-review";
 export const SETUP_SNAPSHOT_TASK_ID = "multibox-setup-snapshot";
 export const AGENT_STREAM_ID = "assistant-ui";

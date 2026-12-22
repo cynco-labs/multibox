@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
+  Bell,
   ChevronRight,
   FolderGit2,
   LogOut,
@@ -14,7 +15,7 @@ import {
   UserRound,
 } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "../auth/AuthProvider";
@@ -27,6 +28,7 @@ import { ErrorNotice, StatusPill } from "../components/ui";
 import { mobileConfig } from "../config";
 import { useAppTheme, useAppThemePreference } from "../hooks/useAppTheme";
 import type { ThemePreference } from "../theme";
+import { usePushAlerts } from "../hooks/usePushAlerts";
 import { useHarnessStatus } from "../hooks/useAgentModelChoice";
 import type { RootStackParamList } from "../types";
 import { PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
@@ -35,6 +37,8 @@ import { projectCheckedOutBranch } from "@kael/backend/convex/lib/threadWorktree
 
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
+const SIGN_OUT_WAIT_MS = 3_000;
+
 type Projects = FunctionReturnType<typeof api.projects.list> | undefined;
 
 export function SettingsScreen({ navigation }: Props) {
@@ -42,6 +46,17 @@ export function SettingsScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
   const projects = useQuery(api.projects.list, {});
+  const pushAlerts = usePushAlerts();
+  const [signingOut, setSigningOut] = useState(false);
+
+  const leave = async () => {
+    setSigningOut(true);
+    await Promise.race([
+      pushAlerts.disable().catch((error: unknown) => console.warn("Could not turn off notifications", error)),
+      new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS)),
+    ]);
+    await signOut().finally(() => setSigningOut(false));
+  };
 
   return (
     <ScrollView
@@ -60,11 +75,15 @@ export function SettingsScreen({ navigation }: Props) {
       <SheetSectionTitle>Projects</SheetSectionTitle>
       <ProjectsGroup projects={projects} navigation={navigation} />
 
+      <SheetSectionTitle>Notifications</SheetSectionTitle>
+      <NotificationsGroup alerts={pushAlerts} />
+
       <SheetSectionTitle>Appearance</SheetSectionTitle>
       <AppearanceGroup />
 
       <Pressable
-        onPress={() => void signOut()}
+        disabled={signingOut}
+        onPress={() => void leave()}
         style={({ pressed }) => [
           styles.signOut,
           { backgroundColor: pressed ? theme.dangerSoft : theme.surface, borderColor: theme.line },
@@ -240,6 +259,33 @@ function ProjectsGroup({ projects, navigation }: { projects: Projects; navigatio
         </Pressable>
       ))}
     </View>
+  );
+}
+
+function NotificationsGroup({ alerts }: { alerts: ReturnType<typeof usePushAlerts> }) {
+  const theme = useAppTheme();
+  return (
+    <>
+      <View style={[styles.group, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+        <View style={styles.row}>
+          <View style={[styles.rowIcon, { backgroundColor: theme.surfaceSoft }]}>
+            <Bell color={theme.ink} size={18} />
+          </View>
+          <View style={styles.rowCopy}>
+            <Text style={[styles.rowTitle, { color: theme.ink }]}>Thread updates</Text>
+            <Text style={[styles.rowBody, { color: theme.muted }]}>When a run finishes, fails or needs you</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Thread updates"
+            disabled={alerts.loading || alerts.changing}
+            onValueChange={(enabled) => void alerts.setEnabled(enabled)}
+            trackColor={{ true: theme.accent }}
+            value={alerts.enabled}
+          />
+        </View>
+      </View>
+      {alerts.error ? <ErrorNotice message={alerts.error} /> : null}
+    </>
   );
 }
 

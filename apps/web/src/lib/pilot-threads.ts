@@ -1,21 +1,17 @@
 import { isThreadSettled } from "@kael/shared/thread-settled";
 
-import type { SidebarThreadRecord } from "#/lib/workspace-sidebar";
+import { type SidebarThreadRecord, threadMatchesSearch } from "#/lib/workspace-sidebar";
 
 export interface PilotThreadRecord extends SidebarThreadRecord {
   pilot?: { archivedAt?: number };
   pilotThreadId?: string;
 }
 
-function matchesSearch(thread: SidebarThreadRecord, search: string) {
-  return !search || `${thread.title ?? ""} ${thread.threadId}`.toLocaleLowerCase().includes(search);
-}
-
 export function groupPilotThreads<T extends PilotThreadRecord>(
   threads: readonly T[],
   options: { search: string; now?: number },
 ): { pilots: T[]; crewByPilot: Map<string, T[]>; plainThreads: T[] } {
-  const search = options.search.trim().toLocaleLowerCase();
+  const { search } = options;
   const crewByPilot = new Map<string, T[]>();
   for (const thread of threads) {
     if (thread.pilot) crewByPilot.set(thread.threadId, []);
@@ -28,14 +24,14 @@ export function groupPilotThreads<T extends PilotThreadRecord>(
       plainThreads.push(thread);
       continue;
     }
-    if (!isThreadSettled(thread, options.now) && matchesSearch(thread, search)) crew.push(thread);
+    if (!isThreadSettled(thread, options.now) && threadMatchesSearch(thread, search)) crew.push(thread);
   }
   for (const crew of crewByPilot.values()) {
     crew.sort((left, right) => left.createdAt - right.createdAt || left.threadId.localeCompare(right.threadId));
   }
   const pilots = threads
     .filter((thread) => thread.pilot
-      && (matchesSearch(thread, search) || (crewByPilot.get(thread.threadId)?.length ?? 0) > 0))
+      && (threadMatchesSearch(thread, search) || (crewByPilot.get(thread.threadId)?.length ?? 0) > 0))
     .sort((left, right) =>
       Number(Boolean(left.pilot?.archivedAt)) - Number(Boolean(right.pilot?.archivedAt))
       || right.createdAt - left.createdAt

@@ -38,7 +38,9 @@ import { threadListRow } from "./lib/threadListRow";
 import { pilotDrive, deleteDriveData } from "./lib/drive";
 import { boundedError, ClientError } from "./lib/errors";
 import { currentIdentity, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler, withMutationCtx } from "./lib/functions";
+import { matchingMessages } from "./lib/messageTexts";
 import { insertNewThread } from "./lib/newThread";
+import { promptQueueWake, type PromptQueueWake } from "./lib/promptQueue";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { githubPullRequestChecksSummaryValidator, gitStatusInvalidationReasonValidator, threadGitStatusValidator } from "./lib/gitStatus";
 import {
@@ -852,15 +854,28 @@ export const searchForSidebar = query({
       return [];
     }
 
-    const threads = yield* dbRead((db) => db
-      .query("threads")
-      .withSearchIndex("search_title", (q) => q
-        .search("title", args.search)
-        .eq("authorId", identity.subject)
-        .eq("parentThreadId", undefined)
-        .eq("subagent.parentThreadId", undefined))
-      .take(50));
-    return threads.map(threadListRow);
+    const [titled, messages] = yield* Effect.all([
+      dbRead((db) => db
+        .query("threads")
+        .withSearchIndex("search_title", (q) => q
+          .search("title", args.search)
+          .eq("authorId", identity.subject)
+          .eq("parentThreadId", undefined)
+          .eq("subagent.parentThreadId", undefined))
+        .take(50)),
+      matchingMessages(identity.subject, args.search),
+    ], { concurrency: "unbounded" });
+    const titledIds = new Set(titled.map((thread) => thread.threadId));
+    const mentioned = yield* Effect.forEach(
+      [...messages].filter(([threadId]) => !titledIds.has(threadId)),
+      ([threadId, match]) => Effect.map(findOwnedThread(threadId, identity.subject), (thread) => ({ thread, match })),
+      { concurrency: "unbounded" },
+    );
+    return [
+      ...titled.map((thread) => ({ ...threadListRow(thread), match: messages.get(thread.threadId) })),
+      ...mentioned.flatMap(({ thread, match }) =>
+        thread && !thread.parentThreadId && !thread.subagent ? [{ ...threadListRow(thread), match }] : []),
+    ];
   })),
 });
 
@@ -1185,7 +1200,7 @@ const setTaskRunStarted = Effect.fnUntraced(function* (
   if (active) return active.runId === runId;
   if (queued?.assistantMessageId !== assistantMessageId) return false;
   yield* dbWrite((db) => db.patch(thread._id, {
-    run: { status: "running", runId, assistantMessageId },
+    run: { status: "running", runId, assistantMessageId, startedAt: now },
     lastRun: thread.lastRun && { runId: thread.lastRun.runId },
     ...(thread.sandboxId && !thread.sandboxDeletionClaim ? { sandboxLastActiveAt: now } : {}),
     snoozedUntil: undefined,
@@ -1352,12 +1367,17 @@ export const recordAgentRunIssue = mutation({
 export interface RunFinishedFromAgent {
   readonly autopilot: AutopilotFollowUp;
   readonly wake: string[];
+  readonly queue: PromptQueueWake | null;
 }
 
 const wakeAfterRun = Effect.fnUntraced(function* (thread: Doc<"threads">, stopped: boolean) {
   const latest = yield* dbRead((db) => db.get(thread._id));
-  const targets = latest ? yield* subagentWakeTargets(latest) : [];
-  return stopped ? targets.filter((target) => target !== thread.threadId) : targets;
+  if (!latest) return { wake: [], queue: null };
+  const targets = yield* subagentWakeTargets(latest);
+  return {
+    wake: stopped ? targets.filter((target) => target !== thread.threadId) : targets,
+    queue: yield* promptQueueWake(latest),
+  };
 });
 
 export const recordAgentRunIssueFromAgentInternal = internalMutation({
@@ -1377,7 +1397,7 @@ export const recordAgentRunIssueFromAgentInternal = internalMutation({
     if (!anotherRunActive(thread, args.issue.runId)) {
       yield* dbWrite((db) => db.patch(assistant._id, { agentPersistenceTokenHash: undefined }));
     }
-    return { autopilot, wake: yield* wakeAfterRun(thread, stopped) };
+    return { autopilot, ...(yield* wakeAfterRun(thread, stopped)) };
   })),
 });
 
@@ -1458,7 +1478,7 @@ export const markRunFinishedFromAgentInternal = internalMutation({
     if (!anotherRunActive(thread, args.runId)) {
       yield* dbWrite((db) => db.patch(assistant._id, { agentPersistenceTokenHash: undefined }));
     }
-    return { autopilot, wake: yield* wakeAfterRun(thread, stopped) };
+    return { autopilot, ...(yield* wakeAfterRun(thread, stopped)) };
   })),
 });
 

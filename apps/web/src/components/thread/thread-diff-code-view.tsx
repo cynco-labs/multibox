@@ -1,3 +1,4 @@
+import type { DiffPromptContext } from "@kael/shared/queued-prompt";
 import { cn } from "@kael/ui/lib/utils";
 import {
   parseDiffFromFile,
@@ -22,7 +23,6 @@ import {
   createDiffPromptContext,
   stringHash,
   type DiffCodeEntry,
-  type DiffPromptContext,
   type ThreadDiffDeepLink,
 } from "#/lib/thread-diff";
 

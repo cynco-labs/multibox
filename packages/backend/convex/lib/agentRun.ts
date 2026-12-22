@@ -3,10 +3,12 @@ import { v, type Infer } from "convex/values";
 import { Clock, Effect } from "effect";
 
 import type { Doc } from "../_generated/dataModel";
+import { raiseAlert } from "./alerts";
 import { findOwnedThread } from "./auth";
 import type { RunOutcome } from "./autopilot";
 import { boundedError } from "./errors";
 import { dbWrite } from "./functions";
+import { sendablePrompt } from "./promptQueue";
 import { recordRunOutcome } from "./runOutcomes";
 import { machineOwnerId, subagentDescendants, type SubagentState } from "./subagent";
 
@@ -26,7 +28,13 @@ export type RunIssue = Infer<typeof runIssueValidator>;
 
 export const threadRunValidator = v.union(
   v.object({ status: v.literal("queued"), assistantMessageId: v.string(), expiresAt: v.number() }),
-  v.object({ status: v.literal("running"), runId: v.string(), assistantMessageId: v.string(), stopped: v.optional(v.boolean()) }),
+  v.object({
+    status: v.literal("running"),
+    runId: v.string(),
+    assistantMessageId: v.string(),
+    startedAt: v.optional(v.number()),
+    stopped: v.optional(v.boolean()),
+  }),
 );
 
 export const lastRunValidator = v.object({ runId: v.string(), issue: v.optional(runIssueValidator) });
@@ -74,10 +82,12 @@ export const endRun = Effect.fnUntraced(function* (
   const subagent: SubagentState | undefined = !state ? undefined
     : running?.stopped ? { ...state, rest: "idle" }
     : { ...state, rest: "done", ...((yield* descendantsOutstanding(thread, now)) ? {} : { reportAt: now }) };
+  const nextLastRun = runId ? { runId, issue: finished.issue ?? lastRun?.issue } : lastRun;
+  const continues = ended && Boolean(yield* sendablePrompt({ threadId: thread.threadId, lastRun: nextLastRun }));
   yield* dbWrite((db) => db.patch(thread._id, {
     run: queued?.assistantMessageId === finished.assistantMessageId ? undefined : queued,
-    ...(runId ? { lastRun: { runId, issue: finished.issue ?? lastRun?.issue } } : {}),
-    ...(ended ? { unreadAt: now } : {}),
+    ...(runId ? { lastRun: nextLastRun } : {}),
+    ...(ended && !continues ? { unreadAt: now } : {}),
     ...(thread.pilotThreadId && settled && !running?.stopped ? { crewReportAt: now } : {}),
     ...(subagent ? { subagent } : {}),
     gitStatusInvalidatedAt: now,
@@ -89,7 +99,17 @@ export const endRun = Effect.fnUntraced(function* (
   if (machine !== thread) {
     yield* dbWrite((db) => db.patch(machine._id, { gitStatusInvalidatedAt: now, gitStatusInvalidationReason: "agent_changes" }));
   }
+  const alert = running?.stopped || thread.pilotThreadId ? undefined
+    : finished.issue ? (lastRun?.issue?.runId === finished.issue.runId ? undefined : "failed")
+    : ended && !continues && finished.outcome === "succeeded" && !automaticTurn(thread, running?.assistantMessageId) ? "finished"
+    : undefined;
+  if (alert) yield* raiseAlert(thread, alert);
 });
+
+function automaticTurn(thread: Doc<"threads">, assistantMessageId: string | undefined) {
+  return (thread.pilot?.automaticTurns ?? 0) > 0
+    || (assistantMessageId !== undefined && thread.autopilot?.automaticAssistantMessageId === assistantMessageId);
+}
 
 const descendantsOutstanding = Effect.fnUntraced(function* (thread: Doc<"threads">, now: number) {
   const descendants = yield* subagentDescendants(thread);

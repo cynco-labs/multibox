@@ -27,7 +27,8 @@ import { threadDiffScopeLabel } from "./thread-diff-scope-menu";
 import { ThreadDiffToolbar } from "./thread-diff-toolbar";
 import type { ComposerInsert } from "#/lib/composer-quote";
 import { useThreadSubagents, type ThreadSubagentLink } from "./thread-subagents";
-import type { DiffPromptContext, ThreadDiffDeepLink } from "#/lib/thread-diff";
+import type { DiffPromptContext } from "@kael/shared/queued-prompt";
+import type { ThreadDiffDeepLink } from "#/lib/thread-diff";
 import type { ThreadDiffState } from "#/lib/thread-git-status-query";
 import type { ThreadDiffEntry, ThreadDiffScope } from "@kael/shared/thread-diff";
 

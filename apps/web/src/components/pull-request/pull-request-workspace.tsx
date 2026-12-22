@@ -26,6 +26,13 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
 
 const EMPTY_PULLS: GithubPullRequestListItem[] = [];
 
+function firstFilterWithPulls(pulls: readonly GithubPullRequestListItem[]): Filter {
+  if (pulls.length === 0) return "open";
+  const states = new Set(pulls.map(pullRequestState));
+  if (states.has("open")) return "open";
+  return states.has("draft") ? "draft" : "all";
+}
+
 const ICON_BUTTON = "inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] md:size-7 md:rounded-md text-muted-foreground transition-colors hover:bg-[color:var(--project-panel-soft)] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--cohere-form-focus)] disabled:opacity-50";
 
 function PullAvatar({ pull }: { pull: GithubPullRequestListItem }) {
@@ -355,7 +362,7 @@ export function PullRequestWorkspace({
   variant?: "page" | "panel";
 }) {
   const queryClient = useQueryClient();
-  const [filter, setFilter] = useState<Filter>("open");
+  const [chosenFilter, setFilter] = useState<Filter>();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const { selectedNumber, selectPullRequest } = usePullRequestSelection(initialPullRequestNumber, currentPullRequestNumber, onSelectPullRequest);
@@ -363,6 +370,7 @@ export function PullRequestWorkspace({
   const panelShowingDetail = variant === "panel" && selectedNumber !== undefined;
   const listQuery = useProjectPullRequests(projectId, !panelShowingDetail);
   const pulls = listQuery.data?.pulls ?? EMPTY_PULLS;
+  const filter = chosenFilter ?? firstFilterWithPulls(pulls);
   const detailFetches = useIsFetching({
     queryKey: ["project", projectId, "pull", selectedNumber],
     predicate: (query) => query.getObserversCount() > 0,

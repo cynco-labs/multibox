@@ -1,5 +1,7 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
+import { api } from "@kael/backend/convex/_generated/api";
 import type { ChatStatus, UIMessage } from "ai";
+import { useMutation, useQuery } from "convex/react";
 import {
   type Dispatch,
   type FormEvent,
@@ -7,6 +9,7 @@ import {
   type SetStateAction,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -14,13 +17,14 @@ import {
 import type { PromptInputMessage } from "#/components/ai-elements/prompt-input";
 import type { PromptImageUploadManager } from "#/components/thread/prompt-image-uploads";
 import type { QueuedPrompt } from "#/components/thread/thread-queued-messages";
-import { appendDiffPromptContexts, type DiffPromptContext } from "#/lib/thread-diff";
+import { appendDiffPromptContexts, type DiffPromptContext } from "@kael/shared/queued-prompt";
 import { reloadForStaleChunk, staleChunkReloadPending } from "#/lib/stale-chunk-reload";
 import {
   consumeThreadPromptHandoff,
   readThreadPromptHandoff,
   releaseThreadPromptHandoff,
 } from "#/lib/thread-start-navigation";
+import type { AgentChatClientInput } from "#/lib/trigger-agent-contract";
 import { useLatestRef } from "#/lib/use-latest-ref";
 
 type PromptSendResult = "sent" | "failed" | "superseded";
@@ -157,6 +161,11 @@ export function usePromptSender({
 }
 
 export function usePromptQueue({
+  threadId,
+  currentRunId,
+  runIssue,
+  clientData,
+  imageUploads,
   queuedPrompts,
   setQueuedPrompts,
   diffPromptContexts,
@@ -170,6 +179,11 @@ export function usePromptQueue({
   runActive,
   disabled,
 }: {
+  threadId: string;
+  currentRunId?: string;
+  runIssue: boolean;
+  clientData: AgentChatClientInput;
+  imageUploads: PromptImageUploadManager;
   queuedPrompts: QueuedPrompt[];
   setQueuedPrompts: Dispatch<SetStateAction<QueuedPrompt[]>>;
   diffPromptContexts: DiffPromptContext[];
@@ -186,6 +200,22 @@ export function usePromptQueue({
   const [pausedPromptId, setPausedPromptId] = useState<string>();
   const queuedPromptsRef = useLatestRef(queuedPrompts);
   const serverStreamingRef = useLatestRef(serverStreaming);
+  const stopGenerationRef = useLatestRef(stopGeneration);
+
+  const savedPrompts = useQuery(api.promptQueue.list, { threadId });
+  const savePrompt = useMutation(api.promptQueue.enqueue);
+  const discardSavedPrompt = useMutation(api.promptQueue.remove);
+  const moveSavedPromptToFront = useMutation(api.promptQueue.moveToFront);
+  const [savingPromptId, setSavingPromptId] = useState<string>();
+  const [refusedPrompt, setRefusedPrompt] = useState<string>();
+  const handingOff = !runActive && !runIssue && Boolean(savedPrompts?.some((prompt) => !prompt.error));
+  const refusalKey = (prompt: QueuedPrompt) => `${currentRunId ?? "idle"}:${prompt.id}`;
+
+  const prompts = useMemo<QueuedPrompt[]>(() => {
+    const saved = (savedPrompts ?? []).map(({ promptId, ...prompt }) => ({ ...prompt, id: promptId, saved: true }));
+    const savedIds = new Set(saved.map((prompt) => prompt.id));
+    return [...saved, ...queuedPrompts.filter((prompt) => !savedIds.has(prompt.id))];
+  }, [queuedPrompts, savedPrompts]);
 
   const handleComposerSubmit = useCallback((message: PromptInputMessage, event: FormEvent<HTMLFormElement>) => {
     if (!message.text.trim() && message.files.length === 0 && diffPromptContexts.length === 0) {
@@ -193,11 +223,11 @@ export function usePromptQueue({
     }
 
     const interrupt = isInterruptSubmit(event);
-    const prompt = { id: crypto.randomUUID(), text: message.text, files: message.files, contexts: diffPromptContexts };
+    const prompt = { id: crypto.randomUUID(), text: message.text, files: message.files, contexts: diffPromptContexts, ...(interrupt && serverStreaming ? { interrupt } : {}) };
     setQueuedPrompts((current) => interrupt ? [prompt, ...current] : [...current, prompt]);
     setDiffPromptContexts([]);
     setPausedPromptId(undefined);
-    if (interrupt && (busy || serverStreaming)) stopGeneration();
+    if (interrupt && busy && !serverStreaming) stopGeneration();
     if (status === "error" && !busy) clearError();
   }, [busy, clearError, diffPromptContexts, serverStreaming, setQueuedPrompts, status, stopGeneration]);
 
@@ -205,13 +235,20 @@ export function usePromptQueue({
     setQueuedPrompts((current) => current.filter((prompt) => prompt.id !== id));
   }, [setQueuedPrompts]);
 
-  const editQueuedPrompt = useCallback((prompt: QueuedPrompt) => {
+  const discardQueuedPrompt = useCallback(async (prompt: QueuedPrompt) => {
+    if (prompt.saved) return await discardSavedPrompt({ threadId, promptId: prompt.id }).catch(() => false);
+    removeQueuedPrompt(prompt.id);
+    return true;
+  }, [discardSavedPrompt, removeQueuedPrompt, threadId]);
+
+  const editQueuedPrompt = useCallback(async (prompt: QueuedPrompt) => {
+    if (!(await discardQueuedPrompt(prompt))) return false;
     setDiffPromptContexts((current) => [
       ...prompt.contexts,
       ...current.filter((context) => !prompt.contexts.some((restored) => restored.id === context.id)),
     ]);
-    removeQueuedPrompt(prompt.id);
-  }, [removeQueuedPrompt]);
+    return true;
+  }, [discardQueuedPrompt, setDiffPromptContexts]);
 
   const holdPrompt = useCallback((prompt: QueuedPrompt) => {
     setQueuedPrompts((current) => current.some((item) => item.id === prompt.id) ? current : [prompt, ...current]);
@@ -227,26 +264,84 @@ export function usePromptQueue({
     if (result === "failed") holdPrompt(prompt);
   }, [holdPrompt, removeQueuedPrompt, sendPrompt]);
 
-  const sendQueuedPromptNow = useCallback((id: string) => {
-    const prompt = queuedPrompts.find((item) => item.id === id);
-    if (!prompt) return;
+  const savePromptToQueue = useCallback(async (prompt: QueuedPrompt, refusal: string) => {
+    const { id, text, contexts, interrupt } = prompt;
+    const waiting = () => queuedPromptsRef.current.some((item) => item.id === id);
+    setSavingPromptId(id);
+    try {
+      const files = await imageUploads.resolveMessageImages(prompt.files);
+      if (!waiting()) return;
+      const saved = await savePrompt({ threadId, promptId: id, text, files, contexts, model: clientData, ...(prompt.first || interrupt ? { first: true } : {}) });
+      if (!waiting()) {
+        if (saved) await discardSavedPrompt({ threadId, promptId: id });
+        return;
+      }
+      if (saved) removeQueuedPrompt(id);
+      else setRefusedPrompt(refusal);
+      if (interrupt) stopGenerationRef.current();
+    } catch {
+      if (waiting()) setPausedPromptId(id);
+    } finally {
+      if (interrupt && waiting()) {
+        setQueuedPrompts((current) => current.map((item) => item.id === id ? { ...item, interrupt: undefined } : item));
+      }
+      setSavingPromptId(undefined);
+    }
+  }, [clientData, discardSavedPrompt, imageUploads, queuedPromptsRef, removeQueuedPrompt, savePrompt, setQueuedPrompts, stopGenerationRef, threadId]);
+
+  const sendQueuedPromptNow = useCallback(async (prompt: QueuedPrompt) => {
+    const { id } = prompt;
+    if (prompt.saved && (busy || serverStreaming)) {
+      if (await moveSavedPromptToFront({ threadId, promptId: id }).catch(() => false)) {
+        stopGenerationRef.current();
+        return;
+      }
+    }
+    if (prompt.saved && !(await discardQueuedPrompt(prompt))) return;
 
     setPausedPromptId(undefined);
-    setQueuedPrompts((current) => [prompt, ...current.filter((item) => item.id !== id)]);
-    if (busy || serverStreaming) {
-      stopGeneration();
+    setQueuedPrompts((current) => [
+      { id, text: prompt.text, files: prompt.files, contexts: prompt.contexts, first: true, ...(serverStreaming ? { interrupt: true } : {}) },
+      ...current.filter((item) => item.id !== id),
+    ]);
+    if (busy) {
+      if (!serverStreaming) stopGeneration();
     } else if (status === "error") {
       clearError();
     }
-  }, [busy, clearError, queuedPrompts, serverStreaming, setQueuedPrompts, status, stopGeneration]);
+  }, [busy, clearError, discardQueuedPrompt, moveSavedPromptToFront, serverStreaming, setQueuedPrompts, status, stopGeneration, stopGenerationRef, threadId]);
 
   const nextQueuedPrompt = queuedPrompts[0];
+  const nextRefusalKey = nextQueuedPrompt && refusalKey(nextQueuedPrompt);
+  const refused = nextRefusalKey !== undefined && nextRefusalKey === refusedPrompt;
+  const saveNext = (serverStreaming || handingOff) && !refused;
   useLayoutEffect(() => {
-    if (status !== "ready" || runActive || disabled || !nextQueuedPrompt || nextQueuedPrompt.id === pausedPromptId) return;
+    if (disabled || savingPromptId || !nextQueuedPrompt || !nextRefusalKey || nextQueuedPrompt.id === pausedPromptId) return;
+    if (saveNext) {
+      void savePromptToQueue(nextQueuedPrompt, nextRefusalKey);
+      return;
+    }
+    if (status !== "ready" || runActive) return;
     void dispatchQueuedPrompt(nextQueuedPrompt);
-  }, [disabled, dispatchQueuedPrompt, nextQueuedPrompt, pausedPromptId, runActive, status]);
+  }, [disabled, dispatchQueuedPrompt, nextQueuedPrompt, nextRefusalKey, pausedPromptId, runActive, saveNext, savePromptToQueue, savingPromptId, status]);
 
-  return { pausedPromptId, handleComposerSubmit, holdPrompt, removeQueuedPrompt, editQueuedPrompt, sendQueuedPromptNow };
+  const unsentText = useMemo(
+    () => queuedPrompts.map((prompt) => appendDiffPromptContexts(prompt.text, prompt.contexts)).filter(Boolean).join("\n\n"),
+    [queuedPrompts],
+  );
+
+  return {
+    prompts,
+    unsentText,
+    pausedPromptId,
+    handingOff,
+    held: status === "error" || (runIssue && !runActive && prompts.length > 0),
+    handleComposerSubmit,
+    holdPrompt,
+    discardQueuedPrompt,
+    editQueuedPrompt,
+    sendQueuedPromptNow,
+  };
 }
 
 export function useInitialPromptAutoSubmit({
