@@ -10,6 +10,7 @@ import {
 } from "@kael/backend/convex/lib/gitWorkflow";
 import { resolveGithubPullRequestHead } from "@kael/backend/convex/lib/githubPullRequest";
 import { withScreenshotsSection } from "@kael/backend/convex/lib/screenshotArtifacts";
+import { isOwnBranch, ownPullRequestState } from "@kael/backend/convex/lib/threadPullRequests";
 import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
 import { Clock, Duration, Effect, Exit, Redacted, Schema } from "effect";
 import type { HttpServerRequest } from "effect/http";
@@ -33,7 +34,7 @@ import {
   GitWorkflowPhaseError,
   type GitWorkflowPhaseHandlers,
 } from "#/lib/git-workflow-runner";
-import { GithubApi, GithubConnectionError } from "#/lib/github-api";
+import { GithubApi, GithubConnectionError, openedBy } from "#/lib/github-api";
 import { currentUserGithubToken, GithubAccount, GithubApp, safeErrorMessage, userRepositoryReadToken } from "#/lib/github-oauth-server";
 import {
   commitStagedChanges,
@@ -45,6 +46,7 @@ import {
   readPullRequestContext,
   SandboxGitCommandError,
   SandboxNoChangesError,
+  type SandboxRepo,
   validateStagedChanges,
 } from "#/lib/sandbox-git-server";
 import { ThreadGitMutationConflictError, threadGitLock } from "#/lib/thread-git-mutation-server";
@@ -151,8 +153,14 @@ export function gitConflictResponse(error: ThreadGitMutationConflictError) {
   return flatErrorResponse(new ApiError({ status: 409, code: "GIT_OPERATION_CONFLICT", message: error.message }));
 }
 
-function threadRemote(project: ProjectRecord, thread: Doc<"threads">) {
-  const imported = thread.pullRequest?.imported;
+function importedPullRequest(thread: Doc<"threads">, action: GitWorkflowAction | undefined, branch: string) {
+  if (!isOwnBranch(thread, branch)) return undefined;
+  const state = ownPullRequestState(thread);
+  const replaced = action !== undefined && phasesForGitWorkflowAction(action).includes("pull_request") && (state === "merged" || state === "closed");
+  return replaced ? undefined : thread.pullRequest?.imported;
+}
+
+function threadRemote(project: ProjectRecord, imported: ReturnType<typeof importedPullRequest>) {
   return {
     repository: imported?.headRepository ?? `${project.repoOwner}/${project.repoName}`,
     target: imported && {
@@ -164,8 +172,20 @@ function threadRemote(project: ProjectRecord, thread: Doc<"threads">) {
   };
 }
 
+export const workingBranch = Effect.fnUntraced(function* (
+  repo: SandboxRepo,
+  { featureBranch, baseBranch }: { featureBranch: string; baseBranch: string },
+) {
+  const current = (yield* repo.git("branch --show-current")).output.trim();
+  return current && current !== baseBranch ? current : featureBranch;
+});
+
+export const belongsToThread = (thread: Doc<"threads">, branch: string, author: string | undefined, username: string | undefined) =>
+  isOwnBranch(thread, branch) || author === undefined || (username !== undefined && openedBy({ user: author }, username));
+
 interface GitAccess {
   readonly author: { readonly name: string; readonly email: string };
+  readonly username?: string | undefined;
   readonly token?: Redacted.Redacted<string>;
   readonly repositoryToken?: Redacted.Redacted<string>;
   readonly pushToken?: Redacted.Redacted<string>;
@@ -175,6 +195,7 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
   project: ProjectRecord,
   thread: Doc<"threads">,
   action: GitWorkflowAction,
+  branch: string,
 ) {
   const auth = yield* WorkOSSession.use((session) => session.requireAuth);
   const email = auth.user.email?.trim();
@@ -189,8 +210,9 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
   const app = yield* GithubApp;
   const pushes = phasesForGitWorkflowAction(action).includes("push");
   const token = yield* GithubAccount.use((account) => account.oauthToken(auth.user.id));
-  const remote = threadRemote(project, thread);
+  const remote = threadRemote(project, importedPullRequest(thread, action, branch));
   let author: GitAccess["author"];
+  let username: string | undefined;
   if (pushes) {
     const identity = yield* github.userIdentity(auth.user, token);
     const [owner, repo, ...extra] = remote.repository.split("/");
@@ -199,6 +221,7 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
     }
     yield* github.requireWriteAccess(token, owner, repo, identity.username);
     author = identity;
+    username = identity.username;
   } else {
     author = yield* github.userIdentity(auth.user, token).pipe(
       Effect.catchTag("GithubConnectionError", () => Effect.succeed(workosAuthor)),
@@ -209,7 +232,7 @@ const resolveGitAccess = Effect.fn("resolveGitAccess")(function* (
     opensPullRequest ? app.repositoryReadToken(project.repoOwner, project.repoName) : Effect.undefined,
     pushes ? app.repositoryWriteTokenForFullName(remote.repository) : Effect.undefined,
   ], { concurrency: "unbounded" });
-  return { author, token, repositoryToken, pushToken } satisfies GitAccess;
+  return { author, username, token, repositoryToken, pushToken } satisfies GitAccess;
 });
 
 export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* (options: {
@@ -217,6 +240,7 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
   project: ProjectRecord;
   thread: Doc<"threads">;
   sandbox: ReadySandbox;
+  branch?: string;
   input: GitWorkflowRequest;
 }) {
   const { project, thread, input } = options;
@@ -271,19 +295,31 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
           Effect.catch((error) => Effect.logError("Could not release the Git operation lease", error)),
         ));
 
-    const access = yield* resolveGitAccess(project, thread, input.action).pipe(Effect.catch(failBeforeExecution("validate")));
-    const { workspace, repo } = yield* Effect.gen(function* () {
+    const { workspace, repo, expectedBranch } = yield* Effect.gen(function* () {
       const workspace = yield* resolveThreadWorkspace(thread);
       const repo = yield* openSandboxRepo({ ...options.sandbox, path: workspace.worktreePath });
-      return { workspace, repo };
+      return { workspace, repo, expectedBranch: options.branch ?? operation.branch ?? (yield* workingBranch(repo, workspace)) };
     }).pipe(Effect.catch(failBeforeExecution("branch")));
+    const access = yield* resolveGitAccess(project, thread, input.action, expectedBranch).pipe(Effect.catch(failBeforeExecution("validate")));
 
-    const expectedBranch = workspace.featureBranch;
+    const imported = importedPullRequest(thread, input.action, expectedBranch);
     const baseBranch = workspace.baseBranch;
     const fallbackTitle = thread.title && thread.title !== DEFAULT_THREAD_TITLE ? thread.title : "Update project changes";
     const phases = phasesForGitWorkflowAction(input.action);
     const metadataContext = { projectId, threadId };
     const github = yield* GithubApi;
+
+    const requireBranch = Effect.gen(function* () {
+      const inspected = yield* inspectRepo(repo);
+      if (inspected.branch !== expectedBranch) {
+        return yield* new GitWorkflowPhaseError({
+          code: "BRANCH_CHANGED",
+          message: `The checkout moved from ${expectedBranch} to ${inspected.branch || "a detached HEAD"} during the operation.`,
+          recoveryAction: `Check out ${expectedBranch} in the thread workspace, then try again.`,
+        });
+      }
+      return inspected;
+    });
 
     const handlers: GitWorkflowPhaseHandlers<unknown, HttpServerRequest.HttpServerRequest | MetadataServices> = {
       branch: Effect.fnUntraced(function* () {
@@ -291,18 +327,15 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
         if (!inspected.branch || inspected.branch !== expectedBranch) {
           return yield* new GitWorkflowPhaseError({
             code: "BRANCH_MISMATCH",
-            message: `Expected thread branch ${expectedBranch}, found ${inspected.branch || "detached HEAD"}.`,
+            message: `Expected branch ${expectedBranch}, found ${inspected.branch || "detached HEAD"}.`,
             retryable: false,
-            recoveryAction: "Restore the thread workspace to its assigned branch.",
+            recoveryAction: `Check out ${expectedBranch} in the thread workspace, then try again.`,
           });
         }
         return { branch: inspected.branch, baseBranch, summary: `Using branch ${inspected.branch}` };
       }),
       validate: Effect.fnUntraced(function* (checkpoint) {
-        const inspected = yield* inspectRepo(repo);
-        if (inspected.branch !== (checkpoint.branch ?? expectedBranch)) {
-          return yield* new GitWorkflowPhaseError({ code: "BRANCH_CHANGED", message: "The thread branch changed during the operation." });
-        }
+        const inspected = yield* requireBranch;
         let diagnostics: string | undefined;
         let commitMessage = checkpoint.commitMessage ?? operation.commitMessage;
         if (phases.includes("commit")) {
@@ -321,7 +354,7 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
         return { commitMessage, diagnostics, summary: "Validation and Git checks passed" };
       }),
       commit: Effect.fnUntraced(function* (checkpoint) {
-        const inspected = yield* inspectRepo(repo);
+        const inspected = yield* requireBranch;
         const branch = checkpoint.branch ?? expectedBranch;
         const commitMessage = checkpoint.commitMessage ?? operation.commitMessage ?? fallbackTitle;
         let commitSha = inspected.commitSha;
@@ -349,7 +382,8 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
       }),
       push: Effect.fnUntraced(function* (checkpoint) {
         if (!access.pushToken) return yield* new GithubConnectionError({ message: "GitHub credentials are required to push changes." });
-        const { target } = threadRemote(project, thread);
+        yield* requireBranch;
+        const { target } = threadRemote(project, imported);
         const pushResult = yield* pushBranchIfNeeded(repo, {
           githubToken: access.pushToken,
           target,
@@ -374,6 +408,7 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
         if (!token || !repositoryToken) {
           return yield* new GithubConnectionError({ message: "GitHub credentials are required to create a pull request." });
         }
+        yield* requireBranch;
         const prBaseBranch = checkpoint.baseBranch ?? baseBranch;
         const context = yield* readPullRequestContext(repo, { baseBranch: prBaseBranch, githubToken: repositoryToken });
         if (context.commitsAhead < 1) {
@@ -387,17 +422,17 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
         const head = resolveGithubPullRequestHead({
           baseOwner: project.repoOwner,
           localBranch: checkpoint.branch ?? expectedBranch,
-          importedHeadBranch: thread.pullRequest?.imported?.headBranch,
-          importedHeadRepository: thread.pullRequest?.imported?.headRepository,
+          importedHeadBranch: imported?.headBranch,
+          importedHeadRepository: imported?.headRepository,
         });
         const findOpenPullRequest = github.pullRequestForBranch(
           token,
           project.repoOwner,
           project.repoName,
           head.branch,
-          { base: prBaseBranch, state: "open", headOwner: head.owner },
+          { state: "open", headOwner: head.owner },
         );
-        let pull: { number: number; htmlUrl: string } | undefined = thread.pullRequest
+        let pull: { number: number; htmlUrl: string; title?: string; user?: string } | undefined = imported && thread.pullRequest
           ? { number: thread.pullRequest.number, htmlUrl: thread.pullRequest.url }
           : yield* findOpenPullRequest;
         let status: "succeeded" | "skipped" = "skipped";
@@ -428,14 +463,22 @@ export const runThreadGitWorkflow = Effect.fn("runThreadGitWorkflow")(function* 
             draft: operation.pullRequestDraft ?? false,
           }));
           if (created._tag === "Success") {
-            pull = created.success;
+            pull = { ...created.success, title: operation.pullRequestTitle ?? content.title };
             status = "succeeded";
           } else {
             pull = yield* findOpenPullRequest;
             if (!pull) return yield* created.failure;
           }
         }
-        yield* convex.mutation(api.threads.markPullRequestCreated, { threadId, branch: head.branch, url: pull.htmlUrl, number: pull.number });
+        if (belongsToThread(thread, head.branch, pull.user, access.username)) {
+          yield* convex.mutation(api.threads.markPullRequestCreated, {
+            threadId,
+            branch: head.branch,
+            url: pull.htmlUrl,
+            number: pull.number,
+            title: pull.title,
+          });
+        }
         return {
           status,
           pullRequestNumber: pull.number,
@@ -486,12 +529,13 @@ export const pullThreadBranch = Effect.fn("pullThreadBranch")(function* (options
     resolveThreadWorkspace(thread),
     currentUserGithubToken,
   ], { concurrency: "unbounded" });
-  const remote = threadRemote(project, thread);
+  const repo = yield* openSandboxRepo({ ...options.sandbox, path: workspace.worktreePath });
+  const branch = yield* workingBranch(repo, workspace);
+  const remote = threadRemote(project, importedPullRequest(thread, undefined, branch));
   const [owner = "", name = ""] = remote.repository.split("/");
   const projectRepository = remote.repository.toLowerCase() === project.repoFullName.toLowerCase();
   const githubToken = yield* userRepositoryReadToken(owner, name, projectRepository ? project.githubRepositoryId : undefined);
-  const repo = yield* openSandboxRepo({ ...options.sandbox, path: workspace.worktreePath });
-  const result = yield* pullBranch(repo, { branch: workspace.featureBranch, githubToken, target: remote.target });
+  const result = yield* pullBranch(repo, { branch, githubToken, target: remote.target });
   yield* ConvexServer.use((convex) => convex.mutation(api.threads.invalidateGitStatus, { threadId: thread.threadId, reason: "pull_rebase" }));
   return result;
 }, Effect.scoped);

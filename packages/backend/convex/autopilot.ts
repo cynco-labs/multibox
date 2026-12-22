@@ -21,9 +21,11 @@ import {
 } from "./lib/autopilot";
 import { ClientError } from "./lib/errors";
 import { dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
+import { pullRequestStateValidator } from "./lib/githubPullRequest";
 import { isGitLeaseActive } from "./lib/gitWorkflow";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { requireServer } from "./lib/serverIdentity";
+import { findAutopilot, saveAutopilot } from "./lib/threadPullRequests";
 
 const MAX_STORED_FINDINGS = 20;
 
@@ -36,19 +38,20 @@ export const threadsForPullRequest = query({
       .withIndex("by_autopilot_pull_request", (q) =>
         q.eq("autopilot.pullRequestKey", pullRequestKey(args.repository, args.number)))
       .collect());
-    return threads
-      .filter((thread) => thread.autopilot?.enabled)
-      .map((thread) => ({
-        threadId: thread.threadId,
-        authorId: thread.authorId,
-        organizationId: thread.autopilot?.organizationId,
-      }));
+    const rows = yield* dbRead((db) => db
+      .query("threadPullRequests")
+      .withIndex("by_pull_request", (q) => q.eq("autopilot.pullRequestKey", pullRequestKey(args.repository, args.number)))
+      .collect());
+    return [...threads, ...rows].flatMap(({ threadId, authorId, autopilot }) =>
+      autopilot?.enabled ? [{ threadId, authorId, organizationId: autopilot.organizationId }] : []);
   })),
 });
 
 export const observe = mutation({
   args: {
     threadId: v.string(),
+    pullRequestKey: v.optional(v.string()),
+    state: v.optional(pullRequestStateValidator),
     feedbackCursor: v.string(),
     headSha: v.string(),
     reviewUpdatedAt: v.optional(v.number()),
@@ -57,15 +60,16 @@ export const observe = mutation({
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = yield* requireOwnedThread(args.threadId);
-    const state = thread.autopilot;
-    if (!state || state.feedbackCursor !== args.feedbackCursor
+    const target = yield* findAutopilot(thread, args.pullRequestKey);
+    const state = target?.state;
+    if (!target || !state || state.feedbackCursor !== args.feedbackCursor
       || (state.review?.headSha === args.headSha && state.review.updatedAt !== args.reviewUpdatedAt)) {
       return { action: "none" as const };
     }
     const decision = decideAutopilotWake(state, { ...args, runActive: Boolean(activeRun(thread)) });
     const now = yield* Clock.currentTimeMillis;
     const observed = observedAutopilotState(state, { ...args, decision, now });
-    yield* dbWrite((db) => db.patch(thread._id, { autopilot: observed }));
+    yield* saveAutopilot(thread, target, observed, args.state);
     if (state.enabled && observed.needsUser && !state.needsUser) yield* raiseAlert(thread, "needs_you");
     return decision;
   })),
@@ -74,13 +78,15 @@ export const observe = mutation({
 export const settleWake = mutation({
   args: {
     threadId: v.string(),
+    pullRequestKey: v.optional(v.string()),
     key: v.string(),
     outcome: v.union(v.literal("busy"), v.literal("failed")),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = yield* requireOwnedThread(args.threadId);
-    const state = thread.autopilot;
-    if (!state) return { idle: false, gitBusy: false };
+    const target = yield* findAutopilot(thread, args.pullRequestKey);
+    const state = target?.state;
+    if (!target || !state) return { idle: false, gitBusy: false };
     const now = yield* Clock.currentTimeMillis;
     const autopilot = args.outcome === "busy"
       ? {
@@ -92,7 +98,7 @@ export const settleWake = mutation({
           updatedAt: now,
         }
       : { ...state, needsUser: true, updatedAt: now };
-    yield* dbWrite((db) => db.patch(thread._id, { autopilot }));
+    yield* saveAutopilot(thread, target, autopilot);
     if (args.outcome === "failed" && !state.needsUser) yield* raiseAlert(thread, "needs_you");
     const gitBusy = isGitLeaseActive(thread, now);
     return {
@@ -103,22 +109,21 @@ export const settleWake = mutation({
 });
 
 export const claimReview = mutation({
-  args: { threadId: v.string(), headSha: v.string() },
+  args: { threadId: v.string(), pullRequestKey: v.optional(v.string()), headSha: v.string() },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = yield* requireOwnedThread(args.threadId);
-    const state = thread.autopilot;
+    const target = yield* findAutopilot(thread, args.pullRequestKey);
+    const state = target?.state;
     const now = yield* Clock.currentTimeMillis;
-    if (!state?.enabled || state.headSha !== args.headSha || !shouldRequestReview(state.review, args.headSha, now)) return null;
+    if (!target || !state?.enabled || state.headSha !== args.headSha || !shouldRequestReview(state.review, args.headSha, now)) return null;
     yield* consumeRateLimit("agentTurn", thread.authorId);
     const attempts = state.review?.headSha === args.headSha ? state.review.attempts + 1 : 1;
     const claimedAt = Math.max(now, (state.review?.updatedAt ?? 0) + 1);
-    yield* dbWrite((db) => db.patch(thread._id, {
-      autopilot: {
-        ...state,
-        review: { headSha: args.headSha, status: "running", attempts, findings: [], updatedAt: claimedAt },
-        updatedAt: now,
-      },
-    }));
+    yield* saveAutopilot(thread, target, {
+      ...state,
+      review: { headSha: args.headSha, status: "running", attempts, findings: [], updatedAt: claimedAt },
+      updatedAt: now,
+    });
     return claimedAt;
   })),
 });
@@ -126,6 +131,7 @@ export const claimReview = mutation({
 export const recordReview = mutation({
   args: {
     threadId: v.string(),
+    pullRequestKey: v.optional(v.string()),
     headSha: v.string(),
     claimedAt: v.number(),
     status: v.union(v.literal("clean"), v.literal("blocking"), v.literal("failed")),
@@ -133,8 +139,9 @@ export const recordReview = mutation({
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = yield* requireOwnedThread(args.threadId);
-    const state = thread.autopilot;
-    if (!state?.review || !isCurrentReviewClaim(state, args)) return false;
+    const target = yield* findAutopilot(thread, args.pullRequestKey);
+    const state = target?.state;
+    if (!target || !state?.review || !isCurrentReviewClaim(state, args)) return false;
     const now = yield* Clock.currentTimeMillis;
     const review = {
       ...state.review,
@@ -143,47 +150,44 @@ export const recordReview = mutation({
       updatedAt: Math.max(now, args.claimedAt + 1),
     };
     const exhausted = reviewAgentVerdict(review, args.headSha, now) === "failed";
-    yield* dbWrite((db) => db.patch(thread._id, {
-      autopilot: {
-        ...state,
-        ...(exhausted ? { needsUser: true, readiness: { status: "review_failed" as const }, pendingWake: undefined } : {}),
-        review,
-        updatedAt: now,
-      },
-    }));
+    yield* saveAutopilot(thread, target, {
+      ...state,
+      ...(exhausted ? { needsUser: true, readiness: { status: "review_failed" as const }, pendingWake: undefined } : {}),
+      review,
+      updatedAt: now,
+    });
     if (exhausted && !state.needsUser) yield* raiseAlert(thread, "needs_you");
     return true;
   })),
 });
 
 export const setEnabled = mutation({
-  args: { threadId: v.string(), enabled: v.boolean() },
+  args: { threadId: v.string(), pullRequestKey: v.optional(v.string()), enabled: v.boolean() },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = yield* requireOwnedThread(args.threadId);
     const now = yield* Clock.currentTimeMillis;
     const organizationId = yield* identityOrganizationId;
-    if (thread.autopilot) {
-      const { review } = thread.autopilot;
-      const autopilot = thread.autopilot;
-      yield* dbWrite((db) => db.patch(thread._id, {
-        autopilot: {
-          ...autopilot,
-          review: args.enabled && review && reviewAttemptFailed(review, now) ? undefined : review,
-          organizationId: organizationId ?? autopilot.organizationId,
-          enabled: args.enabled,
-          needsUser: undefined,
-          pendingWake: undefined,
-          handledWakeKeys: [],
-          turns: 0,
-          automaticTurns: 0,
-          feedbackCursor: args.enabled ? autopilot.feedbackCursor : new Date(now).toISOString(),
-          updatedAt: now,
-        },
-      }));
-      return args.enabled ? parsePullRequestKey(thread.autopilot.pullRequestKey) : null;
+    const target = yield* findAutopilot(thread, args.pullRequestKey);
+    if (target) {
+      const { state } = target;
+      const { review } = state;
+      yield* saveAutopilot(thread, target, {
+        ...state,
+        review: args.enabled && review && reviewAttemptFailed(review, now) ? undefined : review,
+        organizationId: organizationId ?? state.organizationId,
+        enabled: args.enabled,
+        needsUser: undefined,
+        pendingWake: undefined,
+        handledWakeKeys: [],
+        turns: 0,
+        automaticTurns: 0,
+        feedbackCursor: args.enabled ? state.feedbackCursor : new Date(now).toISOString(),
+        updatedAt: now,
+      });
+      return args.enabled ? parsePullRequestKey(state.pullRequestKey) : null;
     }
     if (!args.enabled) return null;
-    if (!thread.pullRequest) {
+    if (!thread.pullRequest || args.pullRequestKey !== undefined) {
       return yield* new ClientError({ code: "THREAD_HAS_NO_PULL_REQUEST", message: "Open a pull request before turning on autopilot." });
     }
     const { pullRequest } = thread;

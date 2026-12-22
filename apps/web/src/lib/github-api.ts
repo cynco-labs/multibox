@@ -625,6 +625,8 @@ function appendTailBytes(current: Uint8Array<ArrayBuffer>, chunk: Uint8Array, ma
 
 type Token = Redacted.Redacted<string>;
 
+export const openedBy = (pull: Pick<GithubOAuthPullRequest, "user">, username: string) => pull.user.toLowerCase() === username.toLowerCase();
+
 export class GithubApi extends Context.Service<GithubApi, {
   repositories(token: Token): Effect.Effect<GithubRepositoryChoice[], GithubApiError | GithubRequestError>;
   repository(token: Token, owner: string, repo: string): Effect.Effect<GithubOAuthRepository, GithubApiError | GithubRequestError>;

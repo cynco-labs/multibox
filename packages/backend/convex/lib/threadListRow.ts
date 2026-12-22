@@ -1,12 +1,14 @@
 import { activeRun } from "@kael/shared/thread-run";
 
 import type { Doc } from "../_generated/dataModel";
+import { observedPullRequest } from "./threadPullRequests";
 
 export type ThreadActivity = "working" | "failed" | "needs_you" | "waiting" | "idle";
 
-export function threadActivity(thread: Pick<Doc<"threads">, "run" | "lastRun" | "autopilot">): ThreadActivity {
+export function threadActivity(thread: Pick<Doc<"threads">, "run" | "lastRun" | "autopilot" | "morePullRequests">): ThreadActivity {
   if (activeRun(thread)) return "working";
   if (thread.lastRun?.issue) return "failed";
+  if (thread.morePullRequests?.needsUser) return "needs_you";
   if (!thread.autopilot?.enabled) return "idle";
   if (thread.autopilot.needsUser) return "needs_you";
   return thread.autopilot.readiness?.status === "waiting" ? "waiting" : "idle";
@@ -18,7 +20,7 @@ export function pullRequestSignal(
   thread: Pick<Doc<"threads">, "pullRequest" | "gitStatus" | "gitStatusInvalidatedAt">,
 ): PullRequestSignal | undefined {
   const status = thread.gitStatus;
-  const pullRequest = status?.pullRequest;
+  const pullRequest = observedPullRequest(thread);
   if (!status || pullRequest?.state !== "open" || (thread.pullRequest?.imported && thread.pullRequest.imported.state !== "open")) {
     return undefined;
   }
@@ -57,6 +59,7 @@ export function threadListRow(thread: Doc<"threads">) {
       url: pullRequest.url,
       imported: pullRequest.imported && { state: pullRequest.imported.state, draft: pullRequest.imported.draft },
     },
+    morePullRequests: thread.morePullRequests,
     autopilot: autopilot && {
       enabled: autopilot.enabled,
       needsUser: autopilot.needsUser,

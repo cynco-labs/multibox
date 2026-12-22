@@ -60,4 +60,4 @@ export function setupSnapshotStale(snapshot: SetupSnapshot | undefined, wanted: 
     || wanted.agents.some((agent) => !snapshot.agents?.includes(agent));
 }
 
-export const THREAD_MACHINE_CONTEXT = "Machine: this thread has its own VM. The repository's main checkout is on this thread's feature branch.";
+export const THREAD_MACHINE_CONTEXT = "Machine: this thread has its own VM. The repository's main checkout starts on this thread's feature branch.";

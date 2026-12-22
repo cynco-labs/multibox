@@ -13,7 +13,7 @@ import { ConvexServer } from "./convex-server";
 import { GithubApi, GithubConnectionError } from "./github-api";
 import { GithubAccount, GithubApp } from "./github-oauth-server";
 import { threadGitLock } from "./thread-git-mutation-server";
-import { runThreadGitWorkflow } from "./thread-git-workflow-server";
+import { belongsToThread, runThreadGitWorkflow } from "./thread-git-workflow-server";
 import { WorkOSClient } from "./workos-client";
 import { WorkOSSession } from "./workos-session";
 
@@ -114,10 +114,11 @@ const workflowLayer = (convex: Layer.Layer<ConvexServer>, user: Option.Option<{ 
     Layer.mock(GithubAccount)({}),
   );
 
-const runAction = (action: "commit" | "create_pr") => runThreadGitWorkflow({
+const runAction = (action: "commit" | "create_pr" | "push" | "push_create_pr", branch?: string, on: Doc<"threads"> = thread) => runThreadGitWorkflow({
+  branch,
   request: new Request("http://multibox.test/api/project/project-1/thread/thread-1", { method: "POST" }),
   project,
-  thread,
+  thread: on,
   sandbox: { sandboxId: "sandbox-1" },
   input: { operationId: "operation-1", action },
 }).pipe(
@@ -154,6 +155,72 @@ describe("runThreadGitWorkflow", () => {
         "threads:getGitOperation",
       ]);
     }).pipe(Effect.provide(workflowLayer(convex.layer, Option.some({ email: "ada@example.com" }), sandboxOnBranch("main"))));
+  });
+
+  const commitOn = (checkedOut: string, branch?: string) => {
+    const convex = fakeConvex({
+      "threads:beginGitOperation": () => ({ acquired: true, operation: { ...operation, phaseResults: [{ phase: "validate", status: "succeeded", startedAt: 1 }] } }),
+      "threads:startGitOperationPhase": () => null,
+      "threads:completeGitOperationPhase": () => null,
+      "threads:failGitOperation": () => null,
+      "threads:markChangesCommitted": () => null,
+      "threads:completeGitOperation": () => null,
+      "threads:releaseGitOperationLease": () => null,
+      "threads:getGitOperation": () => operation,
+    });
+    return Effect.gen(function* () {
+      yield* runAction("commit", branch);
+      return convex.calls.find(({ name }) => name === "threads:markChangesCommitted")?.args.branch;
+    }).pipe(Effect.provide(workflowLayer(convex.layer, Option.some({ email: "ada@example.com" }), sandboxOnBranch(checkedOut))));
+  };
+
+  it.effect("works on the branch that is checked out, and refuses when autopilot expects a different one", () => Effect.gen(function* () {
+    assert.strictEqual(yield* commitOn("feat/second"), "feat/second");
+    assert.strictEqual(yield* commitOn("feat/second", "feat/second"), "feat/second");
+    assert.strictEqual(yield* commitOn("feat/second", "multibox/fix-widget"), undefined);
+  }));
+
+  it.effect("pushes to an imported pull request's fork, but opens its replacement from the project's own repository", () => {
+    const pushedTo = (action: "push" | "push_create_pr", state: "open" | "merged") => Effect.gen(function* () {
+      const convex = fakeConvex({
+        "threads:beginGitOperation": () => ({ acquired: true, operation: { ...operation, requestedAction: action } }),
+        "threads:failGitOperation": () => null,
+        "threads:releaseGitOperationLease": () => null,
+        "threads:getGitOperation": () => operation,
+      });
+      const repositories: string[] = [];
+      const imported = { headRepository: "fork/widget", headBranch: "patch", state: "open" };
+      const on = { ...thread, pullRequest: { number: 7, url: "u7", branch: "patch", state, imported } } as Doc<"threads">;
+      yield* runAction(action, undefined, on).pipe(Effect.provide(Layer.mergeAll(
+        convex.layer,
+        sandboxOnBranch("multibox/fix-widget"),
+        WorkOSSession.layerTest(Option.some({
+          user: { id: "user-1", email: "ada@example.com" } as never, accessToken: Redacted.make("access-token"), sessionId: "session-1",
+        })),
+        Layer.mock(GithubAccount)({ oauthToken: () => Effect.succeed(Redacted.make("user-token")) }),
+        Layer.mock(GithubApi)({
+          userIdentity: () => Effect.succeed({ name: "Ada", email: "ada@example.com", username: "ada" }),
+          requireWriteAccess: (_token, owner, repo) => {
+            repositories.push(`${owner}/${repo}`);
+            return Effect.fail(new GithubConnectionError({ message: "stop here" }));
+          },
+        }),
+        Layer.mock(GithubApp)({}),
+      )));
+      return repositories;
+    });
+    return Effect.gen(function* () {
+      assert.deepStrictEqual(yield* pushedTo("push", "open"), ["fork/widget"]);
+      assert.deepStrictEqual(yield* pushedTo("push_create_pr", "open"), ["fork/widget"]);
+      assert.deepStrictEqual(yield* pushedTo("push_create_pr", "merged"), ["acme/widget"]);
+    });
+  });
+
+  it("does not take over a colleague's pull request found on another branch", () => {
+    assert.isTrue(belongsToThread(thread, "feat/second", undefined, "ada"));
+    assert.isTrue(belongsToThread(thread, "feat/second", "Ada", "ada"));
+    assert.isFalse(belongsToThread(thread, "feat/second", "grace", "ada"));
+    assert.isTrue(belongsToThread(thread, "multibox/fix-widget", "grace", "ada"));
   });
 
   it.effect("refuses to open a pull request for a user who cannot push, before any write token exists", () => {

@@ -11,6 +11,7 @@ import { dbWrite } from "./functions";
 import { sendablePrompt } from "./promptQueue";
 import { recordRunOutcome } from "./runOutcomes";
 import { machineOwnerId, subagentDescendants, type SubagentState } from "./subagent";
+import { otherAutopilots } from "./threadPullRequests";
 
 export const messageRoleValidator = v.union(v.literal("system"), v.literal("user"), v.literal("assistant"));
 
@@ -101,15 +102,17 @@ export const endRun = Effect.fnUntraced(function* (
   }
   const alert = running?.stopped || thread.pilotThreadId ? undefined
     : finished.issue ? (lastRun?.issue?.runId === finished.issue.runId ? undefined : "failed")
-    : ended && !continues && finished.outcome === "succeeded" && !automaticTurn(thread, running?.assistantMessageId) ? "finished"
+    : ended && !continues && finished.outcome === "succeeded" && !(yield* automaticTurn(thread, running?.assistantMessageId)) ? "finished"
     : undefined;
   if (alert) yield* raiseAlert(thread, alert);
 });
 
-function automaticTurn(thread: Doc<"threads">, assistantMessageId: string | undefined) {
-  return (thread.pilot?.automaticTurns ?? 0) > 0
-    || (assistantMessageId !== undefined && thread.autopilot?.automaticAssistantMessageId === assistantMessageId);
-}
+const automaticTurn = Effect.fnUntraced(function* (thread: Doc<"threads">, assistantMessageId: string | undefined) {
+  if ((thread.pilot?.automaticTurns ?? 0) > 0) return true;
+  if (assistantMessageId === undefined) return false;
+  return [thread.autopilot, ...yield* otherAutopilots(thread)]
+    .some((autopilot) => autopilot?.automaticAssistantMessageId === assistantMessageId);
+});
 
 const descendantsOutstanding = Effect.fnUntraced(function* (thread: Doc<"threads">, now: number) {
   const descendants = yield* subagentDescendants(thread);

@@ -268,30 +268,65 @@ describe("thread machine state", () => {
   });
 });
 
+describe("beginGitMutation", () => {
+  it("does not start while a turn is running when the caller needs the checkout to itself", async () => {
+    const run = { runId: "run-1", startedAt: Date.now(), status: "running" };
+    const { ctx, thread } = await context([{ ...machineThread, run }]);
+    const begin = (requireIdle?: boolean) => handlerOf(beginGitMutation)(ctx, { threadId: "thread-1", mutationId: "m", action: "pull", requireIdle });
+    expect(await begin(true)).toEqual({ acquired: false, activeAction: undefined });
+    expect(thread().gitLease).toBeUndefined();
+    expect(await begin()).toEqual({ acquired: true });
+  });
+});
+
 describe("machines of merged pull requests", () => {
   const merged = { repository: "Acme/App", number: 7, headSha: "abc", mergedAt: 100 };
 
-  it("schedules deletion for every thread on the pull request that has its own machine", async () => {
-    const pullRequest = { number: 7, url: "u", branch: "x" };
-    const { ctx } = await context([
-      { ...machineThread, pullRequest },
-      { ...machineThread, threadId: "found-by-git", sandboxId: "machine-2", gitStatus: { pullRequest: { number: 7 } } },
-      { ...machineThread, threadId: "other", sandboxId: "machine-3", pullRequest: { ...pullRequest, number: 8 }, gitStatus: { pullRequest: { number: 7 } } },
-      { ...machineThread, threadId: "no-machine", sandboxId: undefined, pullRequest },
-      { ...machineThread, threadId: "other-project", projectId: "project-2", sandboxId: "machine-4", pullRequest },
-    ]);
+  async function mergedContext(threads: Array<Record<string, unknown>>) {
+    const { ctx } = await context(threads);
     const runAfter = vi.fn(async (_delay: number, _action: unknown, _args: Record<string, unknown>) => null);
     const server = {
       ...ctx,
       scheduler: { runAfter },
       auth: { getUserIdentity: async () => ({ issuer: MULTIBOX_SERVER_ISSUER, subject: MULTIBOX_SERVER_SUBJECT }) },
     };
+    return { ctx, server, runAfter };
+  }
+
+  it("schedules deletion for every thread on the pull request that has its own machine", async () => {
+    const pullRequest = { number: 7, url: "u", branch: "x" };
+    const { ctx, server, runAfter } = await mergedContext([
+      { ...machineThread, pullRequest },
+      { ...machineThread, threadId: "found-by-git", sandboxId: "machine-2", gitStatus: { pullRequest: { number: 7 } } },
+      { ...machineThread, threadId: "other", sandboxId: "machine-3", pullRequest: { ...pullRequest, number: 8 }, gitStatus: { pullRequest: { number: 7 } } },
+      { ...machineThread, threadId: "no-machine", sandboxId: undefined, pullRequest },
+      { ...machineThread, threadId: "other-project", projectId: "project-2", sandboxId: "machine-4", pullRequest },
+    ]);
     await expect(handlerOf(deleteMergedPullRequestMachines)({ ...server, auth: ctx.auth }, merged)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
     await handlerOf(deleteMergedPullRequestMachines)(server, merged);
     expect(runAfter.mock.calls.map(([delay, , args]) => [delay, args.threadId, args.sandboxId, args.headSha])).toEqual([
       [0, "thread-1", "machine-1", "abc"],
       [0, "found-by-git", "machine-2", "abc"],
     ]);
+  });
+
+  it("keeps a machine while the thread has another open pull request, then clears it with every merged head", async () => {
+    const { ctx, server, runAfter } = await mergedContext([{
+      ...machineThread,
+      featureBranch: "first",
+      pullRequest: { number: 7, url: "u", branch: "first", state: "open" },
+      morePullRequests: { total: 1, open: 1 },
+    }]);
+    await ctx.db.insert("threadPullRequests", {
+      threadId: "thread-1", projectId: "project-1", authorId: "owner", number: 8, branch: "second", state: "open",
+      autopilot: { enabled: true, pullRequestKey: "acme/app#8" },
+    });
+    const merge = (number: number, headSha: string) =>
+      handlerOf(deleteMergedPullRequestMachines)(server, { repository: "acme/app", number, headSha, mergedAt: 1 });
+    await merge(8, "second-head");
+    expect(runAfter).not.toHaveBeenCalled();
+    await merge(7, "first-head");
+    expect(runAfter.mock.calls.map(([, , args]) => args.finishedShas)).toEqual([["first-head", "second-head"]]);
   });
 
   it("counts a machine as unused until someone messages the thread after the merge", async () => {

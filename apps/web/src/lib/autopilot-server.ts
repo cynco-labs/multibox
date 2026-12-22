@@ -8,6 +8,7 @@ import {
   autopilotPublishOperationId,
   type AutopilotWakeMetadata,
   parsePullRequestKey,
+  pullRequestKey,
   shouldRequestReview,
 } from "@kael/backend/convex/lib/autopilot";
 import { isGitLeaseActive } from "@kael/backend/convex/lib/gitWorkflow";
@@ -33,7 +34,8 @@ import type { MergedPullRequest } from "#/lib/github-webhook";
 import type { PullRequestReviewPayload } from "#/trigger/pr-review";
 import { summarizePullRequestChecks } from "#/lib/pull-request-ci";
 import { withSessionSandboxes } from "#/lib/sandbox-credentials";
-import { openSandboxRepo } from "#/lib/sandbox-git-server";
+import { inspectRepo, openSandboxRepo, type SandboxRepo, switchBranch } from "#/lib/sandbox-git-server";
+import { ThreadGitMutationConflictError, threadGitLock } from "#/lib/thread-git-mutation-server";
 import { runThreadGitWorkflow } from "#/lib/thread-git-workflow-server";
 import { prepareThreadMachine } from "#/lib/thread-machine-server";
 import { WorkOSSession } from "#/lib/workos-session";
@@ -57,6 +59,7 @@ export interface AutopilotBaseBranch {
 }
 
 export interface AutopilotThread {
+  readonly pullRequestKey?: string;
   readonly threadId: string;
   readonly authorId: string;
   readonly organizationId?: string;
@@ -64,6 +67,7 @@ export interface AutopilotThread {
 
 export interface AutopilotRunFinished extends AutopilotThread {
   readonly pullRequestKey: string;
+  readonly alsoWaiting?: readonly string[];
   readonly runId: string;
   readonly assistantMessageId?: string;
   readonly automatic: boolean;
@@ -93,9 +97,9 @@ const repositoryCoordinates = (repository: string) => {
   return { owner, repo };
 };
 
-const loadSnapshot = Effect.fn("autopilot.loadSnapshot")(function* (project: ProjectRecord, thread: Doc<"threads">, key: string) {
+const loadSnapshot = Effect.fn("autopilot.loadSnapshot")(function* (project: ProjectRecord, thread: Doc<"threads">, key: string, branch: string | undefined) {
   const github = yield* GithubApi;
-  const { detail, owner, repo, token } = yield* authorizeAutopilotPullRequest(project, thread, key);
+  const { detail, owner, repo, token } = yield* authorizeAutopilotPullRequest(project, thread, key, branch);
   const [checks, timeline, unresolvedReviewThreads] = yield* Effect.all([
     github.pullRequestChecks(token, owner, repo, detail.headSha),
     github.pullRequestTimeline(token, owner, repo, detail.number),
@@ -114,6 +118,29 @@ const fetchBaseBranch = Effect.fn("autopilot.fetchBaseBranch")(function* (projec
   ));
 });
 
+const checkOutPullRequest = Effect.fn("autopilot.checkOutPullRequest")(function* (
+  project: ProjectRecord,
+  thread: Doc<"threads">,
+  branch: string | undefined,
+) {
+  const { sandbox, workspace } = yield* prepareThreadMachine(project, thread);
+  const gitMutationId = yield* threadGitLock(thread.threadId, "pull", { requireIdle: true });
+  const repo = yield* openSandboxRepo({ ...sandbox, path: workspace.worktreePath });
+  const wanted = branch ?? workspace.featureBranch;
+  const current = (yield* inspectRepo(repo)).branch;
+  if (current === wanted) return { gitMutationId };
+  const githubToken = branch === undefined
+    ? undefined
+    : yield* userRepositoryReadToken(project.repoOwner, project.repoName, project.githubRepositoryId);
+  yield* switchBranch(repo, { branch: wanted, githubToken });
+  return { gitMutationId, ...(current ? { returnBranch: current } : {}) };
+});
+
+const returnToBranch = Effect.fn("autopilot.returnToBranch")(function* (threadId: string, repo: SandboxRepo, from: string, branch: string) {
+  yield* threadGitLock(threadId, "pull", { requireIdle: true });
+  if ((yield* inspectRepo(repo)).branch === from) yield* switchBranch(repo, { branch });
+}, Effect.scoped, Effect.catch((error) => Effect.logWarning("Autopilot left the checkout on the pull request's branch", error)));
+
 const MAX_MERGEABILITY_RECHECKS = 3;
 
 export const dispatchClaimedReview = Effect.fn("autopilot.dispatchClaimedReview")(function* (request: PullRequestReviewPayload) {
@@ -122,6 +149,7 @@ export const dispatchClaimedReview = Effect.fn("autopilot.dispatchClaimedReview"
   yield* Effect.logError("Autopilot could not start the review agent", dispatch.failure);
   const recorded = yield* ConvexServer.use((convex) => convex.mutation(api.autopilot.recordReview, {
     threadId: request.threadId,
+    pullRequestKey: request.pullRequestKey,
     headSha: request.headSha,
     claimedAt: request.claimedAt,
     status: "failed",
@@ -130,32 +158,37 @@ export const dispatchClaimedReview = Effect.fn("autopilot.dispatchClaimedReview"
   if (recorded) yield* Effect.tryPromise(() => triggerAutopilotForThread(request, "completed"));
 });
 
-const attemptWake = Effect.fn("autopilot.attemptWake")(function* (threadId: string, mergeabilityRecheck: number) {
+const attemptWake = Effect.fn("autopilot.attemptWake")(function* (threadId: string, requestedKey: string | undefined, mergeabilityRecheck: number) {
   const convex = yield* ConvexServer;
   const thread = yield* convex.query(api.threads.get, { threadId });
-  if (!thread?.autopilot?.enabled) return;
+  const pullRequestKey = requestedKey ?? thread?.autopilot?.pullRequestKey;
+  if (!thread || pullRequestKey === undefined) return;
+  const watched = yield* convex.query(api.threadPullRequests.get, { threadId, pullRequestKey });
+  if (!watched?.autopilot.enabled) return;
+  const { autopilot, branch } = watched;
   const project = yield* convex.query(api.projects.get, { projectId: thread.projectId });
   if (!project) return;
-  const target = parsePullRequestKey(thread.autopilot.pullRequestKey);
-  const snapshot = yield* loadSnapshot(project, thread, thread.autopilot.pullRequestKey);
-  const observed = observePullRequest(snapshot, thread.autopilot);
+  const target = parsePullRequestKey(pullRequestKey);
+  const snapshot = yield* loadSnapshot(project, thread, pullRequestKey, branch);
+  const observed = observePullRequest(snapshot, autopilot);
   const decision = yield* convex.mutation(api.autopilot.observe, {
     threadId,
-    feedbackCursor: thread.autopilot.feedbackCursor,
+    pullRequestKey,
+    state: snapshot.detail.mergedAt ? "merged" : snapshot.detail.state,
+    feedbackCursor: autopilot.feedbackCursor,
     headSha: observed.headSha,
-    reviewUpdatedAt: thread.autopilot.review?.updatedAt,
+    reviewUpdatedAt: autopilot.review?.updatedAt,
     readiness: observed.readiness,
     candidates: observed.candidates,
   });
-  const { autopilot } = thread;
   if (snapshot.detail.state === "open" && !snapshot.detail.mergedAt && shouldRequestReview(autopilot.review, observed.headSha, Date.now())) {
-    const claimedAt = yield* convex.mutation(api.autopilot.claimReview, { threadId, headSha: observed.headSha });
+    const claimedAt = yield* convex.mutation(api.autopilot.claimReview, { threadId, pullRequestKey, headSha: observed.headSha });
     if (claimedAt !== null) {
       yield* dispatchClaimedReview({
         threadId,
         authorId: thread.authorId,
         organizationId: autopilot.organizationId,
-        pullRequestKey: autopilot.pullRequestKey,
+        pullRequestKey,
         headSha: observed.headSha,
         claimedAt,
       }).pipe(logFailure("Autopilot could not recover the review dispatch"));
@@ -173,26 +206,33 @@ const attemptWake = Effect.fn("autopilot.attemptWake")(function* (threadId: stri
   if (decision.action !== "start") return;
 
   const { wake } = decision;
-  const settle = (outcome: "busy" | "failed") => convex.mutation(api.autopilot.settleWake, { threadId, key: wake.key, outcome });
-  if (wake.kind === "conflict") {
-    yield* fetchBaseBranch(project, thread, snapshot.detail.baseRef).pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Autopilot could not fetch the base branch", Cause.squash(cause))),
-    );
-  }
-
+  const settle = (outcome: "busy" | "failed") => convex.mutation(api.autopilot.settleWake, { threadId, pullRequestKey, key: wake.key, outcome });
   const metadata: AutopilotWakeMetadata = { autopilot: { kind: wake.kind, headSha: observed.headSha } };
-  const started = yield* startThreadAgentTurn({ projectId: thread.projectId, threadId }, {
-    message: {
-      id: nanoid(),
-      role: "user",
-      parts: [{ type: "text", text: autopilotWakeText(wake.kind, snapshot, observed.feedback, observed.reviewFindings) }],
-      metadata,
-    },
-    automatic: { wakeKey: wake.key, feedbackCursor: wake.feedbackCursor },
-  }).pipe(Effect.result);
+  const started = yield* Effect.gen(function* () {
+    const checkout = yield* checkOutPullRequest(project, thread, branch);
+    if (wake.kind === "conflict") {
+      yield* fetchBaseBranch(project, thread, snapshot.detail.baseRef).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("Autopilot could not fetch the base branch", Cause.squash(cause))),
+      );
+    }
+    return yield* startThreadAgentTurn({ projectId: thread.projectId, threadId }, {
+      message: {
+        id: nanoid(),
+        role: "user",
+        parts: [{ type: "text", text: autopilotWakeText(wake.kind, snapshot, observed.feedback, observed.reviewFindings, branch) }],
+        metadata,
+      },
+      automatic: { wakeKey: wake.key, feedbackCursor: wake.feedbackCursor, pullRequestKey, ...checkout },
+    });
+  }).pipe(Effect.scoped, Effect.result);
   if (started._tag === "Success") return;
 
   const failure = started.failure;
+  if (failure instanceof ThreadGitMutationConflictError) {
+    const { idle, gitBusy } = yield* settle("busy");
+    if (idle || gitBusy) yield* Effect.tryPromise(() => triggerAutopilotAfterGitOperation(target));
+    return;
+  }
   if (failure instanceof ApiError && failure.code === "AUTOPILOT_WAKE_STALE") return;
   if (failure instanceof ApiError && (failure.code === "AGENT_RUN_ACTIVE" || failure.code === "GIT_OPERATION_ACTIVE")) {
     const { idle, gitBusy } = yield* settle("busy");
@@ -203,14 +243,13 @@ const attemptWake = Effect.fn("autopilot.attemptWake")(function* (threadId: stri
   yield* settle("failed");
 });
 
-const wakeThread = (threadId: string, mergeabilityRecheck: number) =>
-  Effect.flatMap(
-    attemptWake(threadId, mergeabilityRecheck),
-    (result) => result === "retry" ? Effect.asVoid(attemptWake(threadId, mergeabilityRecheck)) : Effect.void,
-  );
+const wakeThread = ({ threadId, pullRequestKey }: AutopilotThread, mergeabilityRecheck: number) => {
+  const attempt = attemptWake(threadId, pullRequestKey, mergeabilityRecheck);
+  return Effect.flatMap(attempt, (result) => result === "retry" ? Effect.asVoid(attempt) : Effect.void);
+};
 
 const wakeThreadAs = (thread: AutopilotThread, mergeabilityRecheck = 0) =>
-  wakeThread(thread.threadId, mergeabilityRecheck).pipe(asOwner(thread), logFailure("Autopilot could not wake the thread"));
+  wakeThread(thread, mergeabilityRecheck).pipe(asOwner(thread), logFailure("Autopilot could not wake the thread"));
 
 export const runAutopilotForThread = wakeThreadAs;
 
@@ -219,7 +258,7 @@ export const runAutopilotForPullRequest = Effect.fn("runAutopilotForPullRequest"
     repository: target.repository,
     number: target.number,
   })).pipe(actingAs(WorkOSSession.layerServer));
-  yield* Effect.forEach(threads, (thread) => wakeThreadAs(thread, target.mergeabilityRecheck), { discard: true });
+  yield* Effect.forEach(threads, (thread) => wakeThreadAs({ ...thread, pullRequestKey: pullRequestKey(target.repository, target.number) }, target.mergeabilityRecheck), { discard: true });
 });
 
 export const runMergedSandboxCleanup = Effect.fn("runMergedSandboxCleanup")(function* (merged: MergedPullRequest) {
@@ -264,7 +303,8 @@ export const publishAutomaticTurn = Effect.fn("autopilot.publishAutomaticTurn")(
   const thread = yield* convex.query(api.threads.get, { threadId: finished.threadId });
   const project = thread && (yield* convex.query(api.projects.get, { projectId: thread.projectId }));
   if (!thread || thread.gitLease?.operationId !== operationId || !isGitLeaseActive(thread, Date.now())) return;
-  if (!project || !thread.autopilot?.enabled || thread.autopilot.automaticAssistantMessageId !== finished.assistantMessageId) {
+  const watched = yield* convex.query(api.threadPullRequests.get, { threadId: finished.threadId, pullRequestKey: finished.pullRequestKey });
+  if (!project || !watched?.autopilot.enabled || watched.autopilot.automaticAssistantMessageId !== finished.assistantMessageId) {
     return yield* convex.mutation(api.threads.endGitMutation, { threadId: finished.threadId, mutationId: operationId });
   }
   const sandbox = yield* threadSandbox(thread);
@@ -272,17 +312,22 @@ export const publishAutomaticTurn = Effect.fn("autopilot.publishAutomaticTurn")(
   const workspace = yield* resolveThreadWorkspace(thread);
   const repo = yield* openSandboxRepo({ ...sandbox, path: workspace.worktreePath });
   const status = yield* repo.git("status --porcelain");
+  const branch = watched.branch ?? workspace.featureBranch;
   const response = yield* runThreadGitWorkflow({
     request: autopilotRequest(),
     project,
     thread,
     sandbox,
+    branch,
     input: { operationId, action: status.output.trim() ? "commit_push" : "push" },
   });
   if (!response.ok) {
     yield* releaseAutopilotPublish(finished);
     yield* Effect.logWarning("Autopilot did not publish the turn", response.status, yield* Effect.promise(() => response.text()));
+    return;
   }
+  const { returnBranch } = watched.autopilot;
+  if (returnBranch) yield* returnToBranch(thread.threadId, repo, branch, returnBranch);
 }, (effect, finished) => effect.pipe(
   Effect.onExit((exit) => Exit.isFailure(exit) ? releaseAutopilotPublish(finished) : Effect.void),
 ));
@@ -292,4 +337,9 @@ export const runAutopilotAfterRun = Effect.fn("runAutopilotAfterRun")(function* 
     yield* publishAutomaticTurn(finished).pipe(asOwner(finished), logFailure("Autopilot could not publish the turn"));
   }
   yield* wakeThreadAs(finished);
+  yield* Effect.forEach(
+    finished.alsoWaiting ?? [],
+    (key) => Effect.tryPromise(() => triggerAutopilotForPullRequest(parsePullRequestKey(key), `after-${finished.runId}`)),
+    { discard: true },
+  );
 });

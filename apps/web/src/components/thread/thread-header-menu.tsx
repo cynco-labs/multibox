@@ -1,3 +1,4 @@
+import { api } from "@kael/backend/convex/_generated/api";
 import { autopilotStatus, type AutopilotState } from "@kael/backend/convex/lib/autopilot";
 import type { ThreadGitStatus } from "@kael/backend/convex/lib/gitStatus";
 import {
@@ -7,10 +8,14 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@kael/ui/components/dropdown-menu";
 import { threadApi } from "@kael/shared/web-api";
 import { Check, Diff, ExternalLink, Eye, MoreHorizontal, Refresh } from "@kael/ui/components/icons";
+import { useQuery } from "convex/react";
 
 import { fetchJson } from "#/lib/fetch-json";
 import { resolveThreadBranchLabel, useThreadGitStatus } from "#/lib/thread-git-status-query";
@@ -57,14 +62,26 @@ function changeSummary(status: ThreadGitStatus | undefined) {
   return { additions, deletions };
 }
 
-function AutopilotMenuItem({ projectId, threadId, autopilot }: { projectId: string; threadId: string; autopilot?: AutopilotState }) {
+type AutopilotSummary = Pick<AutopilotState, "enabled" | "needsUser" | "readiness">;
+
+function AutopilotMenuItem({
+  projectId,
+  threadId,
+  autopilot,
+  pullRequestKey,
+}: {
+  projectId: string;
+  threadId: string;
+  autopilot?: AutopilotSummary;
+  pullRequestKey?: string;
+}) {
   const enabled = Boolean(autopilot?.enabled);
   return (
     <DropdownMenuItem
       onClick={() => void fetchJson(threadApi(projectId, threadId), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "set_autopilot", enabled: !enabled }),
+        body: JSON.stringify({ action: "set_autopilot", enabled: !enabled, pullRequestKey }),
         errorMessage: "Could not change autopilot.",
       }).catch(() => undefined)}
       className="gap-2.5 px-2.5"
@@ -73,6 +90,45 @@ function AutopilotMenuItem({ projectId, threadId, autopilot }: { projectId: stri
       <span className="flex-1">{enabled ? "Turn off autopilot" : "Turn on autopilot"}</span>
       {enabled ? <span className="text-[11px] text-muted-foreground">{autopilotStatus(autopilot)?.label}</span> : null}
     </DropdownMenuItem>
+  );
+}
+
+function OpenPullRequestMenuItem({ url, number }: { url: string; number: number }) {
+  return (
+    <DropdownMenuItem onClick={() => window.open(url, "_blank", "noopener,noreferrer")} className="gap-2.5 px-2.5">
+      <ExternalLink className="size-4 text-muted-foreground" aria-hidden="true" />
+      <span className="flex-1">Open pull request</span>
+      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">#{number}</span>
+    </DropdownMenuItem>
+  );
+}
+
+interface ListedPullRequest {
+  readonly number: number;
+  readonly url: string;
+  readonly label: string;
+  readonly state?: NonNullable<ThreadGitStatus["pullRequest"]>["state"] | undefined;
+  readonly autopilot?: AutopilotSummary | undefined;
+  readonly pullRequestKey?: string | undefined;
+}
+
+function PullRequestSubmenu({ projectId, threadId, pullRequest }: { projectId: string; threadId: string; pullRequest: ListedPullRequest }) {
+  const { number, url, label, state, autopilot, pullRequestKey } = pullRequest;
+  const finished = state === "merged" ? "Merged" : state === "closed" ? "Closed" : undefined;
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger className="gap-2.5 px-2.5">
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">#{number}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="shrink-0 text-[11px] text-muted-foreground">{finished ?? autopilotStatus(autopilot)?.label}</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-60 rounded-[var(--radius-lg)] p-1">
+        <OpenPullRequestMenuItem url={url} number={number} />
+        {finished ? null : (
+          <AutopilotMenuItem projectId={projectId} threadId={threadId} autopilot={autopilot} pullRequestKey={pullRequestKey} />
+        )}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 
@@ -88,7 +144,13 @@ export function ThreadHeaderMenu({
 }: {
   projectId: string;
   threadId: string;
-  thread: { gitStatus?: ThreadGitStatus; gitStatusInvalidatedAt?: number; autopilot?: AutopilotState; pullRequest?: object };
+  thread: {
+    gitStatus?: ThreadGitStatus;
+    gitStatusInvalidatedAt?: number;
+    autopilot?: AutopilotState;
+    pullRequest?: { number: number; url: string };
+    morePullRequests?: { total: number };
+  };
   title: string;
   expectedBranch?: string;
   gitStatusEnabled: boolean;
@@ -105,6 +167,18 @@ export function ThreadHeaderMenu({
   });
   const changes = changeSummary(status);
   const pullRequest = status?.pullRequest;
+  const more = useQuery(api.threadPullRequests.list, thread.morePullRequests ? { threadId } : "skip") ?? [];
+  const own = thread.pullRequest;
+  const pullRequests: ListedPullRequest[] = more.length === 0 ? [] : [
+    ...(own ? [{
+      ...own,
+      label: pullRequest?.number === own.number ? pullRequest.title : expectedBranch ?? "This thread's branch",
+      state: pullRequest?.number === own.number ? pullRequest.state : undefined,
+      autopilot: thread.autopilot,
+      pullRequestKey: thread.autopilot?.pullRequestKey,
+    }] : []),
+    ...more.map((row) => ({ ...row, label: row.title ?? row.branch })),
+  ];
 
   return (
     <DropdownMenu>
@@ -157,20 +231,23 @@ export function ThreadHeaderMenu({
           <Refresh className="size-4 text-muted-foreground" aria-hidden="true" />
           <span className="flex-1">Refresh Git status</span>
         </DropdownMenuItem>
-        {!thread.pullRequest ? null : (
+        {!own || pullRequests.length > 0 ? null : (
           <AutopilotMenuItem projectId={projectId} threadId={threadId} autopilot={thread.autopilot} />
         )}
-        {pullRequest ? (
+        {pullRequests.length > 0 ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => window.open(pullRequest.url, "_blank", "noopener,noreferrer")}
-              className="gap-2.5 px-2.5"
-            >
-              <ExternalLink className="size-4 text-muted-foreground" aria-hidden="true" />
-              <span className="flex-1">Open pull request</span>
-              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">#{pullRequest.number}</span>
-            </DropdownMenuItem>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-[11px] text-muted-foreground">Pull requests</DropdownMenuLabel>
+              {pullRequests.map((listed) => (
+                <PullRequestSubmenu key={listed.number} projectId={projectId} threadId={threadId} pullRequest={listed} />
+              ))}
+            </DropdownMenuGroup>
+          </>
+        ) : pullRequest ? (
+          <>
+            <DropdownMenuSeparator />
+            <OpenPullRequestMenuItem url={pullRequest.url} number={pullRequest.number} />
           </>
         ) : null}
       </DropdownMenuContent>

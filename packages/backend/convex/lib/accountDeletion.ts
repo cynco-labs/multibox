@@ -89,6 +89,7 @@ const ACCOUNT_STEPS = [
     (db, authorId, limit) => db.query("recordingArtifacts").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit),
     (recording) => [recording.r2Key],
   ),
+  step((db, authorId, limit) => db.query("threadPullRequests").withIndex("by_author_project_number", (q) => q.eq("authorId", authorId)).take(limit)),
   step((db, authorId, limit) => db.query("gitOperations").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit)),
   purgeThreads,
   step(

@@ -20,12 +20,13 @@ import {
   type HarnessModel,
   type LoopUsage,
 } from "@kael/agent";
-import { BoatCredentials, keepSandboxAwake, SANDBOX_HOME, SandboxApiKeys, type SandboxError, Sandboxes, writeSandboxFile, type SandboxSession } from "@kael/agent/sandbox";
+import { BoatCredentials, keepSandboxAwake, SANDBOX_HOME, runSandboxCommand, SandboxApiKeys, type SandboxError, Sandboxes, writeSandboxFile, type SandboxSession } from "@kael/agent/sandbox";
 import { api } from "@kael/backend/convex/_generated/api";
 import { MAX_RUN_RECOVERIES } from "@kael/backend/convex/lib/agentRun";
 import type { RunOutcome } from "@kael/backend/convex/lib/autopilot";
 import { MAX_CREW_THREADS } from "@kael/backend/convex/lib/pilot";
 import { isModelProvider } from "@kael/backend/convex/lib/projectSettings";
+import { sandboxCommandStdout } from "@kael/backend/convex/lib/sandboxCommandOutput";
 import { type CliHarness, HARNESS_LABELS, signsInFromSandbox } from "@kael/shared/agent-harnesses";
 import { getAssistantRunCost, getAssistantRunUsage } from "@kael/shared/assistant-message-metadata";
 import { deferMachineToolContent } from "@kael/shared/deferred-tool-content";
@@ -43,6 +44,7 @@ import { agentRunIssueFromError } from "#/lib/agent-run-issue-server";
 import { turnTools } from "#/lib/agent-tools-server";
 import { type AutopilotRunFinished, releaseAutopilotPublishAs } from "#/lib/autopilot-server";
 import { triggerAutopilotAfterRun } from "#/lib/autopilot-trigger";
+import { linkPushedPullRequestsAs, readBranchPushes } from "#/lib/pushed-pull-requests-server";
 import { sanitizeStoppedAssistantParts, toUIMessage } from "#/lib/chat-messages";
 import { readHarnessKeys, requireHarnessKey } from "#/lib/harness-keys-server";
 import { turnRunMetrics } from "#/lib/harness-metrics";
@@ -319,7 +321,19 @@ const loadConversation = Effect.fn("loadConversation")(function* (options: Agent
 
 const today = Effect.map(Clock.currentTimeMillis, (now) => new Date(now).toISOString().slice(0, 10));
 
+const otherBranchNote = (session: SandboxSession, threadBranch: string | undefined) =>
+  runSandboxCommand(session, "git branch --show-current", { timeoutSeconds: 10 }).pipe(
+    Effect.map((result) => {
+      const branch = result.exitCode === 0 ? sandboxCommandStdout(result)?.trim() : undefined;
+      return branch && threadBranch && branch !== threadBranch
+        ? `The checkout is on the branch ${branch}, where it was left. This thread's own branch is ${threadBranch}.`
+        : undefined;
+    }),
+    Effect.catch((error) => Effect.as(Effect.logWarning("Could not read the checkout's branch", error), undefined)),
+  );
+
 interface PreparedTurn {
+  readonly session: SandboxSession;
   readonly start: (stopAt: number) => Effect.Effect<AgentTurn<LoopError | CliTurnError>, never, Scope.Scope>;
   readonly saveDrive: Effect.Effect<boolean>;
   readonly spent: Ref.Ref<number | undefined>;
@@ -347,17 +361,18 @@ const prepareWorkspace = Effect.fn("prepareWorkspace")(function* (payload: Agent
         : Effect.succeed(undefined),
       makeAgentTurnDrive(grantArgs(options)),
     ], { concurrency: "unbounded" });
-    const [machine, attachments] = yield* Effect.all([
+    const [machine, attachments, checkoutNote] = yield* Effect.all([
       prepareTurnMachine(session, resumed ? "resumed" : { threadId: options.threadId, label: prompt.text }, drive.load),
       writeAttachments(session, options, prompt.files, resumed),
+      otherBranchNote(session, options.repoBranch),
       convex.action(api.threads.markSandboxAwakeFromAgent, grantArgs(options)).pipe(
         Effect.catch((error) => Effect.logWarning("Could not record that the sandbox is awake", error)),
       ),
       harness === "kael" ? Effect.void : Effect.ignore(installCli(session, harness), { log: "Warn" }),
     ], { concurrency: "unbounded" });
-    return { session, github: githubTurnContext(login), pilotNote, drive, machine, attachments };
+    return { session, github: githubTurnContext(login), pilotNote, drive, machine, attachments, checkoutNote };
   });
-  const [{ session, github, pilotNote, drive, machine, attachments }, stored] = yield* Effect.all([
+  const [{ session, github, pilotNote, drive, machine, attachments, checkoutNote }, stored] = yield* Effect.all([
     prepareMachine,
     loadConversation(options),
   ], { concurrency: "unbounded" });
@@ -373,6 +388,7 @@ const prepareWorkspace = Effect.fn("prepareWorkspace")(function* (payload: Agent
     notes: [
       options.mainThreadNote,
       options.machineContext,
+      checkoutNote,
       options.gitConventionsNote,
       github,
       options.pullRequestCi ? formatPullRequestCiContext(options.pullRequestCi) : undefined,
@@ -448,6 +464,7 @@ const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTa
   });
   const instructions = harnessSystemPrompt({ toolNames: Object.keys(tools), family: model.family, rules: workspace.rules });
   return {
+    session,
     start: (stopAt) => startAgentLoop({ model, instructions, conversation, context, tools, partial: stored.partial, stopAt, describeError: displayAgentError }),
     saveDrive,
     spent,
@@ -489,6 +506,7 @@ const prepareCliTurn = Effect.fn("prepareCliTurn")(function* (options: AgentTask
   const spent = yield* Ref.make(price ? 0 : undefined);
   const context = turnContext({ notes: workspace.notes, machine, olderMessages: false, today: workspace.today });
   return {
+    session,
     start: (stopAt) => startCliTurn({
       session,
       harness,
@@ -607,6 +625,14 @@ const runTurn = Effect.fn("runAgentTurn")(function* (options: AgentTaskOptions, 
   return { end, recorder, usage: yield* turn.usage, save };
 });
 
+const linkPullRequests = Effect.fn("linkPullRequests")(function* (options: AgentTaskOptions, session: SandboxSession) {
+  const pushes = yield* readBranchPushes(session);
+  if (pushes.length === 0) return;
+  const { userId: authorId, organizationId, projectId, threadId } = options;
+  const owner = { authorId, ...(organizationId ? { organizationId } : {}) };
+  yield* onServer(linkPushedPullRequestsAs(owner, { projectId, threadId }, pushes));
+}, Effect.timeout("20 seconds"), Effect.catch((error) => Effect.logWarning("Could not link the pull requests this thread pushed", error)));
+
 export const streamAgentTurn = Effect.fn("streamAgentTurn")(function* (payload: AgentTaskPayload, runId: string) {
   const { options } = payload;
   const convex = yield* AgentConvex;
@@ -645,6 +671,7 @@ export const streamAgentTurn = Effect.fn("streamAgentTurn")(function* (payload: 
   yield* prepared.saveDrive;
   yield* AgentUIStream.use((stream) => stream.append({ type: "message-metadata", messageMetadata: metadata }));
   yield* AgentUIStream.use((stream) => stream.append({ type: "finish" }));
+  yield* linkPullRequests(options, prepared.session);
   return end.status === "failed" ? { status: "failed", error: end.error } satisfies TurnOutcome : { status: "finished" } satisfies TurnOutcome;
 }, Effect.scoped);
 

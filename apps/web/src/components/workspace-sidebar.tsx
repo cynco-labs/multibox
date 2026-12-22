@@ -163,16 +163,18 @@ function SidebarPullRequestLink({ thread, number }: { thread: WorkspaceThread; n
   const { setOpenMobile } = useSidebar();
   const imported = thread.pullRequest?.imported;
   const state = imported?.state === "open" && imported.draft ? "draft" : imported?.state ?? "unknown";
+  const more = (thread.morePullRequests?.total ?? 0) - (thread.pullRequest ? 0 : 1);
   return (
     <Link
       to="/project/$projectId/pulls"
       params={{ projectId: thread.projectId }}
       search={{ number }}
       onClick={() => setOpenMobile(false)}
-      aria-label={`Review pull request #${number}`}
+      aria-label={`Review pull request #${number}${more > 0 ? `, and ${more} more in this thread` : ""}`}
       className="pointer-events-auto inline-flex shrink-0 items-center py-0.5 text-[10px] hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2"
     >
       <PullRequestStatus state={state} number={number} />
+      {more > 0 ? <span className="ml-1 tabular-nums text-sidebar-foreground/60">+{more}</span> : null}
     </Link>
   );
 }
@@ -679,7 +681,8 @@ function ThreadRow({
   onRemoveFromCrew,
 }: ThreadRowProps) {
   const renameCommittedRef = useRef(false);
-  const pullRequestLink = thread.pullRequest ? <SidebarPullRequestLink thread={thread} number={thread.pullRequest.number} /> : null;
+  const pullRequestNumber = thread.pullRequest?.number ?? thread.morePullRequests?.number;
+  const pullRequestLink = pullRequestNumber ? <SidebarPullRequestLink thread={thread} number={pullRequestNumber} /> : null;
   const pinned = Boolean(thread.pinnedAt);
   const unread = Boolean(thread.unreadAt);
   const sandboxDescription = project

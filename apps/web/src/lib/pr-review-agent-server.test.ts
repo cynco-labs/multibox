@@ -77,6 +77,7 @@ function fakeReviewStorage() {
 
 const failed = {
   threadId: claim.threadId,
+  pullRequestKey: claim.pullRequestKey,
   headSha: claim.headSha,
   claimedAt: claim.claimedAt,
   status: "failed",

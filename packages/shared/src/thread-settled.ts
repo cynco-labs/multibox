@@ -11,6 +11,7 @@ type SettleableThread = {
   run?: ThreadRun;
   settledOverride?: "settled" | "active";
   pullRequest?: { imported?: { state: "open" | "closed" | "merged" } };
+  morePullRequests?: { open: number };
 };
 
 export function isThreadSettled(thread: SettleableThread, now = Date.now()): boolean {
@@ -18,7 +19,7 @@ export function isThreadSettled(thread: SettleableThread, now = Date.now()): boo
   if (thread.settledOverride === "settled") return true;
   if (thread.settledOverride === "active") return false;
   const pullRequestState = thread.pullRequest?.imported?.state;
-  if (pullRequestState === "closed" || pullRequestState === "merged") return true;
+  if ((pullRequestState === "closed" || pullRequestState === "merged") && !thread.morePullRequests?.open) return true;
   return thread.updatedAt < now - THREAD_AUTO_SETTLE_MS;
 }
 

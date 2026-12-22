@@ -40,6 +40,7 @@ function setup(
       return { project: { ...project, ...options.project }, thread: { ...thread, ...worktree, threadId, ...options.threads?.[threadId] }, sandboxBackend: options.backend ?? "boat" };
     }
     if (name === "threads:forkSourceMachineInternal") return options.forkSource ?? null;
+    if (name === "threads:finishedHeadsInternal") return [];
     if (name === "threads:reserveWorktreeInternal") return options.reservation ?? { acquired: true };
     if (name === "threads:recordThreadMachineInternal") return options.recorded ?? true;
     return true;
@@ -252,7 +253,7 @@ describe("thread machine deletion", () => {
   it.effect("refuses uncommitted or unpushed work and releases its claim", () => Effect.gen(function* () {
     for (const answer of [
       () => ({ exitCode: 0, stdout: " M file.ts\n" }),
-      (command: string) => ({ exitCode: 0, stdout: command.includes("rev-list --count HEAD --not --remotes") ? "1\n" : "" }),
+      (command: string) => ({ exitCode: 0, stdout: command.includes("rev-list --count HEAD --branches --not --remotes") ? "1\n" : "" }),
     ]) {
       const remove = vi.fn(() => Effect.void);
       const { ctx, layer } = setup(answer, ready, { sandboxes: { delete: remove } });
@@ -271,13 +272,13 @@ describe("thread machine deletion", () => {
       sandboxes: { delete: remove },
     });
     const deleteMerged = (sandboxId: string) =>
-      ThreadWorkspaces.use((workspaces) => workspaces.deleteMerged(key, { sandboxId, headSha: "abc123" })).pipe(Effect.provide(layer));
+      ThreadWorkspaces.use((workspaces) => workspaces.deleteMerged(key, { sandboxId, headShas: ["abc123", "def456"] })).pipe(Effect.provide(layer));
 
     yield* deleteMerged("replaced-sandbox");
     expect(remove).not.toHaveBeenCalled();
 
     yield* deleteMerged("thread-sandbox-1");
-    expect(commands).toContainEqual(expect.stringContaining("rev-list --count HEAD --branches --glob='refs/stas[h]' --not --remotes --ignore-missing 'abc123'"));
+    expect(commands).toContainEqual(expect.stringContaining("rev-list --count HEAD --branches --glob='refs/stas[h]' --not --remotes --ignore-missing 'abc123' 'def456'"));
     expect(remove).toHaveBeenCalledExactlyOnceWith("thread-sandbox-1");
     expect(mutationNames(ctx)).toEqual(["threads:claimThreadMachineDeletionInternal", "threads:markThreadMachineDeletedInternal"]);
     expect(mutationArgs(ctx, "threads:markThreadMachineDeletedInternal")?.attemptId)
@@ -289,7 +290,7 @@ describe("thread machine deletion", () => {
     const { layer } = setup(ok, { ...ready, worktreeStatus: "failed" }, { sandboxes: { delete: remove } });
 
     yield* ThreadWorkspaces.use((workspaces) =>
-      workspaces.deleteMerged(key, { sandboxId: "thread-sandbox-1", headSha: "abc123" })).pipe(Effect.provide(layer));
+      workspaces.deleteMerged(key, { sandboxId: "thread-sandbox-1", headShas: ["abc123"] })).pipe(Effect.provide(layer));
 
     expect(remove).not.toHaveBeenCalled();
   }));

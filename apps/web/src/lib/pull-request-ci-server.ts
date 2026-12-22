@@ -120,8 +120,9 @@ export const loadPullRequestChecksSummary = Effect.fn("loadPullRequestChecksSumm
 export const loadThreadPullRequestCiContext = Effect.fn("loadThreadPullRequestCiContext")(function* (options: {
   project: Pick<Doc<"projects">, "repoOwner" | "repoName">;
   thread: Pick<Doc<"threads">, "pullRequest" | "gitStatus">;
+  number?: number | undefined;
 }) {
-  const prNumber = resolveThreadPullRequestNumber(options.thread);
+  const prNumber = options.number ?? resolveThreadPullRequestNumber(options.thread);
   if (prNumber === undefined) return undefined;
 
   const { repoOwner: owner, repoName: repo } = options.project;

@@ -25,6 +25,7 @@ function accountRows(author: string) {
     boatAccounts: [{ authorId: author, tokens: { accessToken: "a", refreshToken: "r", expiresAt: 1, scope: "exec" }, updatedAt: 1 }],
     userSettings: [{ authorId: author, wallpaperKeys: [`${author}-wallpaper`], createdAt: 1, updatedAt: 1 }],
     threads: [{ ...owner, threadId, sandboxId: `${author}-thread-machine` }],
+    threadPullRequests: [{ ...owner, threadId, number: 8, branch: "second" }],
     gitOperations: [{ ...owner, threadId, operationId: `${author}-operation` }],
     messages: [
       { ...owner, threadId, messageId: `${author}-user`, role: "user", parts: [] },

@@ -3,7 +3,7 @@ import "@tanstack/react-start/server-only";
 import { keepSandboxAwake, Sandboxes, shellQuote } from "@kael/agent/sandbox";
 import { api } from "@kael/backend/convex/_generated/api";
 import { activeRun } from "@kael/shared/thread-run";
-import { Effect, Predicate } from "effect";
+import { Clock, Effect, Predicate } from "effect";
 import { nanoid } from "nanoid";
 
 import { stopAgentRun } from "#/lib/agent-run-stop-server";
@@ -11,7 +11,7 @@ import type { ThreadParams } from "#/lib/agent-turn-start-server";
 import { ApiError, loadThread, resolveThreadWorkspace, threadSandbox } from "#/lib/api-route-server";
 import { ConvexServer } from "#/lib/convex-server";
 import { openSandboxRepo } from "#/lib/sandbox-git-server";
-import { runThreadGitWorkflow } from "#/lib/thread-git-workflow-server";
+import { runThreadGitWorkflow, workingBranch } from "#/lib/thread-git-workflow-server";
 
 const openThreadRepo = Effect.fn("openThreadRepo")(function* (params: ThreadParams) {
   const { project, thread } = yield* loadThread(params);
@@ -60,9 +60,14 @@ export const shipThreadPullRequest = Effect.fn("shipThreadPullRequest")(function
   draft: boolean,
 ) {
   const convex = yield* ConvexServer;
-  const { project, thread, sandbox, repo } = yield* openThreadRepo(params);
+  const { project, thread, sandbox, workspace, repo } = yield* openThreadRepo(params);
   const dirty = Boolean((yield* repo.git("status --porcelain")).output.trim());
-  const hasPullRequest = thread.pullRequest !== undefined;
+  const branch = yield* workingBranch(repo, workspace);
+  const pushedAt = yield* Clock.currentTimeMillis;
+  const hasPullRequest = (yield* convex.query(api.threadPullRequests.unlinkedBranches, {
+    threadId: thread.threadId,
+    pushes: [{ branch, pushedAt }],
+  })).length === 0;
   const response = yield* runThreadGitWorkflow({
     request: new Request("https://multibox.invalid/pilot"),
     project,
@@ -86,9 +91,13 @@ export const shipThreadPullRequest = Effect.fn("shipThreadPullRequest")(function
       : Predicate.isString(error) ? error : "The Git operation failed.";
     return yield* new ApiError({ status: 409, code: "GIT_OPERATION_FAILED", message });
   }
-  const latest = yield* convex.query(api.threads.get, { threadId: thread.threadId });
+  const [latest, others] = yield* Effect.all([
+    convex.query(api.threads.get, { threadId: thread.threadId }),
+    convex.query(api.threadPullRequests.list, { threadId: thread.threadId }),
+  ], { concurrency: "unbounded" });
+  const shipped = others.find((other) => other.branch === branch && other.state === "open") ?? latest?.pullRequest;
   const status = field("status");
-  return latest?.pullRequest
-    ? `Pull request #${latest.pullRequest.number} for "${thread.title}" is ${hasPullRequest ? "updated" : "open"}: ${latest.pullRequest.url}`
+  return shipped
+    ? `Pull request #${shipped.number} for "${thread.title}" is ${hasPullRequest ? "updated" : "open"}: ${shipped.url}`
     : `Pushed "${thread.title}". The Git operation status is ${Predicate.isString(status) ? status : "unknown"}.`;
 }, Effect.scoped);

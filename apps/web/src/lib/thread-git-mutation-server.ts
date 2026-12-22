@@ -18,14 +18,15 @@ export class ThreadGitMutationConflictError extends Schema.TaggedError<ThreadGit
   }
 }
 
-export const threadGitLock = Effect.fn("threadGitLock")(function* (threadId: string, action: "pull" | "rename_branch") {
+export const threadGitLock = Effect.fn("threadGitLock")(function* (threadId: string, action: "pull" | "rename_branch", options: { requireIdle?: boolean } = {}) {
   const convex = yield* ConvexServer;
   const mutationId = yield* Effect.sync(() => crypto.randomUUID());
   yield* Effect.acquireRelease(
-    Effect.flatMap(convex.mutation(api.threads.beginGitMutation, { threadId, mutationId, action }), (lock) =>
+    Effect.flatMap(convex.mutation(api.threads.beginGitMutation, { threadId, mutationId, action, ...options }), (lock) =>
       lock.acquired ? Effect.void : Effect.fail(new ThreadGitMutationConflictError({ activeAction: lock.activeAction }))),
     () => convex.mutation(api.threads.endGitMutation, { threadId, mutationId }).pipe(
       Effect.catch((error) => Effect.logError("Could not release the thread Git lock", error)),
     ),
   );
+  return mutationId;
 });

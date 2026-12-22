@@ -56,6 +56,7 @@ export const autopilotStateValidator = v.object({
   turnsHeadSha: v.optional(v.string()),
   automaticTurns: v.number(),
   automaticAssistantMessageId: v.optional(v.string()),
+  returnBranch: v.optional(v.string()),
   review: v.optional(reviewAgentStateValidator),
   updatedAt: v.number(),
 });
@@ -231,24 +232,26 @@ export function autopilotFollowUp(thread: Doc<"threads">, run: {
   outcome: RunOutcome;
   assistantMessageId?: string;
   canPublish: boolean;
-}) {
-  const state = thread.autopilot;
-  if (!state?.enabled) return null;
-  const { runId } = run;
-  const automaticRun = run.assistantMessageId !== undefined && state.automaticAssistantMessageId === run.assistantMessageId;
-  if (run.outcome === "cancelled" && (automaticRun || !state.pendingWake)) return null;
-  const automatic = run.outcome === "succeeded" && run.canPublish && automaticRun;
-  return automatic || state.pendingWake
-    ? {
-        threadId: thread.threadId,
-        authorId: thread.authorId,
-        organizationId: state.organizationId,
-        pullRequestKey: state.pullRequestKey,
-        runId,
-        assistantMessageId: run.assistantMessageId,
-        automatic,
-      }
-    : null;
+}, others: readonly AutopilotState[] = []) {
+  const states = [thread.autopilot, ...others].filter((state) => state !== undefined).filter((state) => state.enabled);
+  const { runId, assistantMessageId } = run;
+  const ran = states.find((state) => assistantMessageId !== undefined && state.automaticAssistantMessageId === assistantMessageId);
+  const stopped = run.outcome === "cancelled" ? ran : undefined;
+  const automatic = run.outcome === "succeeded" && run.canPublish && ran !== undefined;
+  const waiting = states.filter((state) => state.pendingWake && state !== stopped);
+  const next = automatic ? ran : waiting[0];
+  if (!next) return null;
+  const alsoWaiting = waiting.filter((state) => state !== next).map((state) => state.pullRequestKey);
+  return {
+    threadId: thread.threadId,
+    authorId: thread.authorId,
+    organizationId: next.organizationId,
+    pullRequestKey: next.pullRequestKey,
+    runId,
+    assistantMessageId,
+    automatic,
+    ...(alsoWaiting.length > 0 ? { alsoWaiting } : {}),
+  };
 }
 
 export type AutopilotStatusTone = "neutral" | "success" | "warning" | "danger";

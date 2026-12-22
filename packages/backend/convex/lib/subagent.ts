@@ -5,6 +5,7 @@ import { Effect } from "effect";
 
 import type { Doc } from "../_generated/dataModel";
 import { dbRead } from "./functions";
+import { ownPullRequestState } from "./threadPullRequests";
 
 export const subagentPlacementValidator = v.union(v.literal("shared"), v.literal("fresh"));
 
@@ -80,7 +81,7 @@ export function subagentSummary(thread: Doc<"threads">, children: ReadonlyArray<
     pullRequest: pullRequest && {
       number: pullRequest.number,
       url: pullRequest.url,
-      state: pullRequest.imported?.state ?? thread.gitStatus?.pullRequest?.state,
+      state: ownPullRequestState(thread),
     },
     updatedAt: thread.updatedAt,
     reportAt: state?.reportAt,

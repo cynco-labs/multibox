@@ -52,6 +52,15 @@ describe("resolveThreadGitActions", () => {
     expect(result.actions.create_pr.reason).toContain("#42");
   });
 
+  it("offers a new pull request once the last one is finished and there is newer work", () => {
+    const merged = { ...pullRequest, state: "merged" as const, headSha: "local" };
+    expect(resolveThreadGitActions(status({ hasWorkingTreeChanges: true, pullRequest: merged })).primaryAction).toBe("commit_push_create_pr");
+    expect(resolveThreadGitActions(status({ pullRequest: { ...merged, headSha: "older" } })).actions.create_pr.enabled).toBe(true);
+    const nothingNew = resolveThreadGitActions(status({ pullRequest: merged }));
+    expect(nothingNew.actions.create_pr.enabled).toBe(false);
+    expect(nothingNew.actions.view_pr.enabled).toBe(true);
+  });
+
   it("commits and pushes straight to the base branch without offering a PR when the thread works on it", () => {
     const dirty = resolveThreadGitActions(status({ currentBranch: "main", hasWorkingTreeChanges: true, aheadOfBaseCount: 0 }));
     expect(dirty.primaryAction).toBe("commit_push");

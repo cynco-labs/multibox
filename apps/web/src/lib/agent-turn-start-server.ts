@@ -4,6 +4,7 @@ import "@tanstack/react-start/server-only";
 import { api } from "@kael/backend/convex/_generated/api";
 import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { catalogModel, PROVIDER_LABELS, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
+import { parsePullRequestKey } from "@kael/backend/convex/lib/autopilot";
 import { type AgentProvider, isModelProvider } from "@kael/backend/convex/lib/projectSettings";
 import { machineOwnerId } from "@kael/backend/convex/lib/subagent";
 import { type AgentHarness, HARNESS_LABELS, selectAgentHarness, signsInFromSandbox } from "@kael/shared/agent-harnesses";
@@ -44,7 +45,13 @@ export type ThreadParams = { projectId: string; threadId: string };
 
 export interface AgentTurnInput extends AgentChatClientInput {
   readonly message: UIMessage;
-  readonly automatic?: { readonly wakeKey: string; readonly feedbackCursor?: string };
+  readonly automatic?: {
+    readonly wakeKey: string;
+    readonly feedbackCursor?: string;
+    readonly pullRequestKey?: string;
+    readonly gitMutationId?: string;
+    readonly returnBranch?: string;
+  };
   readonly fromQueue?: boolean;
 }
 
@@ -195,7 +202,11 @@ export const startThreadAgentTurn = Effect.fn("startThreadAgentTurn")(function* 
       : thread;
     return yield* Effect.all([
       prepareThreadMachine(project, machineThread),
-      loadThreadPullRequestCiContext({ project, thread: machineThread }),
+      loadThreadPullRequestCiContext({
+        project,
+        thread: machineThread,
+        number: input.automatic?.pullRequestKey ? parsePullRequestKey(input.automatic.pullRequestKey).number : undefined,
+      }),
     ], { concurrency: "unbounded" });
   });
 

@@ -9,6 +9,7 @@ import { findOwnedThread } from "./auth";
 import { autopilotStatus } from "./autopilot";
 import { ClientError } from "./errors";
 import { dbRead, dbWrite } from "./functions";
+import { observedPullRequest, ownPullRequestState } from "./threadPullRequests";
 
 export const MAX_CREW_THREADS = 12;
 
@@ -90,7 +91,7 @@ export function crewStatus(thread: Doc<"threads">, now: number): CrewStatus {
 }
 
 export function crewSummary(thread: Doc<"threads">, now: number) {
-  const checks = thread.gitStatus?.pullRequest?.checks;
+  const checks = observedPullRequest(thread)?.checks;
   const observed = thread.autopilot?.enabled ? autopilotStatus(thread.autopilot)?.label : undefined;
   return {
     threadId: thread.threadId,
@@ -104,8 +105,8 @@ export function crewSummary(thread: Doc<"threads">, now: number) {
     pullRequest: thread.pullRequest && {
       number: thread.pullRequest.number,
       url: thread.pullRequest.url,
-      state: thread.pullRequest.imported?.state ?? thread.gitStatus?.pullRequest?.state,
-      draft: thread.pullRequest.imported?.draft ?? thread.gitStatus?.pullRequest?.draft,
+      state: ownPullRequestState(thread),
+      draft: thread.pullRequest.imported?.draft ?? observedPullRequest(thread)?.draft,
       autopilot: observed,
       checks: checks && !observed ? { passed: checks.passed, failed: checks.failed, pending: checks.pending } : undefined,
     },

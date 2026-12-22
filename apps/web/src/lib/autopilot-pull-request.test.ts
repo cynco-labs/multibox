@@ -23,7 +23,7 @@ const session = WorkOSSession.layerTest(Option.some({
   organizationId: "org-1",
 }));
 
-function verify(options: { canWrite: boolean; headRef: string; headRepository: string }) {
+function verify(options: { canWrite: boolean; headRef: string; headRepository: string; branch?: string; key?: string }) {
   const requireWriteAccess = vi.fn(() => options.canWrite
     ? Effect.void
     : Effect.fail(new GithubConnectionError({ message: "Write access denied" })));
@@ -31,7 +31,7 @@ function verify(options: { canWrite: boolean; headRef: string; headRepository: s
     number: 7, headRef: options.headRef, headRepository: options.headRepository,
   } as GithubPullRequestDetail));
   const oauthToken = vi.fn(() => Effect.succeed(token));
-  const authorize = authorizeAutopilotPullRequest(project, thread, "acme/app#7").pipe(
+  const authorize = authorizeAutopilotPullRequest(project, thread, options.key ?? "acme/app#7", options.branch).pipe(
     Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(new Request("https://multibox.test"))),
     Effect.provide(Layer.mergeAll(
       session,
@@ -66,5 +66,12 @@ describe("authorizeAutopilotPullRequest", () => {
   it.effect("allows the matching PR after checking the owner's permission", () => Effect.gen(function* () {
     const verified = yield* verify({ canWrite: true, headRef: "feature", headRepository: "ACME/APP" }).authorize;
     assert.strictEqual(verified.detail.number, 7);
+  }));
+
+  it.effect("holds another pull request of the thread to its own branch, not the thread's", () => Effect.gen(function* () {
+    const second = { canWrite: true, headRepository: "Acme/App", key: "acme/app#8", branch: "second" };
+    yield* verify({ ...second, headRef: "second" }).authorize;
+    assert.include((yield* Effect.flip(verify({ ...second, headRef: "feature" }).authorize)).message, "does not match this thread's branch");
+    assert.include((yield* Effect.flip(verify({ ...second, headRef: "second", branch: undefined }).authorize)).message, "does not match this thread's branch");
   }));
 });

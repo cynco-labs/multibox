@@ -9,6 +9,7 @@ import {
   readyThreadWorktree,
   resolveThreadBaseBranch,
 } from "@kael/backend/convex/lib/threadWorktree";
+import { isOwnBranch } from "@kael/backend/convex/lib/threadPullRequests";
 import { Sandboxes, type SandboxRuntimeNotStartedError } from "@kael/agent/sandbox";
 import { Clock, Effect, type Redacted, Schema } from "effect";
 
@@ -32,7 +33,7 @@ import { loadPullRequestChecksSummary } from "#/lib/pull-request-ci-server";
 import { openInspectedSandboxRepo } from "#/lib/sandbox-git-server";
 import { ThreadGitMutationConflictError } from "#/lib/thread-git-mutation-server";
 import { emptyThreadGitStatus, readThreadDiff, readThreadGitFileDiff, readThreadGitStatus } from "#/lib/thread-git-status-server";
-import { gitConflictResponse, pullThreadBranch, runThreadGitWorkflow } from "#/lib/thread-git-workflow-server";
+import { gitConflictResponse, pullThreadBranch, runThreadGitWorkflow, workingBranch } from "#/lib/thread-git-workflow-server";
 import { nameThread } from "#/lib/thread-naming-server";
 
 type ThreadParams = { projectId: string; threadId: string };
@@ -43,7 +44,11 @@ const ThreadAction = Schema.Union([
     message: Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_THREAD_TITLE_MESSAGE_LENGTH)),
   }),
   Schema.Struct({ action: Schema.Literal("regenerate_title") }),
-  Schema.Struct({ action: Schema.Literal("set_autopilot"), enabled: Schema.Boolean }),
+  Schema.Struct({
+    action: Schema.Literal("set_autopilot"),
+    enabled: Schema.Boolean,
+    pullRequestKey: Schema.optional(Schema.String),
+  }),
   Schema.Struct({ action: Schema.Literal("set_pilot_archived"), archived: Schema.Boolean }),
   Schema.Struct({
     action: Schema.Literals(threadGitActions.filter(
@@ -124,6 +129,8 @@ const readThreadGit = Effect.fn("readThreadGit")(function* (params: ThreadParams
       return Response.json(diff, { headers: NO_STORE_HEADERS });
     }
 
+    const branch = yield* workingBranch(repo, workspace);
+    const own = isOwnBranch(thread, branch);
     let discoveredPullRequest: GithubPullRequestSummary | undefined;
     let githubToken: Redacted.Redacted<string> | undefined;
     const discovery = yield* Effect.result(Effect.gen(function* () {
@@ -133,7 +140,7 @@ const readThreadGit = Effect.fn("readThreadGit")(function* (params: ThreadParams
         oauthToken,
         project.repoOwner,
         project.repoName,
-        workspace.featureBranch,
+        branch,
       );
       if (existing) {
         discoveredPullRequest = {
@@ -144,7 +151,7 @@ const readThreadGit = Effect.fn("readThreadGit")(function* (params: ThreadParams
           draft: existing.draft,
           ...(existing.headSha ? { headSha: existing.headSha } : {}),
         };
-      } else if (thread.pullRequest) {
+      } else if (own && thread.pullRequest) {
         const detail = yield* github.pullRequestDetail(
           oauthToken,
           project.repoOwner,
@@ -179,7 +186,7 @@ const readThreadGit = Effect.fn("readThreadGit")(function* (params: ThreadParams
     if (discovery._tag === "Failure" && discovery.failure._tag !== "GithubConnectionError" && discovery.failure._tag !== "Unauthorized") {
       yield* Effect.logWarning("Could not discover the thread pull request", safeErrorMessage(discovery.failure, "GitHub unavailable."));
     }
-    const pullRequest: GithubPullRequestSummary | undefined = discoveredPullRequest ?? storedPullRequest(thread);
+    const pullRequest: GithubPullRequestSummary | undefined = discoveredPullRequest ?? (own ? storedPullRequest(thread) : undefined);
 
     const status = yield* readThreadGitStatus(repo, {
       baseBranch: workspace.baseBranch,
@@ -247,7 +254,11 @@ const act = Effect.fn("threadAction")(function* (request: Request, params: Threa
   if (input.action === "set_autopilot") {
     yield* loadThread(params);
     const target = yield* ConvexServer.use((convex) =>
-      convex.mutation(api.autopilot.setEnabled, { threadId: params.threadId, enabled: input.enabled })).pipe(
+      convex.mutation(api.autopilot.setEnabled, {
+        threadId: params.threadId,
+        enabled: input.enabled,
+        pullRequestKey: input.pullRequestKey,
+      })).pipe(
       orApiError({ status: 409, code: "AUTOPILOT_UPDATE_FAILED", message: "Could not change autopilot." }),
     );
     if (target) {
