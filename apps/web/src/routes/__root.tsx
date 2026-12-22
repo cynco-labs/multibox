@@ -30,7 +30,8 @@ export const Route = createRootRoute({
         name: 'description',
         content: 'Kael is a coding agent that runs on its own cloud computer. Any model, any sandbox, any tools.',
       },
-      { name: 'theme-color', content: '#0B0B0F' },
+      { name: 'theme-color', content: '#F6F5FA', media: '(prefers-color-scheme: light)' },
+      { name: 'theme-color', content: '#0B0B0F', media: '(prefers-color-scheme: dark)' },
       { property: 'og:title', content: 'Kael' },
       { property: 'og:description', content: 'A coding agent that runs on its own cloud computer. Any model, any sandbox, any tools.' },
       { property: 'og:image', content: '/og.png' },
@@ -48,7 +49,14 @@ export const Route = createRootRoute({
       {
         rel: 'icon',
         type: 'image/svg+xml',
+        href: '/favicon-light.svg',
+        media: '(prefers-color-scheme: light)',
+      },
+      {
+        rel: 'icon',
+        type: 'image/svg+xml',
         href: '/favicon.svg',
+        media: '(prefers-color-scheme: dark)',
       },
       {
         rel: 'icon',
