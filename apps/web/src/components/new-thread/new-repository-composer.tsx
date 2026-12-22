@@ -5,7 +5,8 @@ import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
 import { useMutation as useReactMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { ArrowUp, ExternalLink, Loader } from "@kael/ui/components/icons";
+import { ArrowUp, ExternalLink } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 
 import { AgentModelPicker } from "#/components/agent-model-picker";
@@ -342,7 +343,7 @@ function ComposerForm({
         </div>
         {repository && checkingAccess ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader className="size-3 animate-spin" aria-hidden="true" />
+            <KaelLoader />
             Checking access
           </span>
         ) : null}

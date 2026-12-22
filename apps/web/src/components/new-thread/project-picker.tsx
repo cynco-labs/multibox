@@ -8,7 +8,8 @@ import {
 } from "@kael/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@kael/ui/components/popover";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, Folder, Loader, Lock, Refresh, Trash } from "@kael/ui/components/icons";
+import { ChevronDown, Folder, Lock, Refresh, Trash } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { useState } from "react";
 
 import { GitHubLogo } from "#/components/icons/github-logo";
@@ -147,7 +148,7 @@ export function ProjectPicker({
             ) : null}
             {repositoriesQuery.isPending ? (
               <p className="flex items-center gap-2 px-2.5 py-2 text-[13px] text-muted-foreground">
-                <Loader className="size-3.5 animate-spin" aria-hidden="true" />
+                <KaelLoader />
                 Loading GitHub repositories
               </p>
             ) : null}

@@ -4,7 +4,7 @@ import {
   InputGroupButton,
   InputGroupTextarea,
 } from "@kael/ui/components/input-group";
-import { Spinner } from "@kael/ui/components/spinner";
+import { KaelLoader } from "#/components/kael-loader";
 import { cn } from "@kael/ui/lib/utils";
 import type { ChatStatus, FileUIPart } from "ai";
 import { ArrowUp, Stop, X } from "@kael/ui/components/icons";
@@ -593,7 +593,7 @@ export const PromptInputSubmit = ({
   let Icon = <ArrowUp className="size-3.5" />;
 
   if (status === "submitted") {
-    Icon = <Spinner />;
+    Icon = <KaelLoader label="Loading" />;
   } else if (status === "streaming") {
     Icon = <Stop className="size-3.5" />;
   } else if (status === "error") {

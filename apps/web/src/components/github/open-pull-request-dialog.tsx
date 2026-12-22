@@ -13,7 +13,8 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kael/ui/components/select";
 import { useNavigate } from "@tanstack/react-router";
 import { useConvexAuth, useQuery } from "convex/react";
-import { ExternalLink, GitFork, GitPullRequest, Loader } from "@kael/ui/components/icons";
+import { ExternalLink, GitFork, GitPullRequest } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { useMemo, useState } from "react";
 
 import { fetchJson } from "#/lib/fetch-json";
@@ -212,7 +213,7 @@ function ReferenceForm({
         className="h-9 min-w-0 flex-1 rounded-sm border border-border bg-background px-3 font-mono text-xs outline-none focus:border-ring"
       />
       <Button type="submit" variant="outline" disabled={!reference.trim() || isResolving || isOpening}>
-        {isResolving ? <Loader className="size-4 animate-spin" aria-hidden="true" /> : "Preview"}
+        {isResolving ? <KaelLoader /> : "Preview"}
       </Button>
     </form>
   );
@@ -307,7 +308,7 @@ function DialogActions({
     <DialogFooter>
       <Button type="button" variant="outline" onClick={onCancel} disabled={isOpening}>Cancel</Button>
       <Button type="button" onClick={onOpen} disabled={!ready || isOpening || (mode === "attach" && !threadId)}>
-        {isOpening ? <><Loader className="size-4 animate-spin" aria-hidden="true" />Opening…</> : mode === "attach" ? "Attach PR" : "Create thread"}
+        {isOpening ? <><KaelLoader />Opening…</> : mode === "attach" ? "Attach PR" : "Create thread"}
       </Button>
     </DialogFooter>
   );

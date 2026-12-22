@@ -31,9 +31,9 @@ import {
   GitBranch,
   GitCommit,
   GitPullRequest,
-  Loader,
   X,
 } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import type { ElementType } from "react";
 import { useMemo, useState } from "react";
 
@@ -220,7 +220,7 @@ function PrimaryGitActionButton({ model, busy, busyAction, onClick }: PrimaryGit
       )}
     >
       {busy ? (
-        <Loader className="size-3.5 animate-spin" aria-hidden />
+        <KaelLoader />
       ) : (
         <PrimaryIcon className="hidden size-3.5 sm:block" aria-hidden />
       )}
@@ -473,7 +473,7 @@ function GitOperationPanel({ currentBranch, busy, operation, progressAction, res
           />
         ) : busy && progressAction ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
-            <Loader className="size-3.5 animate-spin" aria-hidden />
+            <KaelLoader />
             {pendingLabels[progressAction]}
           </div>
         ) : null}

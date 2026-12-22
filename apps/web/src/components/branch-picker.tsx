@@ -8,7 +8,8 @@ import {
 } from "@kael/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@kael/ui/components/popover";
 import { cn } from "@kael/ui/lib/utils";
-import { ChevronDown, ChevronsUpDown, GitBranch, GitPullRequest, Loader, Lock } from "@kael/ui/components/icons";
+import { ChevronDown, ChevronsUpDown, GitBranch, GitPullRequest, Lock } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { useMemo, useState } from "react";
 
 import type { GithubOAuthBranch } from "#/lib/github-api";
@@ -119,7 +120,7 @@ export function BranchPicker({
             </CommandGroup>
             {isLoading ? (
               <p className="flex items-center gap-2 px-2.5 py-2 text-[13px] text-muted-foreground">
-                <Loader className="size-3.5 animate-spin" aria-hidden="true" />
+                <KaelLoader />
                 Loading branches
               </p>
             ) : null}

@@ -8,7 +8,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@kael/ui/components/dialog";
-import { Loader, Trash } from "@kael/ui/components/icons";
+import { Trash } from "@kael/ui/components/icons";
+import { KaelLoader } from "#/components/kael-loader";
 import { Input } from "@kael/ui/components/input";
 import { useState } from "react";
 
@@ -94,7 +95,7 @@ export function DeleteAccountRow() {
                 Cancel
               </Button>
               <Button type="submit" variant="destructive" size="sm" disabled={deleting || !confirmsAccountDeletion(typed)}>
-                {deleting ? <Loader className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+                {deleting ? <KaelLoader /> : null}
                 {deleting ? "Deleting…" : "Delete account"}
               </Button>
             </DialogFooter>
