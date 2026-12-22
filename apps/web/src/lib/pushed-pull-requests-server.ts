@@ -11,6 +11,7 @@ import { triggerAutopilotForPullRequest } from "#/lib/autopilot-trigger";
 import { ConvexServer } from "#/lib/convex-server";
 import { GithubApi } from "#/lib/github-api";
 import { currentUserGithubToken } from "#/lib/github-oauth-server";
+import { WorkOSSession } from "#/lib/workos-session";
 
 export interface BranchPush {
   readonly branch: string;
@@ -54,9 +55,14 @@ export const linkPushedPullRequests = Effect.fn("linkPushedPullRequests")(functi
   const opened = yield* Effect.forEach(unlinked.slice(0, MAX_LOOKUPS), ({ branch, pushedAt }) =>
     Effect.map(
       github.pullRequestForBranch(token, project.repoOwner, project.repoName, branch, { state: "open" }),
-      (pull) => pull ? [{ number: pull.number, url: pull.htmlUrl, title: pull.title, branch, pushedAt }] : [],
+      (pull) => pull ? [{ author: pull.user, linked: { number: pull.number, url: pull.htmlUrl, title: pull.title, branch, pushedAt } }] : [],
     ), { concurrency: 4 });
-  yield* Effect.forEach(opened.flat(), (pull) => Effect.gen(function* () {
+  const pulls = opened.flat();
+  if (pulls.length === 0) return;
+  const { user } = yield* WorkOSSession.use((session) => session.requireAuth);
+  const { username } = yield* github.userIdentity(user, token);
+  const own = pulls.filter(({ author }) => author.toLowerCase() === username.toLowerCase());
+  yield* Effect.forEach(own, ({ linked: pull }) => Effect.gen(function* () {
     const linked = yield* convex.mutation(api.threadPullRequests.link, { threadId: thread.threadId, ...pull });
     if (!linked?.added) return;
     yield* Effect.tryPromise(() => triggerAutopilotForPullRequest(parsePullRequestKey(linked.key), `linked-${thread.threadId}`));

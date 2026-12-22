@@ -179,6 +179,12 @@ describe("switching branches", () => {
     assert.strictEqual(git("log", "-1", "--format=%s"), "third");
   })));
 
+  it.effect("returns to a local branch GitHub does not have, such as an imported pull request's", () => withClone((git) => Effect.gen(function* () {
+    git("branch", "multibox/pr-7-abc");
+    yield* Effect.flatMap(openWorktree, (repo) => switchBranch(repo, { branch: "multibox/pr-7-abc" }));
+    assert.strictEqual(git("branch", "--show-current"), "multibox/pr-7-abc");
+  })));
+
   it.effect("leaves the checkout alone when it holds uncommitted work", () => withClone((git, root) => Effect.gen(function* () {
     writeFileSync(join(root, "work", "draft.txt"), "draft");
     const error = yield* Effect.flip(switchTo("feat/second"));

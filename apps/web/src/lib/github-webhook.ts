@@ -11,6 +11,10 @@ export interface MergedPullRequest extends GithubWebhookTarget {
   readonly mergedAt: number;
 }
 
+export interface PullRequestStateChange extends GithubWebhookTarget {
+  readonly state: "open" | "closed";
+}
+
 const SIGNATURE_PREFIX = "sha256=";
 const BRANCH_REF = "refs/heads/";
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "cancelled", "action_required", "startup_failure"]);
@@ -94,9 +98,17 @@ function mergedPullRequest(event: string, repository: string, payload: typeof Pa
   return { repository, number: pullRequest.number, headSha: pullRequest.head.sha, mergedAt: Date.parse(pullRequest.merged_at) };
 }
 
+function pullRequestStateChange(event: string, repository: string, payload: typeof Payload.Type): PullRequestStateChange | undefined {
+  const { action, pull_request: pullRequest } = payload;
+  if (event !== "pull_request" || !pullRequest || pullRequest.merged_at) return undefined;
+  const { number } = pullRequest;
+  if (action === "closed") return { repository, number, state: "closed" };
+  return action === "reopened" ? { repository, number, state: "open" } : undefined;
+}
+
 export function githubWebhookTargets(event: string, body: string) {
   const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(Payload))(body);
-  if (Option.isNone(decoded)) return { source: undefined, pullRequests: [], commits: [], baseBranches: [], merged: undefined };
+  if (Option.isNone(decoded)) return { source: undefined, pullRequests: [], commits: [], baseBranches: [], merged: undefined, stateChange: undefined };
   const payload = decoded.value;
   const repository = payload.repository.full_name.toLowerCase();
   const source = payload.installation ? `installation:${payload.installation.id}` : `repository:${repository}`;
@@ -104,5 +116,12 @@ export function githubWebhookTargets(event: string, body: string) {
   const commits = event === "status" && payload.sha && payload.state !== "pending" ? [{ repository, sha: payload.sha }] : [];
   const branch = event === "push" && !payload.deleted && payload.ref?.startsWith(BRANCH_REF) ? payload.ref.slice(BRANCH_REF.length) : undefined;
   const baseBranches = branch ? [{ repository, branch }] : [];
-  return { source, pullRequests, commits, baseBranches, merged: mergedPullRequest(event, repository, payload) };
+  return {
+    source,
+    pullRequests,
+    commits,
+    baseBranches,
+    merged: mergedPullRequest(event, repository, payload),
+    stateChange: pullRequestStateChange(event, repository, payload),
+  };
 }

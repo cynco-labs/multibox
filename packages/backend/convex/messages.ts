@@ -593,6 +593,8 @@ export const createTurn = mutation({
       wakeKey: v.string(),
       feedbackCursor: v.optional(v.string()),
       pullRequestKey: v.optional(v.string()),
+      gitMutationId: v.optional(v.string()),
+      returnBranch: v.optional(v.string()),
     })),
     fromQueue: v.optional(v.boolean()),
   },
@@ -644,11 +646,13 @@ export const createTurn = mutation({
       return yield* new ClientError({ code: "AGENT_RUN_ACTIVE" });
     }
     const machine = yield* machineThread(thread);
-    if (isGitLeaseActive(thread, now) || isGitLeaseActive(machine, now)) {
+    const { automatic } = args;
+    const holdsLease = automatic?.gitMutationId !== undefined && thread.gitLease?.operationId === automatic.gitMutationId;
+    if (automatic?.gitMutationId !== undefined && !holdsLease) return yield* new ClientError({ code: "GIT_OPERATION_ACTIVE" });
+    if (!holdsLease && (isGitLeaseActive(thread, now) || isGitLeaseActive(machine, now))) {
       return yield* new ClientError({ code: "GIT_OPERATION_ACTIVE" });
     }
     yield* requireThreadMachineAvailable(machine);
-    const { automatic } = args;
     const woken = automatic ? yield* findAutopilot(thread, automatic.pullRequestKey) : null;
     if (automatic && (!woken?.state.enabled || !woken.state.handledWakeKeys.includes(automatic.wakeKey))) {
       return yield* new ClientError({ code: "AUTOPILOT_WAKE_STALE" });
@@ -718,6 +722,7 @@ export const createTurn = mutation({
       ...(subagentReports
         ? { subagentReportTurns: reportTurns + 1 }
         : (fromUser || subagentMessage?.kind === "from_parent") && reportTurns > 0 ? { subagentReportTurns: 0 } : {}),
+      ...(holdsLease ? { gitLease: undefined } : {}),
       run: { status: "queued", assistantMessageId: args.assistantMessageId, expiresAt: now + RUN_RESERVATION_MS },
       updatedAt: now,
       settledOverride: undefined,
@@ -729,6 +734,7 @@ export const createTurn = mutation({
       yield* saveAutopilot(thread, woken, {
         ...woken.state,
         automaticAssistantMessageId: args.assistantMessageId,
+        returnBranch: automatic.returnBranch,
         feedbackCursor: automatic.feedbackCursor ?? woken.state.feedbackCursor,
         updatedAt: now,
       });

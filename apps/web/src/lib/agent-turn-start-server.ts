@@ -45,7 +45,13 @@ export type ThreadParams = { projectId: string; threadId: string };
 
 export interface AgentTurnInput extends AgentChatClientInput {
   readonly message: UIMessage;
-  readonly automatic?: { readonly wakeKey: string; readonly feedbackCursor?: string; readonly pullRequestKey?: string };
+  readonly automatic?: {
+    readonly wakeKey: string;
+    readonly feedbackCursor?: string;
+    readonly pullRequestKey?: string;
+    readonly gitMutationId?: string;
+    readonly returnBranch?: string;
+  };
   readonly fromQueue?: boolean;
 }
 

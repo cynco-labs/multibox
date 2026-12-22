@@ -219,14 +219,21 @@ export const linkPullRequest = Effect.fnUntraced(function* (
   return { key, added: !existing };
 });
 
-export const markPullRequestMerged = Effect.fnUntraced(function* (thread: Thread, number: number, mergedSha: string) {
+export const markPullRequestState = Effect.fnUntraced(function* (
+  thread: Thread,
+  number: number,
+  change: { readonly state: PullRequestState; readonly mergedSha?: string },
+) {
   if (thread.pullRequest?.number === number) {
-    const pullRequest = { ...thread.pullRequest, state: "merged" as const, mergedSha };
+    const pullRequest = { ...thread.pullRequest, ...change };
     yield* dbWrite((db) => db.patch(thread._id, { pullRequest }));
   }
   const row = (yield* morePullRequestsOf(thread)).find((candidate) => candidate.number === number);
   if (row) {
-    yield* dbWrite((db) => db.patch(row._id, { state: "merged", mergedSha }));
+    yield* dbWrite((db) => db.patch(row._id, change));
     yield* summarizeMorePullRequests(thread.threadId);
   }
 });
+
+export const mergedHeads = (thread: Thread) =>
+  Effect.map(morePullRequestsOf(thread), (rows) => [thread.pullRequest, ...rows].flatMap((merged) => merged?.mergedSha ?? []));

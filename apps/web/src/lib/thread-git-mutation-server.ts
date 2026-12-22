@@ -28,4 +28,5 @@ export const threadGitLock = Effect.fn("threadGitLock")(function* (threadId: str
       Effect.catch((error) => Effect.logError("Could not release the thread Git lock", error)),
     ),
   );
+  return mutationId;
 });

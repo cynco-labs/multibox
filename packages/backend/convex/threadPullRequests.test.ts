@@ -7,7 +7,17 @@ import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { MULTIBOX_SERVER_ISSUER, MULTIBOX_SERVER_SUBJECT } from "./lib/serverIdentity";
 import { createTurn } from "./messages";
 import { get, link, list, unlinkedBranches } from "./threadPullRequests";
-import { markChangesCommitted, markPullRequestCreated, markRunFinishedFromAgentInternal, markRunStarted, type RunFinishedFromAgent } from "./threads";
+import {
+  beginGitMutation,
+  endGitMutation,
+  markChangesCommitted,
+  markPullRequestCreated,
+  markRunFinishedFromAgentInternal,
+  markRunStarted,
+  mergedHeadsInternal,
+  recordPullRequestState,
+  type RunFinishedFromAgent,
+} from "./threads";
 
 const created = handlerOf(markPullRequestCreated);
 const linked = handlerOf(link);
@@ -133,6 +143,68 @@ describe("several pull requests on one thread", () => {
     const done = await finished(owner, { threadId: "thread-1", assistantMessageId: "auto", tokenHash: "hash", runId: "run-1", outcome: "succeeded" }) as RunFinishedFromAgent;
     expect(done.autopilot).toMatchObject({ pullRequestKey: KEY_8, automatic: true });
     expect(row("thread-1").alert).toBeUndefined();
+  });
+
+  it("hands the checkout's Git lease to the turn that needs it, so no other wake can switch the branch in between", async () => {
+    const { owner, row, more, observeSecond } = await withTwoPullRequests();
+    await observeSecond();
+    const lock = (mutationId: string) => handlerOf(beginGitMutation)(owner, { threadId: "thread-1", mutationId, action: "pull", requireIdle: true });
+    const wake = (gitMutationId: string) => turn(owner, {
+      projectId: "project-1", threadId: "thread-1", userMessage: { messageId: "wake", parts: [] }, assistantMessageId: "auto",
+      automatic: { wakeKey: ciWake.key, pullRequestKey: KEY_8, gitMutationId, returnBranch: "first" },
+    });
+    await expect(wake("expired")).rejects.toThrow();
+    expect(await lock("second")).toEqual({ acquired: true });
+    expect(await lock("own")).toMatchObject({ acquired: false });
+    await expect(wake("own")).rejects.toThrow();
+    await wake("second");
+    expect(row("thread-1")).toMatchObject({ gitLease: undefined, run: { status: "queued" } });
+    expect(more()[0]).toMatchObject({ autopilot: { returnBranch: "first" } });
+    expect(await lock("own")).toMatchObject({ acquired: false });
+    await handlerOf(endGitMutation)(owner, { threadId: "thread-1", mutationId: "second" });
+  });
+
+  it("does not switch branches under a subagent that shares the checkout", async () => {
+    const { owner, row } = await withTwoPullRequests();
+    await owner.db.insert("threads", {
+      ...thread("child", "first"),
+      subagent: { parentThreadId: "thread-1", machineThreadId: "thread-1", path: "1", prompt: "x", placement: "shared", startedAt: 1 },
+      run: { status: "running", runId: "run-child", assistantMessageId: "c" },
+    });
+    expect(await handlerOf(beginGitMutation)(owner, { threadId: "thread-1", mutationId: "m", action: "pull", requireIdle: true }))
+      .toEqual({ acquired: false, activeAction: undefined });
+    expect(row("thread-1").gitLease).toBeUndefined();
+  });
+
+  it("follows GitHub when a pull request closes or reopens, even with autopilot off", async () => {
+    const { owner, server, row, more } = await withTwoPullRequests();
+    await toggled(owner, { threadId: "thread-1", pullRequestKey: KEY_8, enabled: false });
+    const change = (number: number, state: "open" | "closed") => handlerOf(recordPullRequestState)(server, { repository: "Acme/App", number, state });
+    await change(8, "closed");
+    await change(7, "closed");
+    expect(more()[0]).toMatchObject({ state: "closed" });
+    expect(row("thread-1")).toMatchObject({ pullRequest: { state: "closed" }, morePullRequests: { open: 0 } });
+    await change(8, "open");
+    expect(row("thread-1")).toMatchObject({ morePullRequests: { open: 1 } });
+    await expect(handlerOf(recordPullRequestState)(owner, { repository: "acme/app", number: 8, state: "closed" })).rejects.toThrow();
+  });
+
+  it("lists the merged heads of every pull request, so their commits do not count as unpushed", async () => {
+    const { owner, row, more } = await withTwoPullRequests();
+    row("thread-1").pullRequest = { number: 7, url: "u7", branch: "first", state: "merged", mergedSha: "a1" };
+    Object.assign(more()[0]!, { state: "merged", mergedSha: "b1" });
+    expect(await handlerOf(mergedHeadsInternal)(owner, { threadId: "thread-1" })).toEqual(["a1", "b1"]);
+  });
+
+  it("still hands back another pull request's wake when the user stops an automatic run", async () => {
+    const { owner, row, more } = await withTwoPullRequests();
+    row("thread-1").run = { status: "running", runId: "run-1", assistantMessageId: "a" };
+    row("thread-1").autopilot = { ...row("thread-1").autopilot as object, pendingWake: true, automaticAssistantMessageId: "a" };
+    more()[0]!.autopilot = { ...more()[0]!.autopilot as object, pendingWake: true };
+    await owner.db.insert("messages", { threadId: "thread-1", projectId: "project-1", authorId: "owner", messageId: "a", role: "assistant", agentPersistenceTokenHash: "hash" });
+    const done = await finished(owner, { threadId: "thread-1", assistantMessageId: "a", tokenHash: "hash", runId: "run-1", outcome: "cancelled" }) as RunFinishedFromAgent;
+    expect(done.autopilot).toMatchObject({ pullRequestKey: KEY_8, automatic: false });
+    expect(done.autopilot).not.toHaveProperty("alsoWaiting");
   });
 
   it("hands back every pull request that waited for the run", async () => {

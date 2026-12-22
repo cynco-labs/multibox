@@ -41,8 +41,8 @@ import {
   hasOpenPullRequest,
   isOwnBranch,
   linkPullRequest,
-  markPullRequestMerged,
-  morePullRequestsOf,
+  markPullRequestState,
+  mergedHeads,
   otherAutopilots,
 } from "./lib/threadPullRequests";
 import { currentIdentity, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler, withMutationCtx } from "./lib/functions";
@@ -153,6 +153,12 @@ const threadsOnPullRequest = Effect.fnUntraced(function* (authorId: string, proj
     ...discoveredMatches.filter((thread) => thread.pullRequest === undefined),
     ...moreMatches,
   ].filter((thread, index, all) => all.findIndex(({ _id }) => _id === thread._id) === index);
+});
+
+const machineInUse = Effect.fnUntraced(function* (thread: Doc<"threads">, now: number) {
+  if (isThreadBusy(thread, now)) return true;
+  if ((yield* listOwnedSideThreads(thread)).some((side) => isThreadBusy(side, now))) return true;
+  return (yield* subagentDescendants(thread)).some((subagent) => machineOwnerId(subagent) === thread.threadId && isThreadBusy(subagent, now));
 });
 
 const hasMessages = Effect.fnUntraced(function* (threadId: string) {
@@ -616,10 +622,8 @@ export const claimThreadMachineDeletionInternal = internalMutation({
     const thread = yield* machineThreadRow(args.threadId);
     const now = yield* Clock.currentTimeMillis;
     if (!thread || thread.sandboxId !== args.sandboxId || thread.worktreeStatus !== args.worktreeStatus
-      || isThreadBusy(thread, now)
       || isGitLeaseActive(thread, now)
-      || (yield* listOwnedSideThreads(thread)).some((side) => isThreadBusy(side, now))
-      || (yield* subagentDescendants(thread)).some((subagent) => machineOwnerId(subagent) === thread.threadId && isThreadBusy(subagent, now))
+      || (yield* machineInUse(thread, now))
       || (thread.worktreeStatus === "provisioning" && now - (thread.worktreeUpdatedAt ?? 0) < WORKTREE_PROVISION_LEASE_MS)
       || (thread.sandboxDeletionClaim && thread.sandboxDeletionClaim.expiresAt > now)) return false;
     yield* dbWrite((db) => db.patch(thread._id, {
@@ -702,26 +706,51 @@ export const listIdleThreadMachinesInternal = internalQuery({
   })),
 });
 
+export const mergedHeadsInternal = internalQuery({
+  args: { threadId: v.string() },
+  returns: v.array(v.string()),
+  handler: (ctx, args) => runQueryHandler(ctx, Effect.gen(function* () {
+    const thread = yield* machineThreadRow(args.threadId);
+    return thread ? yield* mergedHeads(thread) : [];
+  })),
+});
+
+const threadsOnRepositoryPullRequest = Effect.fnUntraced(function* (repository: string, number: number) {
+  const projects = yield* dbRead((db) => db
+    .query("projects")
+    .withIndex("by_repo", (q) => q.eq("repoFullName", repository.toLowerCase()))
+    .collect());
+  return (yield* Effect.forEach(projects, (project) =>
+    threadsOnPullRequest(project.authorId, project.projectId, number), { concurrency: "unbounded" })).flat();
+});
+
+export const recordPullRequestState = mutation({
+  args: { repository: v.string(), number: v.number(), state: v.union(v.literal("open"), v.literal("closed")) },
+  returns: v.null(),
+  handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
+    yield* requireServer;
+    for (const thread of yield* threadsOnRepositoryPullRequest(args.repository, args.number)) {
+      yield* markPullRequestState(thread, args.number, { state: args.state });
+    }
+    return null;
+  })),
+});
+
 export const deleteMergedPullRequestMachines = mutation({
   args: { repository: v.string(), number: v.number(), headSha: v.string(), mergedAt: v.number() },
   returns: v.null(),
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     yield* requireServer;
     const { repository, number, headSha, mergedAt } = args;
-    const projects = yield* dbRead((db) => db
-      .query("projects")
-      .withIndex("by_repo", (q) => q.eq("repoFullName", repository.toLowerCase()))
-      .collect());
-    const threads = (yield* Effect.forEach(projects, (project) =>
-      threadsOnPullRequest(project.authorId, project.projectId, number), { concurrency: "unbounded" })).flat();
+    const threads = yield* threadsOnRepositoryPullRequest(repository, number);
     const retryUntil = (yield* Clock.currentTimeMillis) + MERGED_MACHINE_RETRY_MS;
     for (const matched of threads) {
-      yield* markPullRequestMerged(matched, number, headSha);
+      yield* markPullRequestState(matched, number, { state: "merged", mergedSha: headSha });
       const latest = yield* dbRead((db) => db.get(matched._id));
       if (!latest || hasOpenPullRequest(latest)) continue;
       const { authorId, projectId, threadId, sandboxId } = latest;
       if (!sandboxId || !hasOwnMachine(latest)) continue;
-      const mergedShas = [latest.pullRequest, ...yield* morePullRequestsOf(latest)].flatMap((merged) => merged?.mergedSha ?? []);
+      const mergedShas = yield* mergedHeads(latest);
       yield* withMutationCtx((ctx): Promise<unknown> => ctx.scheduler.runAfter(0, internal.threadMachineActions.deleteMergedThreadMachine, {
         authorId, projectId, threadId, sandboxId, headSha, mergedShas, mergedAt, retryUntil,
       }));
@@ -1560,7 +1589,7 @@ export const beginGitMutation = mutation({
     const thread = yield* requireOwnedThread(args.threadId);
     yield* requireThreadMachineAvailable(thread);
     const now = yield* Clock.currentTimeMillis;
-    if (args.requireIdle && [thread, ...yield* listOwnedSideThreads(thread)].some((candidate) => isThreadBusy(candidate, now))) {
+    if (args.requireIdle && (yield* machineInUse(thread, now))) {
       return { acquired: false as const, activeAction: undefined };
     }
     if (isGitLeaseActive(thread, now)) {
@@ -1632,7 +1661,7 @@ export const beginGitOperation = mutation({
     yield* requireThreadMachineAvailable(thread);
 
     const now = yield* Clock.currentTimeMillis;
-    if (args.requireIdle && [thread, ...yield* listOwnedSideThreads(thread)].some((candidate) => isThreadBusy(candidate, now))) {
+    if (args.requireIdle && (yield* machineInUse(thread, now))) {
       return { acquired: false as const, reason: "busy" as const, activeAction: undefined, operation: null };
     }
     const existing = yield* dbRead((db) => db

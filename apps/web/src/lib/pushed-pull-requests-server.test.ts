@@ -57,7 +57,7 @@ describe("reading pushed branches", () => {
 });
 
 describe("linkPushedPullRequests", () => {
-  const run = (options: { unlinked: string[]; added?: boolean }) => Effect.gen(function* () {
+  const run = (options: { unlinked: string[]; added?: boolean; author?: string }) => Effect.gen(function* () {
     const calls: Array<[string, Record<string, unknown>]> = [];
     const call = (ref: FunctionReference<"query" | "mutation">, args: Record<string, unknown>) => Effect.sync(() => {
       const name = getFunctionName(ref);
@@ -67,14 +67,14 @@ describe("linkPushedPullRequests", () => {
       return { key: "acme/app#8", added: options.added ?? true };
     });
     const pullRequestForBranch = vi.fn((_token: unknown, _owner: string, _repo: string, branch: string) => Effect.succeed(
-      branch === "no-pr" ? undefined : { number: 8, htmlUrl: "u8", title: "Second" } as never));
+      branch === "no-pr" ? undefined : { number: 8, htmlUrl: "u8", title: "Second", user: options.author ?? "Ada" } as never));
     const trigger = vi.mocked(triggerAutopilotForPullRequest).mockReset().mockResolvedValue({} as never);
     yield* linkPushedPullRequests({ projectId: "project-1", threadId: "thread-1" }, [{ branch: "second", pushedAt: 5 }]).pipe(
       Effect.provide(Layer.mergeAll(
         Layer.succeed(ConvexServer, { query: call, mutation: call } as unknown as ConvexServer["Service"]),
         WorkOSSession.layerTest(Option.some({ user: { id: "owner" } as never, accessToken: Redacted.make("t"), sessionId: "s" })),
         Layer.mock(GithubAccount)({ oauthToken: () => Effect.succeed(Redacted.make("gh")) }),
-        Layer.mock(GithubApi)({ pullRequestForBranch }),
+        Layer.mock(GithubApi)({ pullRequestForBranch, userIdentity: () => Effect.succeed({ username: "ada", name: "Ada", email: "a@b.c" }) }),
       )),
       Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(new Request("https://multibox.test"))),
     );
@@ -86,6 +86,12 @@ describe("linkPushedPullRequests", () => {
     expect(calls.filter(([name]) => name === "threadPullRequests:link").map(([, args]) => args))
       .toEqual([{ threadId: "thread-1", number: 8, url: "u8", title: "Second", branch: "second", pushedAt: 5 }]);
     expect(trigger).toHaveBeenCalledExactlyOnceWith({ repository: "acme/app", number: 8 }, "linked-thread-1");
+  }));
+
+  it.effect("leaves a colleague's pull request alone when the agent only pushed to its branch", () => Effect.gen(function* () {
+    const { calls, trigger } = yield* run({ unlinked: ["second"], author: "grace" });
+    expect(calls.map(([name]) => name)).not.toContain("threadPullRequests:link");
+    expect(trigger).not.toHaveBeenCalled();
   }));
 
   it.effect("asks GitHub nothing when every branch is known, and does not restart a known pull request", () => Effect.gen(function* () {

@@ -460,16 +460,17 @@ export const readPullRequestContext = Effect.fn("readPullRequestContext")(functi
 
 export const switchBranch = Effect.fn("switchBranch")(function* (repo: SandboxRepo, options: {
   branch: string;
-  githubToken: Redacted.Redacted<string>;
+  githubToken?: Redacted.Redacted<string>;
 }) {
-  const { branch } = options;
+  const { branch, githubToken } = options;
   const inspected = yield* inspectRepo(repo);
   if (inspected.branch === branch) return;
   if (inspected.hasChanges) {
     return yield* new SandboxGitConflictError({ message: `Could not switch to ${branch}: ${inspected.branch || "the checkout"} has uncommitted changes.` });
   }
+  if (!githubToken) return yield* Effect.asVoid(repo.git(`switch -q ${shellQuote(branch)}`));
   const remote = `refs/remotes/origin/${branch}`;
-  yield* repo.withGitAuth(options.githubToken, (env) => repo.git(
+  yield* repo.withGitAuth(githubToken, (env) => repo.git(
     `fetch --no-tags origin ${shellQuote(`+refs/heads/${branch}:${remote}`)}`,
     { env },
   ));

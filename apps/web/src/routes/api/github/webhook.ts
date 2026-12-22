@@ -33,10 +33,11 @@ const receive = Effect.fn("githubWebhook")(function* (request: Request) {
   if (!deliveryId || !event) {
     return yield* new ApiError({ status: 400, code: "INVALID_DELIVERY", message: "Missing GitHub delivery headers." });
   }
-  const { source, pullRequests, commits, baseBranches, merged } = githubWebhookTargets(event, body);
+  const { source, pullRequests, commits, baseBranches, merged, stateChange } = githubWebhookTargets(event, body);
   if (source && (pullRequests.length > 0 || commits.length > 0 || baseBranches.length > 0 || merged)) {
     yield* ConvexServer.use((convex) => convex.mutation(api.rateLimits.consumeWebhook, { source })).pipe(asServer);
   }
+  if (stateChange) yield* ConvexServer.use((convex) => convex.mutation(api.threads.recordPullRequestState, stateChange)).pipe(asServer);
   yield* Effect.all([
     ...pullRequests.map((target) => triggerCall(() => triggerAutopilotForPullRequest(target, deliveryId))),
     ...commits.map((commit) => triggerCall(() => triggerAutopilotForCommit(commit, deliveryId))),
