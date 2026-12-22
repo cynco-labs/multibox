@@ -37,6 +37,7 @@ import {
   PromptInputTools,
   usePromptInputText,
 } from "#/components/ai-elements/prompt-input";
+import { ThreadInputRequest } from "#/components/thread/thread-input-request";
 import { type QueuedPrompt, ThreadQueuedMessages } from "#/components/thread/thread-queued-messages";
 import {
   PromptImageAttachments,
@@ -851,6 +852,8 @@ function ThreadChatComposerDock({
   onOpenSubagent?: OpenSubagent;
 }) {
   const composerDockRef = useComposerDockHeight();
+  const dismissInputRequest = useMutation(api.inputRequests.dismiss);
+  const inputRequest = thread?.inputRequest?.requestId === queue.answeredRequestId ? undefined : thread?.inputRequest;
 
   return (
     <div
@@ -872,6 +875,15 @@ function ThreadChatComposerDock({
         <PromptInputProvider>
           {subagents && subagents.length > 0 ? (
             <ThreadSubagentsPanel subagents={subagents} onOpen={onOpenSubagent} />
+          ) : null}
+          {inputRequest ? (
+            <ThreadInputRequest
+              key={inputRequest.requestId}
+              request={inputRequest}
+              disabled={disabled}
+              onAnswer={(text) => queue.sendAnswer(inputRequest.requestId, text)}
+              onDismiss={() => void dismissInputRequest({ threadId, requestId: inputRequest.requestId })}
+            />
           ) : null}
           <ThreadQueuedMessages
             queue={queue.prompts}

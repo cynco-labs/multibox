@@ -11,6 +11,12 @@ describe("tool rows for the agent's own tools", () => {
     expect(displayToolLabel("thread_read")).toBe("Read thread");
     expect(formatToolSummaryLine("thread_read", { messages: 5, skip: 0 })).toBe("");
   });
+
+  it("shows the questions the agent asked", () => {
+    expect(displayToolLabel("ask_user")).toBe("Asked you");
+    expect(formatToolSummaryLine("ask_user", { questions: [{ question: "Which\ndatabase?", options: [] }, { question: "Migrate now?" }] })).toBe("Which database? · Migrate now?");
+    expect(formatToolSummaryLine("ask_user", {})).toBe("");
+  });
 });
 
 describe("tool output guards", () => {

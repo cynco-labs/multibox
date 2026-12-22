@@ -94,6 +94,7 @@ export const takeDeliveredSteers = Effect.fnUntraced(function* (thread: Doc<"thr
     ...(thread.autopilot ? { autopilot: { ...thread.autopilot, automaticTurns: 0, needsUser: undefined } } : {}),
     ...(thread.pilot ? { pilot: { ...thread.pilot, automaticTurns: 0 } } : {}),
     ...(thread.subagentReportTurns ? { subagentReportTurns: 0 } : {}),
+    ...(thread.inputRequest ? { inputRequest: undefined } : {}),
   }));
   yield* resetAutomaticTurns(thread, yield* Clock.currentTimeMillis);
 });

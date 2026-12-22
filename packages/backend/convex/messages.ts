@@ -728,6 +728,7 @@ export const createTurn = mutation({
         ? { subagentReportTurns: reportTurns + 1 }
         : (fromUser || subagentMessage?.kind === "from_parent") && reportTurns > 0 ? { subagentReportTurns: 0 } : {}),
       ...(holdsLease ? { gitLease: undefined } : {}),
+      ...(fromUser || pilotMessage === "from_pilot" ? { inputRequest: undefined } : {}),
       run: { status: "queued", assistantMessageId: args.assistantMessageId, expiresAt: now + RUN_RESERVATION_MS },
       updatedAt: now,
       settledOverride: undefined,

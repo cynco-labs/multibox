@@ -1,4 +1,5 @@
 import {
+  ASK_USER_TOOL,
   type AgentTurn,
   buildConversation,
   cliInstructions,
@@ -461,6 +462,7 @@ const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTa
       userId: options.userId,
       organizationId: options.organizationId,
       sandboxId,
+      asksUser: !options.subagent && options.pilot?.role !== "crew",
       subagents: options.canStartSubagents ? { path: options.subagent?.path } : undefined,
       pilot: options.pilot?.role === "pilot" ? options.pilot : undefined,
       saveDrive,
@@ -498,6 +500,7 @@ const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTa
       conversation,
       context,
       tools,
+      finishAfter: [ASK_USER_TOOL],
       partial: stored.partial,
       steering: { waiting, claim },
       stopAt,

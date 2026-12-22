@@ -55,6 +55,28 @@ describe("startAgentLoop", () => {
     expect(yield* turn.usage).toMatchObject({ modelCalls: 3, inputTokens: 300, outputTokens: 60, cachedInputTokens: 120, contextTokens: 120 });
   }));
 
+  it.live("ends the turn after a finishing tool succeeds, and goes on when it fails", () => Effect.gen(function* () {
+    let calls = 0;
+    const askUser = tool({
+      inputSchema: jsonSchema<object>({ type: "object", properties: {} }),
+      execute: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error("Give two options.");
+        return "Asked.";
+      },
+    });
+    const model = scriptedModel(
+      { tool: "ask_user", id: "call-1", input: {} },
+      { tool: "ask_user", id: "call-2", input: {} },
+      { text: "Never reached." },
+    );
+    const turn = yield* start({ model: { model }, tools: { ask_user: askUser }, finishAfter: ["ask_user"] });
+
+    expect(yield* turn.end).toEqual({ status: "finished", reply: "" });
+    expect(model.doStreamCalls).toHaveLength(2);
+    expect(promptText(model, 1)).toContain("Give two options.");
+  }));
+
   it.live("streams the same message that it records", () => Effect.gen(function* () {
     const turn = yield* start({ model: { model: scriptedModel(echo("call-1", "one"), { text: "Done." }) }, tools: yield* tools });
     const read = yield* Effect.promise(async () => {

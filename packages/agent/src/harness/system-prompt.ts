@@ -13,6 +13,10 @@ const TOOLS: Record<string, readonly string[]> = {
   edit: ["Use edit to change files and write for new files or complete rewrites. Do not change files through sed or heredocs."],
   apply_patch: ["Use apply_patch to create, update and delete files, one file per call, with enough unchanged lines around each change to place it. Do not change files through sed or heredocs."],
   thread_read: ["Use thread_read for parts of this thread that are not in the conversation."],
+  ask_user: [
+    "Use ask_user when the work is blocked on a decision only the user can make, instead of ending your reply with a question. Look for the answer in the repository and this conversation first. Never use it to ask whether to continue.",
+    "ask_user ends your turn. Finish the work that does not depend on the answer first, and write what the user needs to know before you call it.",
+  ],
   subagent_draft: SUBAGENT_TOOL_GUIDELINES,
 };
 

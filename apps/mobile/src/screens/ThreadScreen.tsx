@@ -36,6 +36,7 @@ import { GitMenu } from "../components/git/GitMenu";
 import { GlassSurface } from "../components/GlassSurface";
 import type { MenuAnchor } from "../components/MenuSheet";
 import { ModelMenu, ReasoningMenu } from "../components/ModelMenu";
+import { InputRequestCard } from "../components/thread/InputRequestCard";
 import { QueuedMessages, type QueuedPrompt } from "../components/thread/QueuedMessages";
 import { ThreadMessage } from "../components/thread/ThreadMessage";
 import { useAppTheme } from "../hooks/useAppTheme";
@@ -267,6 +268,8 @@ export function ThreadScreen({ navigation, route }: Props) {
   const enqueuePrompt = useMutation(api.promptQueue.enqueue);
   const removeQueuedPrompt = useMutation(api.promptQueue.remove);
   const moveQueuedPromptToFront = useMutation(api.promptQueue.moveToFront);
+  const dismissInputRequest = useMutation(api.inputRequests.dismiss);
+  const [answeredRequestId, setAnsweredRequestId] = useState<string>();
   const convex = useConvex();
   const [prompt, setPrompt] = useState(() => route.params.initialPrompt ?? "");
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
@@ -845,6 +848,12 @@ export function ThreadScreen({ navigation, route }: Props) {
     });
   };
 
+  const answerInputRequest = async (requestId: string, text: string) => {
+    if (sending) return;
+    setAnsweredRequestId(requestId);
+    await submit({ text, files: [], images: [], first: true }, () => setAnsweredRequestId(undefined));
+  };
+
   const restoreToComposer = (queued: QueuedPrompt) => {
     const text = appendDiffPromptContexts(queued.text, queued.contexts);
     setPrompt((current) => [text, current].filter((part) => part.trim()).join("\n\n"));
@@ -973,6 +982,7 @@ export function ThreadScreen({ navigation, route }: Props) {
     hasReasoningOptions: reasoningOptions.length > 0,
     openReasoningMenu: setReasoningMenuAnchor,
   });
+  const inputRequest = thread.inputRequest?.requestId === answeredRequestId ? undefined : thread.inputRequest;
   const saveRename = () => {
     setRenameSaving(true);
     void updateTitle({ threadId, title: renameTitle.trim() })
@@ -1003,6 +1013,15 @@ export function ThreadScreen({ navigation, route }: Props) {
       />
 
       <View style={[styles.composerWrap, { backgroundColor: theme.screen }]}>
+        {inputRequest ? (
+          <InputRequestCard
+            disabled={!canChat || sending || stopping}
+            key={inputRequest.requestId}
+            onAnswer={(text) => void answerInputRequest(inputRequest.requestId, text)}
+            onDismiss={() => void dismissInputRequest({ threadId, requestId: inputRequest.requestId })}
+            request={inputRequest}
+          />
+        ) : null}
         <QueuedMessages
           disabled={sending || stopping}
           handingOff={handingOff}

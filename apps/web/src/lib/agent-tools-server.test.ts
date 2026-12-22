@@ -15,6 +15,7 @@ const context: TurnToolsContext = {
   projectId: "project-1",
   userId: "owner",
   sandboxId: "sandbox-1",
+  asksUser: true,
   subagents: {},
   saveDrive: Effect.succeed(true),
 };
@@ -24,6 +25,7 @@ describe("turnAgentTools", () => {
     const names = (tools: ReturnType<typeof turnAgentTools>) => tools.map((tool) => tool.name);
     expect(names(turnAgentTools(context))).toEqual([
       "thread_read",
+      "ask_user",
       "subagent_draft",
       "subagent_start",
       "subagent_message",
@@ -33,7 +35,7 @@ describe("turnAgentTools", () => {
       "subagent_diff",
       "subagent_open_pr",
     ]);
-    expect(names(turnAgentTools({ ...context, subagents: undefined }))).toEqual(["thread_read"]);
+    expect(names(turnAgentTools({ ...context, asksUser: false, subagents: undefined }))).toEqual(["thread_read"]);
     expect(names(turnAgentTools({ ...context, pilot: { name: "Pilot" } }))).toEqual(expect.arrayContaining([...CREW_TOOL_NAMES]));
   });
 
@@ -61,6 +63,27 @@ describe("turnAgentTools", () => {
     expect(await read({ threadId: "main-1" })).toContain("Fix the login bug");
     expect(await read({ threadId: "elsewhere" })).toContain("There is no thread elsewhere");
     expect(asked[0]).toEqual({ threadId: "thread-1", assistantMessageId: "assistant-1", persistenceToken: "token", targetThreadId: "main-1", limit: 5, skip: 2 });
+  });
+
+  it("asks the user with the turn's own grant, and fails when the turn is already over", async () => {
+    const asked: unknown[] = [];
+    let open = true;
+    const convex = Layer.succeed(AgentConvex, AgentConvex.of({
+      action: (_ref, args) => {
+        asked.push(args);
+        return Effect.succeed(open) as never;
+      },
+    }));
+    const askUser = turnAgentTools(context).find((tool) => tool.name === "ask_user")!;
+    const questions = [{ question: "Which database?", options: [{ label: "Postgres" }, { label: "SQLite" }] }];
+    const ask = (input: unknown) => Effect.runPromise(askUser.call(input).pipe(Effect.provide(convex)));
+
+    expect(await ask({ questions })).toContain("Your turn ends now");
+    expect(asked).toEqual([{ ...context.grant, questions }]);
+    open = false;
+    await expect(ask({ questions })).rejects.toThrow("The turn has ended");
+    await expect(ask({ questions: [{ question: "Go on?", options: [{ label: "Yes" }] }] })).rejects.toThrow();
+    expect(asked).toHaveLength(2);
   });
 
   it("says how to page back when older messages remain", () => {

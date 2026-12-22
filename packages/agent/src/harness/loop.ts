@@ -33,6 +33,7 @@ export interface AgentLoopOptions {
   readonly conversation: Conversation;
   readonly context?: string | undefined;
   readonly tools: ToolSet;
+  readonly finishAfter?: ReadonlyArray<string> | undefined;
   readonly partial?: readonly Part[] | undefined;
   readonly steering?: Steering | undefined;
   readonly stopAt?: number | undefined;
@@ -154,7 +155,7 @@ const keepPartialReply = Effect.fnUntraced(function* (loop: Loop, from: number, 
 });
 
 const requestReply = Effect.fnUntraced(function* (loop: Loop) {
-  const { model, instructions, tools, describeError } = loop.options;
+  const { model, instructions, tools, finishAfter = [], describeError } = loop.options;
   const { conversation } = yield* Ref.get(loop.state);
   const abortSignal = yield* Effect.abortSignal;
   const runSync = Effect.runSyncWith(yield* Effect.context<never>());
@@ -221,12 +222,14 @@ const requestReply = Effect.fnUntraced(function* (loop: Loop) {
     yield* loop.emit(step.close(cutOffCall));
     if (!(yield* keepPartialReply(loop, from, CUT_OFF_NOTE))) yield* remember(loop, [note(CUT_OFF_NOTE)]);
     yield* remember(loop, [], tokens);
-    return { finishReason, text, calledTools: false };
+    return { finishReason, text, calledTools: false, finished: false };
   }
   yield* loop.emit(step.close(droppedCall));
   const results = messages.filter((message) => message.role === "tool");
   yield* remember(loop, messages.length > 0 ? [{ kind: "step", messages }] : [], tokens > 0 ? tokens + estimateTokens(results) : 0);
-  return { finishReason, text, calledTools: results.length > 0 };
+  const finished = results.some(({ content }) => content.some((part) =>
+    part.type === "tool-result" && finishAfter.includes(part.toolName) && !part.output.type.startsWith("error")));
+  return { finishReason, text, calledTools: results.length > 0, finished };
 }, Effect.scoped);
 
 const compactNow = Effect.fnUntraced(function* (loop: Loop) {
@@ -284,13 +287,14 @@ const runLoop = Effect.fn("runAgentLoop")(function* (loop: Loop): Effect.fn.Retu
       })),
     );
     if (Option.isNone(answer)) return { status: "out-of-time", reply };
-    const { finishReason, text, calledTools } = answer.value;
+    const { finishReason, text, calledTools, finished } = answer.value;
     reply = closingReply(loop.recorder.parts) || text;
     if (finishReason === "content-filter") return yield* new ReplyStopped({ message: "The provider's content filter stopped the model's reply." });
     cutOffReplies = finishReason === "length" ? cutOffReplies + 1 : 0;
     if (cutOffReplies > MAX_CUT_OFF_REPLIES) {
       return yield* new ReplyStopped({ message: "The model's replies kept reaching its output limit before they finished. Send a message to continue." });
     }
+    if (finished) return { status: "finished", reply };
     const steered = yield* takeSteers(loop);
     if (cutOffReplies === 0 && !calledTools && !steered) return { status: "finished", reply };
   }

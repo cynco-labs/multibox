@@ -9,6 +9,7 @@ import { driveVersionActionValidator, repoSkillValidator } from "./lib/driveVali
 import { gitStatusInvalidationReasonValidator, threadGitStatusValidator } from "./lib/gitStatus";
 import { agentRunMetricValidator, pullRequestCiOutcomeValidator } from "./lib/modelScorecard";
 import { threadPullRequestValidator } from "./lib/githubPullRequest";
+import { inputRequestValidator } from "./lib/inputRequest";
 import {
   gitLeaseValidator,
   gitWorkflowActionValidator,
@@ -161,6 +162,7 @@ export default defineSchema({
     pinnedAt: v.optional(v.number()),
     unreadAt: v.optional(v.number()),
     alert: v.optional(threadAlertValidator),
+    inputRequest: v.optional(inputRequestValidator),
     snoozedUntil: v.optional(v.number()),
     settledOverride: v.optional(v.union(v.literal("settled"), v.literal("active"))),
     settledAt: v.optional(v.number()),
@@ -214,6 +216,7 @@ export default defineSchema({
     .index("by_author", ["authorId"])
     .index("by_author_top_level_updated", ["authorId", "parentThreadId", "subagent.parentThreadId", "updatedAt"])
     .index("by_author_snoozed", ["authorId", "snoozedUntil"])
+    .index("by_author_input_request", ["authorId", "inputRequest.askedAt"])
     .index("by_author_settled_override", ["authorId", "settledOverride"])
     .index("by_author_pilot", ["authorId", "pilot.face"])
     .index("by_author_project", ["authorId", "projectId"])
