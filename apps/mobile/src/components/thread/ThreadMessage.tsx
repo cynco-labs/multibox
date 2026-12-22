@@ -1,5 +1,6 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import { isAutopilotWakeMetadata } from "@kael/backend/convex/lib/autopilot";
+import { automationRunOf } from "@kael/shared/automation";
 import { waitWakeOf } from "@kael/shared/thread-wait";
 import {
   contextTokensFromUsage,
@@ -633,7 +634,8 @@ type MessageContent = ReturnType<typeof messageContent>;
 function UserMessage({ message, content }: { message: ThreadDisplayMessage; content: MessageContent }) {
   const theme = useAppTheme();
   const { textParts, images, files, timestamp, copyText } = content;
-  const openLink = isAutopilotWakeMetadata(message.metadata) ? confirmOpenExternalUrl : openExternalUrl;
+  const automation = automationRunOf(message.metadata);
+  const openLink = automation || isAutopilotWakeMetadata(message.metadata) ? confirmOpenExternalUrl : openExternalUrl;
   const userImageStyle = useMemo(
     () => [styles.userImage, { backgroundColor: theme.surface }],
     [theme.surface],
@@ -675,6 +677,9 @@ function UserMessage({ message, content }: { message: ThreadDisplayMessage; cont
         ) : null}
         {waitWakeOf(message.metadata) ? (
           <Text style={[styles.timestamp, { color: theme.faint }]}>Sent automatically when a wait ended</Text>
+        ) : null}
+        {automation ? (
+          <Text style={[styles.timestamp, { color: theme.faint }]}>{`Sent automatically by the automation ${automation.name}`.trim()}</Text>
         ) : null}
         {timestamp ? <Text style={[styles.timestamp, { color: theme.faint }]}>{timestamp}</Text> : null}
         {copyText ? (

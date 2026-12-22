@@ -17,7 +17,7 @@ export interface ThreadWake<E, R> {
   readonly text: string;
   readonly metadata: UIMessage["metadata"];
   readonly staleCode: string;
-  readonly undo: (messageId: string) => Effect.Effect<unknown, E, R>;
+  readonly undo: (messageId: string, failure: unknown) => Effect.Effect<unknown, E, R>;
   readonly retry?: (() => Promise<unknown>) | undefined;
   readonly failure: string;
 }
@@ -31,7 +31,7 @@ export const wakeThread = Effect.fn("wakeThread")(function* <E, R>(wake: ThreadW
   const { failure } = started;
   if (failure instanceof ApiError && (failure.code === "AGENT_RUN_ACTIVE" || failure.code === wake.staleCode)) return "skipped";
   yield* Effect.logWarning("A thread could not start an automatic turn", failure).pipe(Effect.annotateLogs({ wake: wake.name }));
-  yield* wake.undo(messageId);
+  yield* wake.undo(messageId, failure);
   const { retry } = wake;
   const rescheduled = retry !== undefined && (yield* Effect.tryPromise(retry).pipe(
     Effect.retry({ times: 2, schedule: Schedule.exponential("1 second") }),

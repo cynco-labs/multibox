@@ -90,7 +90,7 @@ Create a GitHub App that any account can install.
 
 ### Server signing key
 
-Pilots and pull request autopilot use this key to act as a thread's owner while the owner is away. Generate it once:
+Pilots, automations and pull request autopilot use this key to act as a thread's owner while the owner is away. Generate it once:
 
 ```bash
 node -e 'const {generateKeyPairSync}=require("crypto");const {privateKey,publicKey}=generateKeyPairSync("ec",{namedCurve:"P-256"});console.log(privateKey.export({type:"pkcs8",format:"pem"}).replace(/\n/g,"\\n"));console.log(JSON.stringify({keys:[{...publicKey.export({format:"jwk"}),alg:"ES256",use:"sig",kid:"multibox-server"}]}))'

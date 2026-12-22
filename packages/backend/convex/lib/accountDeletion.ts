@@ -82,6 +82,8 @@ const purgeProjects = Effect.fnUntraced(function* (authorId: string, budget: num
 
 const ACCOUNT_STEPS = [
   purgeMessages,
+  step((db, authorId, limit) => db.query("automations").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit)),
+  step((db, authorId, limit) => db.query("automationRuns").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit)),
   step((db, authorId, limit) => db.query("pushDevices").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit)),
   step((db, authorId, limit) => db.query("queuedPrompts").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit)),
   step((db, authorId, limit) => db.query("messageTexts").withIndex("by_author", (q) => q.eq("authorId", authorId)).take(limit)),

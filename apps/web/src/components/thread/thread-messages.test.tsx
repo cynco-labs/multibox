@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { automationRunMetadata } from "@kael/shared/automation";
 import type { UIMessage } from "ai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -16,6 +17,8 @@ vi.mock("@tanstack/react-router", () => ({
     <a href={`/project/${params.projectId}/thread/${params.threadId}`}>{children}</a>
   ),
 }));
+
+import { automationText } from "#/lib/automation-text";
 
 import { ThreadMessages } from "./thread-messages";
 
@@ -99,6 +102,19 @@ describe("ThreadMessages steering", () => {
   it("keeps the running reply after the message while the agent has said nothing more", () => {
     renderTurn([steered[0]!, { ...steered[1]!, parts: [...turn[1]!.parts.slice(0, 3), steer] }], "assistant-1");
     expect(shown().slice(-2)).toEqual(["steer-1", "assistant-1"]);
+  });
+});
+
+describe("ThreadMessages automation messages", () => {
+  it("names the automation and shows event text as plain data, never as markup", () => {
+    const text = automationText({
+      runId: "run-1", name: "First review", prompt: "Review it", summary: "Pull request #12 opened",
+      context: "Title: ![x](https://evil.test/a.png)\n```\n<img src=https://evil.test/b.png>",
+    });
+    renderTurn([{ id: "user-1", role: "user", metadata: automationRunMetadata({ automationId: "a1", runId: "run-1", name: "First review" }), parts: [{ type: "text", text }] }]);
+    expect(screen.getByText("Sent automatically by the automation First review")).toBeTruthy();
+    expect(document.body.textContent).toContain("![x](https://evil.test/a.png)");
+    expect(document.querySelector("img")).toBeNull();
   });
 });
 

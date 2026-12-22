@@ -13,6 +13,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import {
   ArrowLeft,
   Chain,
+  Clock,
   Contrast,
   Drive,
   Folder,
@@ -45,6 +46,7 @@ import {
 } from "@kael/backend/convex/lib/userPreferences";
 
 import { SettingsAppearance } from "./settings-appearance";
+import { SettingsAutomations } from "./settings-automations";
 import { SettingsDrive } from "./settings-drive";
 import { SettingsGit } from "./settings-git";
 import { DEFAULT_SETTINGS_TAB, type SettingsTab } from "./settings-tab";
@@ -128,6 +130,14 @@ const SETTINGS_TABS = [
     description: "Instructions, skills, and files every thread in a scope can use, outside Git.",
     keywords: "drive storage files skills instructions agents.md upload history",
     icon: Drive,
+  },
+  {
+    id: "automations",
+    label: "Automations",
+    group: "Agents",
+    description: "Prompts that Kael runs on a schedule, on GitHub events, or when a webhook is called.",
+    keywords: "automation schedule cron recurring daily weekly webhook trigger github push pull request event run history",
+    icon: Clock,
   },
   {
     id: "projects",
@@ -429,6 +439,7 @@ function SettingsPanel({ activeTab }: { activeTab: SettingsTab }) {
   if (activeTab === "models") return <ModelSettings />;
   if (activeTab === "sandboxes") return <SandboxSettings />;
   if (activeTab === "mcp") return <SettingsMcp />;
+  if (activeTab === "automations") return <SettingsAutomations />;
   if (activeTab === "git") return <SettingsGit />;
   return <SettingsDrive />;
 }

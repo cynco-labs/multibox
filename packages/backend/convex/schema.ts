@@ -3,6 +3,7 @@ import { v } from "convex/values";
 
 import { lastRunValidator, messageRoleValidator, threadRunValidator } from "./lib/agentRun";
 import { threadAlertValidator } from "./lib/alerts";
+import { automationRunValidator, automationValidator } from "./lib/automation";
 import { autopilotStateValidator, runOutcomeValidator } from "./lib/autopilot";
 import { pilotStateValidator } from "./lib/pilot";
 import { driveVersionActionValidator, repoSkillValidator } from "./lib/driveValidators";
@@ -210,6 +211,7 @@ export default defineSchema({
     crewReportAt: v.optional(v.number()),
     subagent: v.optional(subagentStateValidator),
     subagentReportTurns: v.optional(v.number()),
+    automationId: v.optional(v.string()),
   })
     .index("by_thread_id", ["threadId"])
     .index("by_parent", ["parentThreadId"])
@@ -309,6 +311,21 @@ export default defineSchema({
     .index("by_thread_position", ["threadId", "position"])
     .index("by_project", ["projectId"])
     .index("by_author", ["authorId"]),
+
+  automations: defineTable(automationValidator)
+    .index("by_automation_id", ["automationId"])
+    .index("by_author", ["authorId"])
+    .index("by_project", ["projectId"])
+    .index("by_next_run", ["nextRunAt"])
+    .index("by_github_key", ["githubKey"]),
+
+  automationRuns: defineTable(automationRunValidator)
+    .index("by_run_id", ["runId"])
+    .index("by_firing", ["automationId", "firingKey"])
+    .index("by_automation_created", ["automationId", "createdAt"])
+    .index("by_retry", ["retryAt"])
+    .index("by_author", ["authorId"])
+    .index("by_project", ["projectId"]),
 
   pushDevices: defineTable({
     authorId: v.string(),

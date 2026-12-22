@@ -8,6 +8,7 @@ import { parsePullRequestKey } from "@kael/backend/convex/lib/autopilot";
 import { type AgentProvider, isModelProvider } from "@kael/backend/convex/lib/projectSettings";
 import { machineOwnerId } from "@kael/backend/convex/lib/subagent";
 import { type AgentHarness, HARNESS_LABELS, selectAgentHarness, signsInFromSandbox } from "@kael/shared/agent-harnesses";
+import { AUTOMATION_RUN_STALE } from "@kael/shared/automation";
 import { r2KeyOf, stripKaelMetadata } from "@kael/shared/prompt-file-part";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
 import type { UIMessage } from "ai";
@@ -63,6 +64,7 @@ const TurnConflictData = Schema.Struct({
     "PILOT_WAKE_STALE",
     "SUBAGENT_WAKE_STALE",
     "WAIT_WAKE_STALE",
+    AUTOMATION_RUN_STALE,
     "THREAD_MACHINE_DELETING",
     "QUEUED_PROMPT_GONE",
   ]),
@@ -75,6 +77,7 @@ const turnConflictMessages = {
   PILOT_WAKE_STALE: "The Pilot no longer takes crew reports.",
   SUBAGENT_WAKE_STALE: "This thread has taken as many subagent reports as it can without a message from the user.",
   WAIT_WAKE_STALE: "The thread no longer waits for this.",
+  [AUTOMATION_RUN_STALE]: "This automation run already started or was called off.",
   THREAD_MACHINE_DELETING: "This thread's machine is being deleted.",
   QUEUED_PROMPT_GONE: "This queued message was already sent or discarded.",
 };

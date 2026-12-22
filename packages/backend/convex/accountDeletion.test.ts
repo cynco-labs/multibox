@@ -33,6 +33,8 @@ function accountRows(author: string) {
     ],
     messageTexts: [{ ...owner, threadId, messageId: `${author}-user`, text: "Fix it" }],
     queuedPrompts: [{ ...owner, threadId, promptId: `${author}-queued`, text: "Next", files: [], contexts: [], position: 1, createdAt: 1 }],
+    automations: [{ ...owner, automationId: `${author}-automation`, name: "Triage", prompt: "Look", enabled: true }],
+    automationRuns: [{ ...owner, automationId: `${author}-automation`, runId: `${author}-run`, status: "started" }],
     pushDevices: [{ authorId: author, token: `ExponentPushToken[${author}]`, updatedAt: 1 }],
     issuedUploads: [{ authorId: author, kind: "drive", key: `drive/${author}/issued`, createdAt: 1 }],
     uploadedImages: [{ authorId: author, key: `${author}-wallpaper` }, { authorId: author, key: `${author}-image` }],

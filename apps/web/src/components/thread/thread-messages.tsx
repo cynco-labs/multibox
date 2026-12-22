@@ -1,5 +1,6 @@
 import type { GitChangedFile } from "@kael/backend/convex/lib/gitStatus";
 import { isAutopilotWakeMetadata } from "@kael/backend/convex/lib/autopilot";
+import { automationRunOf } from "@kael/shared/automation";
 import { waitWakeOf } from "@kael/shared/thread-wait";
 import { pilotMessageOf } from "@kael/shared/pilot";
 import { subagentLabel, subagentMessageOf } from "@kael/shared/subagent";
@@ -444,6 +445,7 @@ export function ThreadMessages({
       }
   
       const isUser = message.role === "user";
+      const automation = isUser ? automationRunOf(message.metadata) : undefined;
       const pilotMessage = isUser ? pilotMessageOf(message.metadata) : undefined;
       const crewReport = pilotMessage?.kind === "crew_report" && pilotMessage.reports.length > 0 ? pilotMessage.reports : undefined;
       const subagentMessage = isUser ? subagentMessageOf(message.metadata) : undefined;
@@ -656,6 +658,9 @@ export function ThreadMessages({
                 ) : null}
                 {isUser && waitWakeOf(message.metadata) ? (
                   <p className="text-[11px] text-muted-foreground">Sent automatically when a wait ended</p>
+                ) : null}
+                {automation ? (
+                  <p className="text-[11px] text-muted-foreground">{`Sent automatically by the automation ${automation.name}`.trim()}</p>
                 ) : null}
                 {isUser && pilotMessage && !crewReport ? (
                   <p className="text-[11px] text-muted-foreground">

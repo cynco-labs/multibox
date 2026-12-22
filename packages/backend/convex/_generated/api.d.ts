@@ -11,6 +11,7 @@
 import type * as accountDeletion from "../accountDeletion.js";
 import type * as accountDeletionActions from "../accountDeletionActions.js";
 import type * as agentMetrics from "../agentMetrics.js";
+import type * as automations from "../automations.js";
 import type * as autopilot from "../autopilot.js";
 import type * as boatAccounts from "../boatAccounts.js";
 import type * as crons from "../crons.js";
@@ -27,6 +28,7 @@ import type * as lib_agentRun from "../lib/agentRun.js";
 import type * as lib_alerts from "../lib/alerts.js";
 import type * as lib_assistantPieces from "../lib/assistantPieces.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_automation from "../lib/automation.js";
 import type * as lib_autopilot from "../lib/autopilot.js";
 import type * as lib_boatAccount from "../lib/boatAccount.js";
 import type * as lib_boatOAuth from "../lib/boatOAuth.js";
@@ -112,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   accountDeletion: typeof accountDeletion;
   accountDeletionActions: typeof accountDeletionActions;
   agentMetrics: typeof agentMetrics;
+  automations: typeof automations;
   autopilot: typeof autopilot;
   boatAccounts: typeof boatAccounts;
   crons: typeof crons;
@@ -128,6 +131,7 @@ declare const fullApi: ApiFromModules<{
   "lib/alerts": typeof lib_alerts;
   "lib/assistantPieces": typeof lib_assistantPieces;
   "lib/auth": typeof lib_auth;
+  "lib/automation": typeof lib_automation;
   "lib/autopilot": typeof lib_autopilot;
   "lib/boatAccount": typeof lib_boatAccount;
   "lib/boatOAuth": typeof lib_boatOAuth;

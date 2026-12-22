@@ -1,4 +1,5 @@
 import { replaySuffix } from "@kael/agent/conversation";
+import { AUTOMATION_RUN_STALE, automationRunOf } from "@kael/shared/automation";
 import { pilotMessageOf } from "@kael/shared/pilot";
 import { MAX_SUBAGENT_REPORT_TURNS, subagentMessageOf } from "@kael/shared/subagent";
 import { activeRun, isThreadBusy } from "@kael/shared/thread-run";
@@ -28,6 +29,7 @@ import {
 } from "./lib/agentPersistence";
 import { recordAgentRunMetrics } from "./lib/agentMetrics";
 import { assistantPieceObjectKey, assistantPieceObjectKeys, planAssistantSave } from "./lib/assistantPieces";
+import { claimAutomationRun, pendingAutomationRun } from "./lib/automation";
 import { crewMemberActive, crewOf, MAX_CREW_THREADS, pilotPaused } from "./lib/pilot";
 import { machineThread } from "./lib/agentRun";
 import { findOwnedProject, findOwnedThread, requireOwnedProject, requireOwnedThread } from "./lib/auth";
@@ -684,7 +686,11 @@ export const createTurn = mutation({
     if (waitIds && !dueWaits(thread, now).some(({ waitId }) => waitIds.includes(waitId))) {
       return yield* new ClientError({ code: "WAIT_WAKE_STALE" });
     }
-    const fromUser = !automatic && !pilotMessage && !subagentMessage && !waitWake;
+    const automation = automationRunOf(args.userMessage.metadata);
+    const automationRun = automation ? yield* pendingAutomationRun(automation.runId, thread) : null;
+    if (automation && !automationRun) return yield* new ClientError({ code: AUTOMATION_RUN_STALE });
+    const fromUser = !automatic && !pilotMessage && !subagentMessage && !waitWake && !automation;
+    const newTask = fromUser || automation !== undefined;
     if (pilotMessage === "from_pilot" && thread.pilotThreadId && isThreadSettled(thread, now)) {
       const crew = yield* crewOf({ threadId: thread.pilotThreadId, authorId });
       if (crew.filter((member) => crewMemberActive(member, now)).length >= MAX_CREW_THREADS) {
@@ -696,6 +702,7 @@ export const createTurn = mutation({
     }
     yield* consumeRateLimit("agentTurn", authorId);
     if (queued) yield* dbWrite((db) => db.delete(queued._id));
+    if (automationRun) yield* claimAutomationRun(automationRun, args.userMessage.messageId);
     if (fromUser) {
       yield* indexMessageText({ ...args, authorId, messageId: args.userMessage.messageId }, searchableText(args.userMessage.parts));
     }
@@ -733,12 +740,12 @@ export const createTurn = mutation({
         : {}),
       ...(subagentReports
         ? { subagentReportTurns: reportTurns + 1 }
-        : (fromUser || subagentMessage?.kind === "from_parent") && reportTurns > 0 ? { subagentReportTurns: 0 } : {}),
+        : (newTask || subagentMessage?.kind === "from_parent") && reportTurns > 0 ? { subagentReportTurns: 0 } : {}),
       ...(holdsLease ? { gitLease: undefined } : {}),
       ...(fromUser || pilotMessage === "from_pilot" ? { inputRequest: undefined } : {}),
       ...(waitIds
         ? { waiting: withoutWaits(thread.waiting, waitIds), waitTurns: (thread.waitTurns ?? 0) + 1 }
-        : fromUser && thread.waitTurns ? { waitTurns: 0 } : {}),
+        : newTask && thread.waitTurns ? { waitTurns: 0 } : {}),
       run: { status: "queued", assistantMessageId: args.assistantMessageId, expiresAt: now + RUN_RESERVATION_MS },
       updatedAt: now,
       settledOverride: undefined,
@@ -981,7 +988,7 @@ export const backfillTextsInternal = internalMutation({
       .paginate({ cursor: args.cursor ?? null, numItems: TEXT_BACKFILL_BATCH }));
     yield* Effect.forEach(page, Effect.fnUntraced(function* (message) {
       const written = message.role === "assistant"
-        || (message.role === "user" && !pilotMessageOf(message.metadata) && !subagentMessageOf(message.metadata) && !waitWakeOf(message.metadata));
+        || (message.role === "user" && !pilotMessageOf(message.metadata) && !subagentMessageOf(message.metadata) && !waitWakeOf(message.metadata) && !automationRunOf(message.metadata));
       if (!written || message.partsOwner || (yield* indexedText(message))) return;
       yield* indexMessageText(message, searchableText(message.parts));
     }), { discard: true });

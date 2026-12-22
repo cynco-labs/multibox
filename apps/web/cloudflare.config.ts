@@ -40,6 +40,7 @@ export default defineConfig(({ mode }) => {
       env: {
         ...Object.fromEntries(declared.map((name) => [name, bindings.secret()])),
         MOBILE_AUTH_RATE_LIMITER: bindings.rateLimit({ namespace: "1001", simple: { limit: 120, period: 60 } }),
+        AUTOMATION_WEBHOOK_RATE_LIMITER: bindings.rateLimit({ namespace: "1002", simple: { limit: 120, period: 60 } }),
       },
     },
   };

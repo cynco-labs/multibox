@@ -17,6 +17,7 @@ export const RATE_LIMITS = {
   harnessConnect: { kind: "token bucket", rate: 60, period: HOUR, capacity: 20 },
   mcpServer: { kind: "token bucket", rate: 120, period: HOUR, capacity: 40 },
   githubWebhook: { kind: "token bucket", rate: 3_600, period: HOUR, capacity: 600 },
+  automationWebhook: { kind: "token bucket", rate: 120, period: HOUR, capacity: 30 },
 } satisfies Record<string, RateLimitConfig>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
@@ -32,6 +33,7 @@ const ACTIVITIES: Record<RateLimitName, string> = {
   harnessConnect: "model connection changes",
   mcpServer: "MCP server changes and tests",
   githubWebhook: "GitHub webhook deliveries",
+  automationWebhook: "webhook calls to this automation",
 };
 
 const rateLimiter = new RateLimiter(components.rateLimiter, RATE_LIMITS);
@@ -52,7 +54,8 @@ export const consumeRateLimit = Effect.fnUntraced(function* (name: RateLimitName
 
 const isRateLimitName = (name: string): name is RateLimitName => name in RATE_LIMITS;
 
-export const USER_RATE_LIMITS = Object.keys(RATE_LIMITS).filter(isRateLimitName).filter((name) => name !== "githubWebhook");
+export const USER_RATE_LIMITS = Object.keys(RATE_LIMITS).filter(isRateLimitName)
+  .filter((name) => name !== "githubWebhook" && name !== "automationWebhook");
 
 export const resetUserRateLimits = Effect.fnUntraced(function* (key: string) {
   yield* Effect.forEach(USER_RATE_LIMITS, (name) => withMutationCtx((ctx) => rateLimiter.reset(ctx, name, { key })), { discard: true });
