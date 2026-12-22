@@ -5,7 +5,7 @@ import {
   selectAgentReasoningEffort,
   type AgentModelOption,
 } from "@kael/backend/convex/lib/agentModels";
-import { storedAgentHarness, storedAgentProvider, storedReasoningEffort, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import { isModelProvider, storedAgentHarness, storedAgentProvider, storedReasoningEffort, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { type AgentHarness, selectAgentHarness } from "@kael/shared/agent-harnesses";
 import { useMutation } from "convex/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -19,15 +19,18 @@ export function useThreadModelSelection({
   initialModel,
   initialReasoningEffort,
   initialHarness,
+  kaelOnly,
 }: {
   threadId: string;
   initialProvider?: string;
   initialModel?: string;
   initialReasoningEffort?: string;
   initialHarness?: string;
+  kaelOnly: boolean;
 }) {
   const savedProvider = storedAgentProvider(initialProvider);
-  const { modelOptions, modelsLoaded } = useModelProviders(true);
+  const { modelOptions: allModels, modelsLoaded } = useModelProviders(true);
+  const modelOptions = useMemo(() => kaelOnly ? allModels.filter(({ provider }) => isModelProvider(provider)) : allModels, [allModels, kaelOnly]);
   const [selectedModelChoice, setSelectedModelChoice] = useState<string | undefined>(() =>
     savedProvider && initialModel ? agentModelKey({ provider: savedProvider, modelId: initialModel }) : undefined,
   );

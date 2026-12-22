@@ -97,6 +97,47 @@ describe("Grok events", () => {
   });
 });
 
+describe("Amp events", () => {
+  const assistant = (id: string, content: object[], usage?: object) => ({
+    type: "assistant", session_id: "T-1", parent_tool_use_id: null, message: { id, role: "assistant", content, ...(usage ? { usage } : {}) },
+  });
+  const result = (id: string, content: string, isError = false) => ({
+    type: "user", session_id: "T-1", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] },
+  });
+
+  it("records whole messages, its own tools and each message's tokens once", () => {
+    const spent = { input_tokens: 10, cache_read_input_tokens: 5, cache_creation_input_tokens: 2, output_tokens: 7 };
+    const { parts, usage, transcript } = replay(claudeEvents(), [
+      { type: "system", subtype: "init", session_id: "T-1", cwd: "/work", tools: [], mcp_servers: [] },
+      assistant("m1", [{ type: "thinking", thinking: "Hm" }, { type: "tool_use", id: "t1", name: "shell_command", input: { command: "exit 2" } }], spent),
+      assistant("m1", [{ type: "tool_use", id: "t2", name: "create_file", input: { path: "/work/a.txt", content: "hi" } }], spent),
+      result("t1", JSON.stringify({ output: "boom", exitCode: 2 })),
+      result("t2", "Created"),
+      assistant("m2", [{ type: "tool_use", id: "t3", name: "edit_file", input: { path: "/work/a.txt", old_str: "hi", new_str: "hello" } }], spent),
+      result("t3", "No match", true),
+      assistant("m3", [{ type: "text", text: "All done." }], spent),
+      { type: "result", subtype: "success", is_error: false, result: "All done.", session_id: "T-1" },
+    ]);
+    expect(parts).toMatchObject([
+      { type: "step-start" },
+      { type: "reasoning", text: "Hm" },
+      { type: "tool-bash", input: { command: "exit 2" }, output: { ok: false, text: "boom" } },
+      { type: "tool-write", input: { path: "a.txt", content: "hi" }, output: { ok: true } },
+      { type: "step-start" },
+      { type: "tool-edit", input: { path: "a.txt", edits: [{ oldText: "hi", newText: "hello" }] }, output: { ok: false } },
+      { type: "step-start" },
+      { type: "text", text: "All done." },
+    ]);
+    expect(usage).toMatchObject({ inputTokens: 51, cachedInputTokens: 15, cacheWriteTokens: 6, outputTokens: 21 });
+    expect(transcript.sessionId).toBe("T-1");
+  });
+
+  it("reports the error Amp ends with", () => {
+    const { transcript } = replay(claudeEvents(), [{ type: "result", subtype: "error_during_execution", is_error: true, error: "Out of credits" }]);
+    expect(transcript.failure).toBe("Out of credits");
+  });
+});
+
 const codexTurn = [
   { type: "thread.started", thread_id: "thread-1" },
   { type: "turn.started" },

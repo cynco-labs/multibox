@@ -8,7 +8,7 @@ import type { AgentTurn, LoopEnd } from "../loop";
 import type { ToolFailed } from "../machine-tool";
 import { addModelUsage, emptyUsage, type HarnessModel, type LoopUsage } from "../model";
 import { TurnRecorder } from "../record";
-import { CLI_DEFINITIONS, type CliModel, type ModelProxy } from "./definitions";
+import { CLI_DEFINITIONS, type CliModel, type ModelEndpoint } from "./definitions";
 import { CLI_ROOT, type CliExit, cliPaths, type CliPaths, type CliUnavailable, followCli, inspectCli, installCli, launchCli, saveCliSession, stopCli } from "./process";
 import { CliTranscript, parseCliLine } from "./transcript";
 
@@ -16,7 +16,7 @@ export interface CliTurnOptions {
   readonly session: SandboxSession;
   readonly harness: CliHarness;
   readonly model: CliModel;
-  readonly proxy: ModelProxy;
+  readonly endpoint: ModelEndpoint;
   readonly instructions: string;
   readonly request: string;
   readonly history: string | undefined;
@@ -43,10 +43,12 @@ function asArgument(text: string) {
   return bytes.length <= MAX_ARGUMENT_BYTES ? text : `${bytes.subarray(0, MAX_ARGUMENT_BYTES).toString("utf8")}\n[cut]`;
 }
 
-export function cliPrompt(request: string, history: string | undefined) {
-  return history
-    ? `The conversation in this thread so far, which you have not seen:\n<conversation>\n${history}\n</conversation>\n\n${request}`
-    : request;
+export function cliPrompt(request: string, history?: string, instructions?: string) {
+  return [
+    ...(instructions ? [`<instructions>\n${instructions}\n</instructions>`] : []),
+    ...(history ? [`The conversation in this thread so far, which you have not seen:\n<conversation>\n${history}\n</conversation>`] : []),
+    request,
+  ].join("\n\n");
 }
 
 function exitMessage(label: string, { code, stderr }: CliExit) {
@@ -76,13 +78,15 @@ const prepareCli = Effect.fnUntraced(function* ({ options, paths }: CliRun, rest
     : definition.namesSessions ? { id: yield* Effect.sync(() => crypto.randomUUID()), resumed: false } : undefined;
   const launch = definition.launch({
     model: options.model,
-    proxy: options.proxy,
+    endpoint: options.endpoint,
     workDir: session.workDir,
     runDir: paths.run,
     instructions: asArgument(options.instructions),
     session: cliSession,
   });
-  const prompt = cliPrompt(options.request, earlier ? undefined : options.history);
+  const prompt = earlier
+    ? options.request
+    : cliPrompt(options.request, options.history, definition.takesInstructions ? undefined : options.instructions);
   yield* launchCli(session, paths, launch, { prompt, instructions: options.instructions }, restart);
   return { resumed: earlier !== undefined, baseline: earlier?.totals };
 });
@@ -92,7 +96,7 @@ const meterCli = Effect.fnUntraced(function* ({ options, usage }: CliRun, taken:
     yield* Ref.update(usage, (total) => ({
       ...addModelUsage(total, spent),
       modelCalls: total.modelCalls + 1,
-      contextTokens: options.harness === "codex" ? 0 : (spent.inputTokens ?? 0) + (spent.outputTokens ?? 0),
+      contextTokens: CLI_DEFINITIONS[options.harness].reportsContext ? (spent.inputTokens ?? 0) + (spent.outputTokens ?? 0) : 0,
     }));
     if (options.onUsage) yield* options.onUsage(spent);
   }

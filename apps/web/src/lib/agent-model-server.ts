@@ -8,7 +8,7 @@ import { createOpenAI, type OpenAILanguageModelResponsesOptions } from "@ai-sdk/
 import { createXai } from "@ai-sdk/xai";
 import type { HarnessModel } from "@kael/agent";
 import { catalogModel } from "@kael/backend/convex/lib/agentModels";
-import type { AgentProvider, ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import type { AgentProvider, ModelProvider, ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { createCodexFetch, DEFAULT_CODEX_BASE_URL } from "@opencoredev/loginwithchatgpt-core";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { wrapLanguageModel } from "ai";
@@ -17,12 +17,12 @@ import { Effect, Option } from "effect";
 import { CHATGPT_RESOURCE, chatGPTModels, chatGPTSession, codexConfig, handleChatGPTLimit, pauseChatGPT } from "#/lib/chatgpt-server";
 import type { WorkOSClient } from "#/lib/workos-client";
 import { modelCatalog } from "#/lib/harness-catalog-server";
-import { activeChatGPT, providersWithKeys, readHarnessKeys, requireHarnessKey, type ChatGPTSession } from "#/lib/harness-keys-server";
+import { activeChatGPT, modelProvidersWithKeys, readHarnessKeys, requireHarnessKey, type ChatGPTSession } from "#/lib/harness-keys-server";
 import { modelListing, type ModelPrice } from "#/lib/model-price-server";
 import { modelTraits, withoutSnapshotDate } from "#/lib/model-traits";
 
 export interface ModelSelection {
-  readonly provider: AgentProvider;
+  readonly provider: ModelProvider;
   readonly model: string;
   readonly reasoningEffort?: ReasoningEffort | undefined;
   readonly chatGPTSessionId?: string | undefined;
@@ -279,8 +279,8 @@ export const userModel = Effect.fn("userModel")(function* (userId: string, selec
 
 export const utilityModel = Effect.fn("utilityModel")(function* (userId: string, preferred: AgentProvider | undefined) {
   const keys = yield* readHarnessKeys(userId);
-  const available = providersWithKeys(keys);
-  const provider = preferred && available.includes(preferred) ? preferred : available[0];
+  const available = modelProvidersWithKeys(keys);
+  const provider = available.find((candidate) => candidate === preferred) ?? available[0];
   if (!provider) return Option.none<HarnessModel>();
   const plan = provider === "openai" ? activeChatGPT(keys) : undefined;
   if (plan) {

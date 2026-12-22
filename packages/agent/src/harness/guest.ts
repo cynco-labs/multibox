@@ -33,9 +33,10 @@ export const runGuestScript = Effect.fnUntraced(function* (
   script: string,
   payload: object,
   onMissingRuntime?: { header: string; body: string },
+  options: { readonly secret?: boolean } = {},
 ) {
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64");
-  const inline = encoded.length <= INLINE_PAYLOAD_CHARS;
+  const inline = !options.secret && encoded.length <= INLINE_PAYLOAD_CHARS;
   const result = yield* sdkCall(session.sandbox.id, (signal) => session.sdk.run(
     `env -u NODE_OPTIONS node -e ${shellQuote(PRELUDE + script)} ${inline ? encoded : "-"}`,
     {

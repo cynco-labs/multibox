@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { it } from "@effect/vitest";
+import type { CliHarness } from "@kael/shared/agent-harnesses";
 import type { Provider } from "@opencoredev/sandbox-sdk/provider";
 import { Clock, Effect, Stream } from "effect";
 import { describe, expect } from "vite-plus/test";
@@ -15,17 +16,18 @@ import { startCliTurn, type CliTurnOptions } from "./turn";
 const CAPTURED = fileURLToPath(new URL("fixtures/claude.jsonl", import.meta.url));
 const SESSION = "5b2a4d3e-1111-4222-8333-444455556666";
 
-const makeMachine = (script: string, wrap: (provider: Provider) => Provider = (provider) => provider) => Effect.acquireRelease(
+const makeMachine = (script: string, wrap: (provider: Provider) => Provider = (provider) => provider, harness: CliHarness = "claude-code") => Effect.acquireRelease(
   Effect.promise(async () => {
     const dir = mkdtempSync(join(tmpdir(), "kael-cli-"));
     const workDir = join(dir, "repo");
     const root = join(dir, "cli");
-    const bin = join(root, `claude-code-${CLI_DEFINITIONS["claude-code"].version}`, "node_modules", ".bin");
+    const definition = CLI_DEFINITIONS[harness];
+    const bin = join(root, `${harness}-${definition.version}`, "node_modules", ".bin");
     mkdirSync(workDir, { recursive: true });
     mkdirSync(bin, { recursive: true });
     const log = join(dir, "calls");
-    writeFileSync(join(bin, "claude"), `#!/bin/bash\nprintf '%s\\n' "$*" >>${log}.args\ncat >>${log}.prompts\nprintf '%s\\n' "$ANTHROPIC_BASE_URL $ANTHROPIC_API_KEY\${ANTHROPIC_AUTH_TOKEN-}" >>${log}.env\n${script}\n`);
-    chmodSync(join(bin, "claude"), 0o755);
+    writeFileSync(join(bin, definition.bin), `#!/bin/bash\nprintf '%s\\n' "$*" >>${log}.args\ncat >>${log}.prompts\nprintf '%s\\n' "$ANTHROPIC_BASE_URL $ANTHROPIC_API_KEY\${ANTHROPIC_AUTH_TOKEN-}" >>${log}.env\n${script}\n`);
+    chmodSync(join(bin, definition.bin), 0o755);
     const read = (name: string) => existsSync(`${log}.${name}`) ? readFileSync(`${log}.${name}`, "utf8") : "";
     return { dir, root, workDir, read, session: await hostSession(workDir, wrap(hostProvider())) };
   }),
@@ -39,7 +41,7 @@ const start = (machine: Machine, options: Partial<CliTurnOptions> = {}) => start
   root: machine.root,
   harness: "claude-code",
   model: { provider: "anthropic", modelId: "claude-sonnet-5-6", reasoning: "high" },
-  proxy: { url: "https://kael.test/api/model-proxy", token: "turn-token" },
+  endpoint: { url: "https://kael.test/api/model-proxy", token: "turn-token" },
   instructions: "Be brief.",
   request: "Do the thing",
   history: undefined,
@@ -79,6 +81,37 @@ describe("command-line agent turn", () => {
     yield* finish(machine, { messageId: "message-4", previousMessageId: "message-3", history: "earlier talk" });
     expect(machine.read("args").split("\n")[2]).toContain("--session-id ");
     expect(machine.read("prompts")).toContain("<conversation>\nearlier talk\n</conversation>\n\nDo the thing");
+  }).pipe(Effect.scoped));
+
+  it.live("signs Amp in with the token, never in a command, and continues its thread", () => Effect.gen(function* () {
+    const commands: string[] = [];
+    const reply = JSON.stringify({ type: "assistant", session_id: "T-1", parent_tool_use_id: null, message: { id: "m", content: [{ type: "text", text: "Hi" }] } });
+    const init = JSON.stringify({ type: "system", subtype: "init", session_id: "T-1" });
+    const machine = yield* makeMachine(`printf '%s' "$AMP_URL $AMP_API_KEY" >token\necho '${init}'\necho '${reply}'`, (provider) => ({
+      ...provider,
+      exec: (id, input) => {
+        commands.push(input.command);
+        return provider.exec(id, input);
+      },
+    }), "amp");
+    const amp = {
+      harness: "amp",
+      model: { provider: "amp", modelId: "high" },
+      endpoint: { url: "https://amp.test", token: "sgamp_secret" },
+    } as const;
+    const first = yield* finish(machine, amp);
+    expect(first.end._tag).toBe("Success");
+    expect(readFileSync(join(machine.workDir, "token"), "utf8")).toBe("https://amp.test sgamp_secret");
+    expect(machine.read("prompts")).toBe("<instructions>\nBe brief.\n</instructions>\n\nDo the thing");
+    yield* finish(machine, { ...amp, messageId: "message-2", previousMessageId: "message-1", request: "Go on" });
+    expect(machine.read("prompts").endsWith("Do the thingGo on")).toBe(true);
+    expect(machine.read("args").trim().split("\n")).toEqual([
+      "--execute --stream-json-thinking --dangerously-allow-all --no-archive-after-execute --mode high",
+      "threads continue T-1 --execute --stream-json-thinking --dangerously-allow-all --mode high",
+    ]);
+    const sent = commands.join("\n");
+    expect(sent).not.toContain("sgamp_secret");
+    for (const [encoded] of sent.matchAll(/[\w+/]{40,}={0,2}/g)) expect(Buffer.from(encoded, "base64").toString()).not.toContain("sgamp_secret");
   }).pipe(Effect.scoped));
 
   it.live("starts a new session when the saved one is gone", () => Effect.gen(function* () {

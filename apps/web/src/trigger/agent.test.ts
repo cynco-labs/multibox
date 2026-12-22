@@ -375,11 +375,11 @@ describe("streamAgentTurn", () => {
     expect(started).toMatchObject({
       harness: "claude-code",
       model: { provider: "anthropic", modelId: "claude-opus-5-5", reasoning: "high" },
-      proxy: { url: "https://kael.test/api/model-proxy" },
+      endpoint: { url: "https://kael.test/api/model-proxy" },
       messageId: "message-1",
       previousMessageId: "assistant-1",
     });
-    expect(yield* verifyModelGrant(started.proxy.token).pipe(Effect.provide(config))).toEqual({ sub: "owner", provider: "anthropic", thread: "thread-1", message: "message-1" });
+    expect(yield* verifyModelGrant(started.endpoint.token).pipe(Effect.provide(config))).toEqual({ sub: "owner", provider: "anthropic", thread: "thread-1", message: "message-1" });
     expect(started.history).toContain("It renders the dashboard.");
     expect(started.request).toContain("Add the note and run the tests");
     expect(started.instructions).toContain("Repository acme/widget is checked out at /workspace");

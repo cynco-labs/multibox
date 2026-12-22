@@ -7,6 +7,7 @@ describe("agent harnesses", () => {
     expect(harnessesFor("anthropic")).toEqual(["kael", "claude-code", "opencode"]);
     expect(harnessesFor("openai")).toEqual(["kael", "codex", "opencode"]);
     expect(harnessesFor("xai")).toEqual(["kael", "grok", "opencode"]);
+    expect(harnessesFor("amp")).toEqual(["amp"]);
     expect(harnessesFor("unknown")).toEqual(["kael"]);
     expect(harnessesFor(undefined)).toEqual(["kael"]);
   });
@@ -16,6 +17,8 @@ describe("agent harnesses", () => {
     expect(selectAgentHarness("openai", "claude-code")).toBe("kael");
     expect(selectAgentHarness("google", undefined)).toBe("kael");
     expect(selectAgentHarness("google", "nope")).toBe("kael");
+    expect(selectAgentHarness("amp", "claude-code")).toBe("amp");
+    expect(selectAgentHarness("anthropic", "amp")).toBe("kael");
     expect(isAgentHarness("codex")).toBe(true);
     expect(isAgentHarness("toString")).toBe(false);
   });

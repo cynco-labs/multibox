@@ -1,5 +1,5 @@
 import { MULTIBOX_SERVER_ISSUER } from "@kael/backend/convex/lib/serverIdentity";
-import { AGENT_PROVIDERS } from "@kael/backend/convex/lib/projectSettings";
+import { MODEL_PROVIDERS } from "@kael/backend/convex/lib/projectSettings";
 import { Effect, Option, Schema } from "effect";
 import { exportJWK, importJWK, jwtVerify, SignJWT } from "jose";
 
@@ -14,7 +14,7 @@ const GRANT_TTL = "8h";
 const ModelGrant = Schema.Struct({
   sub: Schema.NonEmptyString,
   org_id: Schema.optionalKey(Schema.String),
-  provider: Schema.Literals(AGENT_PROVIDERS),
+  provider: Schema.Literals(MODEL_PROVIDERS),
   thread: Schema.NonEmptyString,
   message: Schema.NonEmptyString,
   chatgpt: Schema.optionalKey(Schema.String),

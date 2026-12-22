@@ -1,6 +1,6 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import { selectAgentModel, selectAgentReasoningEffort } from "@kael/backend/convex/lib/agentModels";
-import { type ProjectSettings, type ReasoningEffort, storedModelSelection } from "@kael/backend/convex/lib/projectSettings";
+import { isModelProvider, type ProjectSettings, type ReasoningEffort, storedModelSelection } from "@kael/backend/convex/lib/projectSettings";
 import { PILOT_FACES, type PilotFace as Face, DEFAULT_PILOT_FACE, MAX_PILOT_NAME_LENGTH } from "@kael/shared/pilot";
 import { Button } from "@kael/ui/components/button";
 import {
@@ -50,7 +50,7 @@ export function PilotDialog({
   const [projectId, setProjectId] = useState(requestedTarget?.projectId);
   const [modelChoice, setModelChoice] = useState<string>();
   const [reasoningChoice, setReasoningChoice] = useState<ReasoningEffort>();
-  const { modelOptions } = useModelProviders(requestedTarget?.kind === "create");
+  const modelOptions = useModelProviders(requestedTarget?.kind === "create").modelOptions.filter(({ provider }) => isModelProvider(provider));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (requestedTarget && requestedTarget !== target) {

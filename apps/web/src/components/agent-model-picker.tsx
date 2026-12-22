@@ -12,7 +12,7 @@ import {
   PopoverTrigger,
 } from "@kael/ui/components/popover";
 import { cn } from "@kael/ui/lib/utils";
-import { type AgentHarness, HARNESS_LABELS, harnessesFor, selectAgentHarness } from "@kael/shared/agent-harnesses";
+import { type AgentHarness, HARNESS_LABELS, harnessesFor, selectAgentHarness, signsInFromSandbox } from "@kael/shared/agent-harnesses";
 import { ChevronDown, ChevronUp, Plus, Star } from "@kael/ui/components/icons";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref, type RefObject } from "react";
 
@@ -79,7 +79,7 @@ export function AgentModelPicker({
     ? formatReasoningEffort(reasoning.value)
     : undefined;
   const selectedHarness = harness ? selectAgentHarness(selectedModel?.provider, harness.value) : "kael";
-  const harnessLabel = selectedHarness === "kael" ? undefined : HARNESS_LABELS[selectedHarness];
+  const harnessLabel = selectedHarness === "kael" || harnessesFor(selectedModel?.provider).length === 1 ? undefined : HARNESS_LABELS[selectedHarness];
 
   const Chevron = side === "top" ? ChevronUp : ChevronDown;
 
@@ -303,7 +303,7 @@ function ModelDetails({
           <h3 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{model.label}</h3>
         </div>
         <dl className="space-y-1.5 text-[13px]">
-          <DetailRow label="Model" value={model.modelId} />
+          <DetailRow label={signsInFromSandbox(harnesses[0]) ? "Mode" : "Model"} value={model.modelId} />
           {efforts.length > 0 && !(reasoning && reasoning.efforts.length > 0) ? (
             <DetailRow
               label="Reasoning"
@@ -329,6 +329,11 @@ function ModelDetails({
         <div className="relative border-t border-border/70 px-3.5 py-3">
           <HarnessOptions options={harnesses} value={harness.value ?? "kael"} onValueChange={(choice) => harness.onValueChange(choice, model)} />
         </div>
+      ) : null}
+      {signsInFromSandbox(harnesses[0]) ? (
+        <p className="relative border-t border-border/70 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+          {HARNESS_LABELS[harnesses[0]]} chooses the model for this mode. It runs in your sandbox and signs in there with your access token.
+        </p>
       ) : null}
       <div className="relative border-t border-border/70 p-1.5">
         <button

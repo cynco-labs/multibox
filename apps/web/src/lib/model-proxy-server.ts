@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 
 import { api } from "@kael/backend/convex/_generated/api";
-import type { AgentProvider } from "@kael/backend/convex/lib/projectSettings";
+import type { ModelProvider } from "@kael/backend/convex/lib/projectSettings";
 import { activeRun } from "@kael/shared/thread-run";
 import { createCodexFetch, DEFAULT_CODEX_BASE_URL } from "@opencoredev/loginwithchatgpt-core";
 import { fetchQuery } from "convex/nextjs";
@@ -30,7 +30,7 @@ interface ProviderRoute {
 
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 
-const ROUTES: Record<AgentProvider, ProviderRoute> = {
+const ROUTES: Record<ModelProvider, ProviderRoute> = {
   anthropic: {
     url: "https://api.anthropic.com/v1",
     gatewayPath: "/anthropic/v1",
@@ -63,7 +63,7 @@ const ROUTES: Record<AgentProvider, ProviderRoute> = {
   },
 };
 
-const isProvider = (value: string): value is AgentProvider => Object.hasOwn(ROUTES, value);
+const isProvider = (value: string): value is ModelProvider => Object.hasOwn(ROUTES, value);
 
 const DROPPED_REQUEST_HEADERS = /^(host|cookie|authorization|x-api-key|x-goog-api-key|connection|content-length|transfer-encoding|accept-encoding|expect|forwarded|via|cdn-loop|true-client-ip|x-real-ip|cf-.*|x-forwarded-.*)$/;
 const DROPPED_RESPONSE_HEADERS = ["set-cookie", "content-encoding", "content-length", "transfer-encoding", "connection", "alt-svc"];
@@ -161,7 +161,7 @@ const openUpstream = Effect.fnUntraced(function* (grant: ModelGrant) {
 const UPSTREAM_TTL_MS = 30_000;
 
 interface OpenGrant {
-  readonly provider: AgentProvider;
+  readonly provider: ModelProvider;
   readonly send: SendUpstream;
   readonly expiresAt: number;
 }

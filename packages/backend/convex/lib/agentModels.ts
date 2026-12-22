@@ -3,6 +3,7 @@ import {
   isAgentProvider,
   isReasoningEffort,
   type AgentProvider,
+  type ModelProvider,
   type ReasoningEffort,
 } from "./projectSettings";
 
@@ -12,6 +13,7 @@ export const PROVIDER_LABELS: Record<AgentProvider, string> = {
   google: "Google",
   xai: "xAI",
   openrouter: "OpenRouter",
+  amp: "Amp",
 };
 
 export const PROVIDER_KEYS: Record<AgentProvider, { readonly url: string; readonly prefix?: string }> = {
@@ -20,10 +22,11 @@ export const PROVIDER_KEYS: Record<AgentProvider, { readonly url: string; readon
   google: { url: "https://aistudio.google.com/apikey" },
   xai: { url: "https://console.x.ai/", prefix: "xai-" },
   openrouter: { url: "https://openrouter.ai/settings/keys", prefix: "sk-or-" },
+  amp: { url: "https://ampcode.com/settings/security#access-token", prefix: "sgamp_" },
 };
 
 type BoatListedProvider = "anthropic" | "openai";
-type ModelsDevProvider = Exclude<AgentProvider, BoatListedProvider>;
+type ModelsDevProvider = Exclude<ModelProvider, BoatListedProvider>;
 
 const CATALOG_SOURCES: Record<BoatListedProvider, { key: string; credential: string; idPrefix: string }> = {
   anthropic: { key: "claude-code", credential: "anthropic-api-key", idPrefix: "claude-" },
@@ -113,6 +116,15 @@ const PREFERRED: Record<ModelsDevProvider, { readonly agent: string; readonly ut
   xai: { agent: "grok-4.7", utility: "grok-4.3" },
   openrouter: { agent: "anthropic/claude-sonnet-5.6", utility: "google/gemini-3.5-flash-lite" },
 };
+const AMP_MODES: ProviderModels = {
+  defaultModel: "medium",
+  models: [
+    { id: "low", label: "Amp Low", reasoningEfforts: [] },
+    { id: "medium", label: "Amp Medium", reasoningEfforts: [] },
+    { id: "high", label: "Amp High", reasoningEfforts: [] },
+    { id: "ultra", label: "Amp Ultra", reasoningEfforts: [] },
+  ],
+};
 const LISTED_FOR_MS = 400 * 24 * 60 * 60_000;
 const DUPLICATE_LISTING = /^~|:|-latest$/;
 
@@ -150,6 +162,7 @@ export function parseModelCatalog(boat: unknown, modelsDev?: unknown, now = 0): 
     google: parseModelsDevListed("google", listed?.google, now),
     xai: parseModelsDevListed("xai", listed?.xai, now),
     openrouter: parseModelsDevListed("openrouter", listed?.openrouter, now),
+    amp: AMP_MODES,
   };
 }
 
@@ -160,6 +173,7 @@ export const EMPTY_CATALOG: ModelCatalog = {
   google: NO_MODELS,
   xai: NO_MODELS,
   openrouter: NO_MODELS,
+  amp: AMP_MODES,
 };
 
 export function catalogModel(catalog: Partial<ModelCatalog> | undefined, provider: AgentProvider, modelId: string | undefined) {

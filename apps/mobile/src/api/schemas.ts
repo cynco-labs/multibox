@@ -21,7 +21,7 @@ const HarnessModels = Schema.Struct({
 });
 
 const perProvider = <S extends Schema.Top>(schema: S) =>
-  Schema.Struct({ anthropic: schema, openai: schema, google: schema, xai: schema, openrouter: schema });
+  Schema.Struct({ anthropic: schema, openai: schema, google: schema, xai: schema, openrouter: schema, amp: schema });
 
 export const HarnessStatus = Schema.Struct({
   keys: perProvider(HarnessKeyHint),

@@ -18,7 +18,7 @@ import { GithubApp } from "#/lib/github-oauth-server";
 import { userModel } from "#/lib/agent-model-server";
 import { chatGPTModels } from "#/lib/chatgpt-server";
 import { modelCatalog } from "#/lib/harness-catalog-server";
-import { activeChatGPT, providersWithKeys, readHarnessKeys } from "#/lib/harness-keys-server";
+import { activeChatGPT, modelProvidersWithKeys, readHarnessKeys } from "#/lib/harness-keys-server";
 import {
   buildPullRequestDiff,
   parsePullRequestReview,
@@ -37,9 +37,9 @@ const REVIEW_TIMEOUT = Duration.minutes(15);
 
 const reviewModel = Effect.fn("pullRequestReview.model")(function* (thread: Doc<"threads">) {
   const keys = yield* readHarnessKeys(thread.authorId);
-  const withKeys = providersWithKeys(keys);
+  const withKeys = modelProvidersWithKeys(keys);
   const saved = storedAgentProvider(thread.agentProvider);
-  const provider = saved && withKeys.includes(saved) ? saved : withKeys[0];
+  const provider = withKeys.find((candidate) => candidate === saved) ?? withKeys[0];
   if (!provider) return yield* new ReviewUnavailable({ message: "The thread's owner has no connected model provider." });
   const plan = provider === "openai" ? activeChatGPT(keys) : undefined;
   const catalog = plan
