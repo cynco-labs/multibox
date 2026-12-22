@@ -140,7 +140,7 @@ The Worker is served on its `workers.dev` address until you add a custom domain 
 
 ### Continuous deployment
 
-`.github/workflows/deploy.yml` deploys every push to `main` once the `check` workflow passes on it, in the order above, then requests the site and checks that an API route refuses a request without a session. Run it by hand from the Actions tab to redeploy. It runs in the `production` GitHub environment, which only `main` can deploy to, and needs:
+`.github/workflows/deploy.yml` deploys every push to `main` once the `check` workflow passes on it, in the order above, then requests the site and checks that an API route refuses a request without a session. Run it by hand from the Actions tab to redeploy. Trigger.dev limits how often an organization can deploy. When that limit is reached, the workflow tries again every 15 minutes for up to two and a half hours, and the web app keeps its previous version until the tasks are deployed. It runs in the `production` GitHub environment, which only `main` can deploy to, and needs:
 
 | Kind | Name | Value |
 | --- | --- | --- |
