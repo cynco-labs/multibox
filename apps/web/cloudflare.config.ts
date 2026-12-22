@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => {
       domains: ["multibox.cynco.ai"],
       entrypoint: "./src/server.ts",
       compatibilityDate: "2026-12-19",
-      compatibilityFlags: ["nodejs_compat"],
+      compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
       observability: { enabled: true },
       env: {
         ...Object.fromEntries(declared.map((name) => [name, bindings.secret()])),
