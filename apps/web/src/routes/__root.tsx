@@ -6,6 +6,7 @@ import { useEffect } from 'react'
 import appCss from '../styles.css?url'
 import { appearanceScript } from '../lib/appearance'
 import { paletteScript } from '../lib/palette'
+import { skyScript } from '../lib/sky'
 import { reloadForStaleChunk } from '../lib/stale-chunk-reload'
 import { Providers } from '../providers'
 
@@ -112,7 +113,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `${paletteScript};${appearanceScript}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `${paletteScript};${appearanceScript}${landing ? `;${skyScript}` : ''}` }} />
         <HeadContent />
       </head>
       <body>

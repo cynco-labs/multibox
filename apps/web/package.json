@@ -22,6 +22,9 @@
     "@ai-sdk/react": "^4.0.194",
     "@ai-sdk/xai": "^5.0.69",
     "@convex-dev/r2": "^0.10.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/jacquard-24": "^5.3.1",
     "@kael/agent": "workspace:*",
     "@kael/backend": "workspace:*",
     "@kael/shared": "workspace:*",
@@ -59,7 +62,8 @@
     "react-dom": "^19.2.0",
     "shiki": "catalog:",
     "streamdown": "^2.5.0",
-    "tailwindcss": "^4.1.18"
+    "tailwindcss": "^4.1.18",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
@@ -74,6 +78,7 @@
     "@types/novnc__novnc": "1.7.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.0.1",
     "babel-plugin-react-compiler": "^1.0.0",
     "cf": "^1.2.0",
