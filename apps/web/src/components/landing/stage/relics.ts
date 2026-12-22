@@ -37,6 +37,7 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 
+import { BLAST } from "../beats";
 import type { Choice, Loadout } from "../loadout";
 import type { Reagent } from "../spells";
 import { AMBER, clamp01, CYAN, VIOLET } from "./shared";
@@ -69,6 +70,11 @@ class Spring {
 
   snap(value: number) {
     this.value = value;
+    this.speed = 0;
+  }
+
+  chase(goal: number, delta: number, rate: number) {
+    this.value += (goal - this.value) * (1 - Math.exp(-rate * delta));
     this.speed = 0;
   }
 
@@ -122,6 +128,22 @@ function aboveWizard(slot: number, cast: number): Place {
     z: depth * 0.6,
     scale: 0.31 + depth * 0.03 + lift * 0.09,
     yaw: -x * 0.34,
+    held: 1,
+  };
+}
+
+function spiralling(slot: number, pull: number): Place {
+  const windUp = Math.sin(Math.min(1, pull * 2.2) * Math.PI) * 0.22;
+  const fall = pull ** 3;
+  const angle = (slot - 1) * ((Math.PI * 2) / 3) + pull ** 2.2 * Math.PI * 4.6;
+  const reach = (1.5 + windUp) * (1 - fall);
+  const depth = Math.cos(angle);
+  return {
+    x: Math.sin(angle) * reach,
+    y: (0.42 + depth * 0.34 * Math.min(1, pull * 2)) * (1 - fall),
+    z: depth * 0.6 * (1 - fall),
+    scale: (0.34 + windUp * 0.4) * (1 - pull ** 4) + 0.02,
+    yaw: -Math.sin(angle) * 0.34 + fall * 9,
     held: 1,
   };
 }
@@ -514,6 +536,7 @@ export class Relics {
   private open: Reagent | null = null;
   private held = false;
   private castAge = CAST_SECONDS;
+  private mergeAge: number = BLAST.relicsReturn;
   private power = 0;
   private narrow = false;
 
@@ -561,6 +584,7 @@ export class Relics {
     if (reagent !== this.open) this.power = 0;
     this.open = reagent;
     this.castAge = CAST_SECONDS;
+    this.rest();
     return reagent;
   }
 
@@ -570,7 +594,18 @@ export class Relics {
 
   cast() {
     this.close();
+    this.rest();
     this.castAge = 0;
+  }
+
+  merge() {
+    this.close();
+    this.castAge = CAST_SECONDS;
+    this.mergeAge = 0;
+  }
+
+  rest() {
+    this.mergeAge = BLAST.relicsReturn;
   }
 
   async warm() {
@@ -601,6 +636,7 @@ export class Relics {
 
   update(time: number, delta: number, pointer: Vector2, still: boolean) {
     this.castAge = still ? CAST_SECONDS : Math.min(CAST_SECONDS, this.castAge + delta);
+    this.mergeAge = still ? BLAST.relicsReturn : Math.min(BLAST.relicsReturn, this.mergeAge + delta);
     this.power = still ? 1 : Math.min(1, this.power + delta / 0.95);
     const places = this.arrange();
     for (const [reagent, { halo, pieces }] of this.racks) {
@@ -657,6 +693,11 @@ export class Relics {
   private arrange() {
     const places = new Map<Piece, Place>();
     const chosen = this.loadout.map(({ reagent, index }) => this.prepare(reagent).pieces[index]!);
+    if (this.mergeAge < BLAST.relicsReturn) {
+      const pull = this.mergeAge / BLAST.gathered;
+      if (this.held && pull < 1) chosen.forEach((piece, slot) => places.set(piece, spiralling(slot, pull)));
+      return places;
+    }
     if (this.held) {
       const cast = this.castAge / CAST_SECONDS;
       const middle = (3 - chosen.length) / 2;
@@ -682,6 +723,12 @@ export class Relics {
 
   private pose({ root, animate, springs, index }: Piece, place: Place | undefined, time: number, delta: number, pointer: Vector2, still: boolean) {
     if (!place && !root.visible) return;
+    const merging = this.mergeAge < BLAST.relicsReturn;
+    if (merging && !place) {
+      springs.scale.snap(0);
+      root.visible = false;
+      return;
+    }
     if (place && !root.visible) {
       const joining = place.held === 0 && place.scale < FRONT.scale && this.power > 0.5;
       springs.scale.snap(0);
@@ -694,6 +741,7 @@ export class Relics {
     if (place) {
       for (const key of PLACE_KEYS) {
         if (still) springs[key].snap(place[key]);
+        else if (merging) springs[key].chase(place[key], delta, 12 + (this.mergeAge / BLAST.gathered) * 60);
         else springs[key].step(place[key], delta, 58);
       }
     } else if (still) {

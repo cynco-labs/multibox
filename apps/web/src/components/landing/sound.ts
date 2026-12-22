@@ -1,22 +1,54 @@
+import { BLAST, ICE, METEOR, SUN, TORNADO } from "./beats";
 import type { SpellId } from "./spells";
 
+export type Cue = SpellId | "landing";
+
+interface Hiss {
+  readonly from: number;
+  readonly to: number;
+  readonly q: number;
+  readonly gain: number;
+  readonly attack: number;
+  readonly length: number;
+  readonly delay?: number;
+}
+
 interface Voice {
-  readonly noise?: { from: number; to: number; q: number; gain: number; attack: number; length: number; delay?: number };
+  readonly noise?: Hiss | readonly Hiss[];
   readonly tones?: ReadonlyArray<{ from: number; to: number; gain: number; length: number; delay?: number; type?: OscillatorType }>;
 }
 
-const VOICES: Record<SpellId, Voice> = {
+const VOICES: Record<Cue, Voice> = {
   tornado: {
-    noise: { from: 180, to: 900, q: 3, gain: 0.5, attack: 1.2, length: 4.5 },
-    tones: [{ from: 60, to: 110, gain: 0.2, length: 4 }],
+    noise: [
+      { from: 160, to: 1100, q: 3, gain: 0.5, attack: TORNADO.rip, length: 5.5 },
+      { from: 7000, to: 700, q: 0.6, gain: 1, attack: 0.002, length: 0.3, delay: TORNADO.rip },
+      { from: 900, to: 60, q: 0.7, gain: 0.7, attack: 0.04, length: 2.2, delay: TORNADO.rip + TORNADO.freeze },
+      { from: 2600, to: 400, q: 1, gain: 0.7, attack: 0.002, length: 0.12, delay: TORNADO.close },
+    ],
+    tones: [
+      { from: 55, to: 130, gain: 0.25, length: 5 },
+      { from: 130, to: 30, gain: 0.8, length: 1.2, delay: TORNADO.rip },
+      ...[523, 659, 784, 988].map((from, i) => ({ from, to: from, gain: 0.05, length: 0.7, delay: TORNADO.arrive + i * 0.16, type: "triangle" as const })),
+      { from: 190, to: 80, gain: 0.7, length: 0.16, delay: TORNADO.close },
+    ],
   },
   "cold-snap": {
     noise: { from: 7000, to: 2400, q: 6, gain: 0.35, attack: 0.01, length: 0.7 },
     tones: [1318, 1975, 2637].map((from, i) => ({ from, to: from, gain: 0.06, length: 1.6, delay: 0.05 + i * 0.07 })),
   },
   "ice-wall": {
-    noise: { from: 900, to: 4200, q: 4, gain: 0.35, attack: 0.5, length: 1.5 },
-    tones: [784, 988, 1175, 1568].map((from, i) => ({ from, to: from, gain: 0.05, length: 1.2, delay: i * 0.22 })),
+    noise: [
+      { from: 700, to: 5200, q: 3, gain: 0.6, attack: 0.28, length: ICE.impact - ICE.slam, delay: ICE.slam },
+      { from: 8200, to: 2600, q: 1.2, gain: 0.9, attack: 0.003, length: 0.35, delay: ICE.impact },
+      { from: 5200, to: 900, q: 5, gain: 0.3, attack: 0.02, length: 1.6, delay: ICE.impact + ICE.freeze },
+    ],
+    tones: [
+      { from: 196, to: 392, gain: 0.06, length: ICE.impact, type: "triangle" },
+      { from: 150, to: 48, gain: 0.7, length: 0.6, delay: ICE.impact },
+      ...[1568, 2349, 3136].map((from, i) => ({ from, to: from * 0.995, gain: 0.05, length: 2.4, delay: ICE.impact + i * 0.05 })),
+      ...[988, 1175, 1480].map((from, i) => ({ from, to: from, gain: 0.04, length: 0.12, delay: ICE.wake + i * 0.38, type: "square" as const })),
+    ],
   },
   "forge-spirits": {
     tones: [0.6, 0.93, 1.26, 1.58, 1.91].flatMap((delay) => [
@@ -25,21 +57,64 @@ const VOICES: Record<SpellId, Voice> = {
     ]),
   },
   meteor: {
-    noise: { from: 2600, to: 90, q: 1, gain: 0.8, attack: 1.15, length: 3.6 },
-    tones: [{ from: 95, to: 28, gain: 0.8, length: 1.3, delay: 1.22 }],
+    noise: [
+      { from: 3200, to: 500, q: 1.4, gain: 0.55, attack: METEOR.impact - 0.05, length: METEOR.impact },
+      { from: 2600, to: 80, q: 0.7, gain: 0.95, attack: 0.004, length: 1.1, delay: METEOR.impact },
+      { from: 150, to: 110, q: 1.2, gain: 0.7, attack: 0.3, length: METEOR.burst - METEOR.impact, delay: METEOR.impact },
+      { from: 3400, to: 200, q: 0.8, gain: 0.55, attack: 0.004, length: 1.4, delay: METEOR.burst },
+    ],
+    tones: [
+      { from: 120, to: 26, gain: 1, length: 1.5, delay: METEOR.impact },
+      { from: 92, to: 34, gain: 0.6, length: 0.9, delay: METEOR.burst },
+      ...METEOR.checks.flatMap((delay, i) => [
+        { from: 170, to: 70, gain: 0.45, length: 0.18, delay },
+        { from: [523, 659, 784, 1047][i]!, to: [523, 659, 784, 1047][i]!, gain: 0.08, length: 0.6, delay: delay + 0.03, type: "triangle" as const },
+      ]),
+    ],
   },
   "sun-strike": {
-    noise: { from: 5200, to: 240, q: 0.8, gain: 0.7, attack: 0.02, length: 1.8, delay: 1.33 },
+    noise: [
+      { from: 2600, to: 3400, q: 9, gain: 0.3, attack: 0.2, length: 0.6 },
+      { from: 3200, to: 4200, q: 9, gain: 0.35, attack: 0.1, length: 0.4, delay: 0.8 },
+      { from: 90, to: 420, q: 4, gain: 0.7, attack: SUN.lock - SUN.call - 0.1, length: SUN.lock - SUN.call, delay: SUN.call },
+      { from: 9000, to: 1200, q: 0.5, gain: 1, attack: 0.002, length: 0.3, delay: SUN.impact },
+      { from: 1900, to: 60, q: 0.6, gain: 1, attack: 0.03, length: 2.4, delay: SUN.impact + SUN.freeze },
+      { from: 420, to: 260, q: 1.6, gain: 0.7, attack: 0.05, length: SUN.fade - SUN.impact, delay: SUN.impact + SUN.freeze },
+      { from: 3000, to: 1400, q: 5, gain: 0.14, attack: 0.4, length: 2.6, delay: SUN.fade },
+    ],
     tones: [
-      { from: 220, to: 880, gain: 0.07, length: 1.35 },
-      { from: 130, to: 34, gain: 0.8, length: 1.2, delay: 1.34 },
+      { from: 1180, to: 1760, gain: 0.07, length: 0.14, delay: SUN.call, type: "triangle" },
+      ...[0.9, 1.2, 1.46, 1.66].flatMap((delay) => [
+        { from: 74, to: 38, gain: 0.8, length: 0.2, delay },
+        { from: 62, to: 34, gain: 0.45, length: 0.16, delay: delay + 0.11 },
+      ]),
+      ...[92.5, 98, 138.6].map((from) => ({ from, to: from * 1.06, gain: 0.1, length: 1.3, delay: SUN.open, type: "sawtooth" as const })),
+      { from: 3520, to: 3500, gain: 0.05, length: 0.5, delay: SUN.lock },
+      { from: 190, to: 22, gain: 1, length: 2.2, delay: SUN.impact },
+      { from: 55, to: 27, gain: 0.6, length: 2.6, delay: SUN.impact + SUN.freeze },
+      ...[0, 0.2].map((later) => ({ from: 165, to: 160, gain: 0.16, length: 0.14, delay: SUN.buzz + later, type: "square" as const })),
+      ...[784, 1175].map((from, i) => ({ from, to: from, gain: 0.07, length: 0.9, delay: SUN.buzz + 0.05 + i * 0.12, type: "triangle" as const })),
     ],
   },
   "deafening-blast": {
-    noise: { from: 3000, to: 130, q: 0.7, gain: 0.85, attack: 0.02, length: 1.6, delay: 0.6 },
+    noise: [
+      { from: 240, to: 5200, q: 2.4, gain: 0.45, attack: BLAST.gathered - 0.04, length: BLAST.gathered },
+      { from: 6200, to: 900, q: 0.6, gain: 1, attack: 0.004, length: 0.22, delay: BLAST.impact },
+      { from: 2400, to: 70, q: 0.7, gain: 0.8, attack: 0.03, length: 2.6, delay: BLAST.impact + BLAST.freeze },
+    ],
     tones: [
-      { from: 150, to: 30, gain: 0.8, length: 1.2, delay: 0.6 },
-      { from: 330, to: 660, gain: 0.06, length: 0.6, type: "sawtooth" },
+      { from: 110, to: 880, gain: 0.07, length: BLAST.gathered, type: "sawtooth" },
+      { from: 165, to: 1320, gain: 0.04, length: BLAST.gathered, type: "triangle" },
+      { from: 170, to: 24, gain: 1, length: 1.9, delay: BLAST.impact },
+      { from: 62, to: 31, gain: 0.5, length: 2.4, delay: BLAST.impact + BLAST.freeze },
+      ...[440, 659, 880].map((from, i) => ({ from, to: from, gain: 0.04, length: 2.2, delay: BLAST.impact + 0.3 + i * 0.09 })),
+    ],
+  },
+  landing: {
+    noise: { from: 1800, to: 90, q: 0.8, gain: 0.7, attack: 0.004, length: 0.5 },
+    tones: [
+      { from: 140, to: 34, gain: 0.9, length: 0.8 },
+      ...[659, 988].map((from, i) => ({ from, to: from, gain: 0.05, length: 1.1, delay: 0.08 + i * 0.09, type: "triangle" as const })),
     ],
   },
   "ghost-walk": {
@@ -81,15 +156,14 @@ export function createSound() {
   };
 
   return {
-    play(id: SpellId) {
+    play(id: Cue) {
       const now = context.currentTime;
       playing?.gain.setTargetAtTime(0, now, 0.08);
       const bus = context.createGain();
       bus.connect(output);
       playing = bus;
       const voice = VOICES[id];
-      if (voice.noise) {
-        const { from, to, q, gain, attack, length, delay = 0 } = voice.noise;
+      for (const { from, to, q, gain, attack, length, delay = 0 } of [voice.noise ?? []].flat()) {
         const start = now + delay;
         const source = context.createBufferSource();
         source.buffer = noise;

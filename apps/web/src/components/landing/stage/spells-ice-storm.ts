@@ -7,8 +7,6 @@ import {
   CylinderGeometry,
   Group,
   IcosahedronGeometry,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -19,7 +17,6 @@ import {
 } from "three";
 
 import {
-  clamp01,
   createGroundDecal,
   createMaterial,
   createParticles,
@@ -34,174 +31,21 @@ import {
 } from "./shared";
 import { FACE_NORMAL } from "./world";
 
-const FUNNEL = `
-float funnelRadius(float v) { return .42 + 4.3 * pow(v, 1.75) + .25 * sin(v * 9. - uTime * 3.); }
-vec2 funnelCenter(float v) {
-  return vec2(sin(uTime * 1.1 + v * 3.4) * .9 * v + sin(uTime * .5) * 1.1 * (1. - v), cos(uTime * .9 + v * 2.7) * .8 * v);
-}
-`;
-
-export function createTornado(shared: SharedUniforms): Spell {
-  const group = new Group();
-  const uniforms: Uniforms = { uAge: { value: 0 }, uPower: { value: 0 } };
-  const funnel = new CylinderGeometry(1, 1, 1, 48, 42, true).translate(0, 0.5, 0);
-  [1, 0.72, 1.32].forEach((scale, layer) => {
-    const mesh = new Mesh(
-      funnel,
-      createMaterial(shared, {
-        blend: "alpha",
-        uniforms: { ...uniforms, uScale: { value: scale }, uLayer: { value: layer } },
-        vertex: `
-          uniform float uAge;
-          uniform float uPower;
-          uniform float uScale;
-          varying vec3 vP;
-          varying vec2 vUv;
-          varying float vFacing;
-          ${FUNNEL}
-          void main() {
-            vUv = uv;
-            float v = position.y;
-            float grow = smoothstep(0., 1.5, uAge) * mix(.4, 1., uPower);
-            vec2 center = funnelCenter(v);
-            float r = funnelRadius(v) * uScale * mix(.2, 1., grow);
-            vec3 p = vec3(center.x + position.x * r, ${DAIS_TOP} + v * 13.5 * grow, -12. + center.y + position.z * r);
-            vP = p;
-            vec3 n = normalize(vec3(position.x, 0., position.z));
-            vFacing = abs(dot(n, normalize(cameraPosition - p)));
-            gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
-          }
-        `,
-        fragment: `
-          uniform float uAge;
-          uniform float uPower;
-          uniform float uLayer;
-          varying vec3 vP;
-          varying vec2 vUv;
-          varying float vFacing;
-          void main() {
-            float turns = vUv.x * 6.;
-            float speed = uTime * (2.7 - uLayer * .5);
-            float a = noise2(vec2(mod(turns + speed + vUv.y * 5., 6.) * 1.0, vUv.y * 15. - uTime * 1.4 + uLayer * 7.));
-            float b = noise2(vec2(mod(turns * 2. + speed * 1.7 + vUv.y * 9., 12.), vUv.y * 34. - uTime * 2.));
-            float n = a * .65 + b * .35;
-            float shadow = smoothstep(.0, .75, vFacing);
-            vec3 color = mix(vec3(.10, .07, .24), vec3(.42, .33, .92), smoothstep(.34, .68, n));
-            color = mix(color, vec3(.16, .66, .98), smoothstep(.66, .82, n) * (1. - uLayer * .2));
-            color *= mix(1.45, .7, shadow);
-            color += uLightColor * .035 * (1. - vUv.y);
-            float edge = smoothstep(0., .04, vUv.y) * smoothstep(1., .62, vUv.y);
-            float alpha = smoothstep(.36 + uLayer * .07, .60, n) * edge * mix(.92, .55, vUv.y);
-            gl_FragColor = vec4(color, alpha * uPower * smoothstep(0., .5, uAge));
-          }
-        `,
-      }),
-    );
-    mesh.frustumCulled = false;
-    mesh.renderOrder = layer === 1 ? 1 : 2 + layer;
-    group.add(mesh);
-  });
-
-  const bars = new InstancedBufferGeometry();
-  const box = new BoxGeometry(1, 0.13, 0.07);
-  bars.setIndex(box.getIndex());
-  bars.setAttribute("position", box.getAttribute("position"));
-  bars.setAttribute("normal", box.getAttribute("normal"));
-  const count = 380;
-  const random = randomFrom(5);
-  bars.setAttribute("seed", new InstancedBufferAttribute(new Float32Array(count * 4).map(() => random()), 4));
-  bars.instanceCount = count;
-  const debris = new Mesh(
-    bars,
-    createMaterial(shared, {
-      uniforms,
-      vertex: `
-        attribute vec4 seed;
-        uniform float uAge;
-        uniform float uPower;
-        varying vec3 vP;
-        varying vec3 vN;
-        varying float vPick;
-        ${FUNNEL}
-        void main() {
-          float life = fract(seed.y + uAge * (.055 + seed.z * .06));
-          float v = pow(life, .85);
-          float angle = -(seed.x * 6.283 + uAge * (3.4 - v * 1.7) + v * 7.);
-          float r = funnelRadius(v) * (1.02 + seed.w * .5) + .35;
-          vec2 center = funnelCenter(v);
-          float size = smoothstep(0., .08, life) * smoothstep(1., .85, life) * uPower * smoothstep(0., 1.4, uAge);
-          vec3 local = position * vec3(.22 + seed.w * seed.w * 1.15, 1., 1.) * size;
-          float tilt = (seed.z - .5) * 1.1 + sin(uAge * 2. + seed.x * 20.) * .3;
-          local.xy = rot(tilt) * local.xy;
-          float facing = angle + 1.5708;
-          local.xz = rot(facing) * local.xz;
-          vec3 n = normal;
-          n.xz = rot(facing) * n.xz;
-          vec3 p = vec3(center.x + cos(angle) * r, ${DAIS_TOP} + .2 + v * 12.5, -12. + center.y + sin(angle) * r) + local;
-          vP = p;
-          vN = n;
-          vPick = seed.w * 3.97 + seed.x;
-          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
-        }
-      `,
-      fragment: `
-        varying vec3 vP;
-        varying vec3 vN;
-        varying float vPick;
-        void main() {
-          float pick = fract(vPick);
-          vec3 color = pick < .24 ? vec3(.36, .22, .92) : pick < .42 ? vec3(.02, .56, .76) : pick < .52 ? vec3(.88, .40, .04) : vec3(.62, .60, .74);
-          gl_FragColor = vec4(fogged(color * .85 + shade(color, normalize(vN), vP) * .7, vP), 1.);
-        }
-      `,
-    }),
-  );
-  debris.frustumCulled = false;
-  group.add(
-    debris,
-    createParticles(
-      shared,
-      620,
-      `${FUNNEL}
-      void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
-        float ground = step(.55, s.w);
-        float life = fract(s.y + uAge * (.18 + s.z * .3));
-        float angle = -(s.x * 6.283 + uAge * (4. + s.z * 2.5));
-        float v = life * .95;
-        float r = mix(funnelRadius(v) * (1. + s.z * .45), mix(7.5, .7, life * life), ground);
-        vec2 center = funnelCenter(mix(v, 0., ground));
-        p = vec3(center.x + cos(angle) * r, .4 + mix(v * 13., pow(life, 4.) * 1.6 + s.z * .4, ground), -12. + center.y + sin(angle) * r);
-        size = .07;
-        float fade = sin(life * 3.14159) * uPower;
-        color = vec4(mix(vec3(.45, .36, 1.), vec3(.4, 1., 1.25), s.z), fade * .9);
-      }`,
-      uniforms,
-    ),
-  );
-  return {
-    group,
-    duration: 7,
-    stillAge: 3.4,
-    update(age, power, out) {
-      uniforms.uAge!.value = age;
-      uniforms.uPower!.value = power;
-      const flicker = Math.sin(age * 23) * Math.sin(age * 7.3) > 0.82 ? 2.2 : 1;
-      out.lightPos.set(FOCUS.x, 3.4, FOCUS.z + 1.5);
-      out.lightColor.set("#8f7bff");
-      out.lightPower = 9 * flicker * ramp(age, 0, 1);
-      out.mood.set("#5a46c4");
-      out.wind = 2.1 * ramp(age, 0, 1.2);
-      out.shake = 0.035;
-      out.cast = 1 - ramp(age, 1.4, 2);
-    },
-  };
+interface IceLook {
+  readonly rise: number;
+  readonly head: string;
+  readonly body: string;
+  readonly uniforms: Uniforms;
 }
 
-const ICE_FRAGMENT = `
+const PLAIN_ICE: IceLook = { rise: 0.42, head: "", body: "", uniforms: {} };
+
+const iceFragment = ({ head, body }: IceLook) => `
 varying vec3 vP;
 varying float vHeight;
 varying float vSeed;
 ${FACE_NORMAL}
+${head}
 void main() {
   vec3 view = normalize(cameraPosition - vP);
   vec3 n = faceNormal(vP);
@@ -214,11 +58,12 @@ void main() {
   color += vec3(.03, .20, .34) * (1. - vHeight);
   float glint = step(.985, noise3(floor(vP * 9.) + floor(uTime * 3.) * .37));
   color += glint * vec3(1.2, 1.7, 2.);
+  ${body}
   gl_FragColor = vec4(fogged(color, vP), 1.);
 }
 `;
 
-interface Shard {
+export interface Shard {
   readonly x: number;
   readonly z: number;
   readonly height: number;
@@ -228,7 +73,7 @@ interface Shard {
   readonly delay: number;
 }
 
-function createShards(shared: SharedUniforms, shards: readonly Shard[]) {
+export function createShards(shared: SharedUniforms, shards: readonly Shard[], look = PLAIN_ICE) {
   const geometry = new CylinderGeometry(0.62, 1, 0.74, 6, 1).translate(0, 0.37, 0).toNonIndexed();
   const tip = new ConeGeometry(0.62, 0.26, 6, 1).translate(0, 0.87, 0).toNonIndexed();
   const positions = new Float32Array([
@@ -252,7 +97,8 @@ function createShards(shared: SharedUniforms, shards: readonly Shard[]) {
           gl_Position = projectionMatrix * viewMatrix * world;
         }
       `,
-      fragment: ICE_FRAGMENT,
+      uniforms: look.uniforms,
+      fragment: iceFragment(look),
     }),
     shards.length,
   );
@@ -267,7 +113,7 @@ function createShards(shared: SharedUniforms, shards: readonly Shard[]) {
     mesh,
     update(age: number, power: number) {
       shards.forEach((shard, i) => {
-        const grown = age <= shard.delay ? 0 : overshoot((age - shard.delay) / 0.42) * power;
+        const grown = age <= shard.delay ? 0 : overshoot((age - shard.delay) / look.rise) * power;
         lean.set(shard.leanX, 1, shard.leanZ).normalize();
         quaternion.setFromUnitVectors(up, lean);
         position.set(shard.x, DAIS_TOP - 0.2, shard.z);
@@ -280,7 +126,7 @@ function createShards(shared: SharedUniforms, shards: readonly Shard[]) {
   };
 }
 
-function createSnow(shared: SharedUniforms, count: number, uniforms: Uniforms) {
+export function createSnow(shared: SharedUniforms, count: number, uniforms: Uniforms) {
   return createParticles(
     shared,
     count,
@@ -389,95 +235,6 @@ export function createColdSnap(shared: SharedUniforms): Spell {
       out.shake = 0.22 * Math.exp(-age * 6);
       out.cast = 1 - ramp(age, 0.7, 1.3);
       out.wind = -0.2;
-    },
-  };
-}
-
-export function createIceWall(shared: SharedUniforms): Spell {
-  const group = new Group();
-  const uniforms: Uniforms = { uAge: { value: 0 }, uPower: { value: 0 } };
-  const random = randomFrom(33);
-  const shards: Shard[] = [];
-  for (let i = 0; i < 34; i++) {
-    const t = i / 33;
-    const x = -8.4 + t * 16.8;
-    for (let row = 0; row < 3; row++) {
-      const front = row === 0;
-      shards.push({
-        x: x + (random() - 0.5) * 0.5,
-        z: FOCUS.z + Math.cos((x / 8.4) * 1.2) * 1.5 - 0.7 + (front ? 0.75 : -row * 0.4) + (random() - 0.5) * 0.35,
-        height: front ? 0.7 + random() * 1.3 : 3.1 + random() * 2.1 + Math.cos((x / 8.4) * 1.4) * 1.1,
-        width: front ? 0.24 + random() * 0.16 : 0.4 + random() * 0.26,
-        leanX: (random() - 0.5) * 0.24,
-        leanZ: front ? 0.4 + random() * 0.3 : (random() - 0.5) * 0.12,
-        delay: t * 0.95 + random() * 0.12 + row * 0.05,
-      });
-    }
-  }
-  const crystals = createShards(shared, shards);
-  const key = new Group();
-  const keyMaterial = createMaterial(shared, {
-    fragment: `
-      varying vec3 vN;
-      void main() {
-        vec3 n = normalize(vN);
-        gl_FragColor = vec4(vec3(.95, .50, .08) * (n.y > .5 ? 2.1 : n.x > .5 ? .8 : 1.35), 1.);
-      }
-    `,
-  });
-  const part = (w: number, h: number, x: number, y: number) => {
-    const mesh = new Mesh(new BoxGeometry(w, h, 0.2), keyMaterial);
-    mesh.position.set(x, y, 0);
-    key.add(mesh);
-  };
-  part(1, 0.2, -1.2, 0.6);
-  part(1, 0.2, -1.2, -0.6);
-  part(0.2, 1, -1.8, 0);
-  part(0.2, 1, -0.6, 0);
-  part(2.1, 0.2, 0.55, 0);
-  part(0.2, 0.5, 1.5, -0.35);
-  part(0.2, 0.34, 1.08, -0.27);
-  group.add(
-    crystals.mesh,
-    key,
-    createSnow(shared, 320, uniforms),
-    createParticles(
-      shared,
-      420,
-      `void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
-        float life = fract(s.y + uTime * (.12 + s.w * .12));
-        float x = (s.x - .5) * 17.;
-        float wall = -12. + cos(x / 8.4 * 1.2) * 1.5 + .4;
-        float spill = step(.5, s.z);
-        p = vec3(x + sin(life * 6. + s.w * 9.) * .4, mix(.5 + life * .5, .5 + s.w * 4.5 * (1. - life), spill), wall + life * mix(5., 1., spill));
-        size = .07;
-        color = vec4(vec3(.5, .95, 1.2), sin(life * 3.14159) * .65 * uPower * smoothstep(s.x - .1, s.x + .1, uAge * .95));
-      }`,
-      uniforms,
-    ),
-  );
-  return {
-    group,
-    duration: 6,
-    stillAge: 2.6,
-    update(age, power, out) {
-      uniforms.uAge!.value = age;
-      uniforms.uPower!.value = power;
-      crystals.update(age, power);
-      const push = age % 3.2;
-      const reach = push < 0.9 ? ramp(push, 0, 0.9) : 1 - ramp(push, 0.9, 2.2) * 0.75;
-      key.position.set(0.7, 2.6 + Math.sin(age * 2) * 0.12, FOCUS.z + 7.2 - reach * 4.1);
-      key.rotation.set(0, 0.12 + (push > 0.9 ? Math.sin((push - 0.9) * 16) * Math.exp(-(push - 0.9) * 4) * 0.3 : 0), 0.08);
-      key.scale.setScalar(Math.max(0.001, overshoot((age - 0.9) / 0.5) * power * (age > 0.9 ? 1 : 0)));
-      const hit = age > 2 ? Math.exp(-Math.max(0, push - 0.85) * 7) * (push > 0.85 ? 1 : 0) : 0;
-      out.lightPos.set(FOCUS.x - 7 + clamp01(age / 1.1) * 7, 2.8, FOCUS.z + 3.4);
-      out.lightColor.set("#54d8ff");
-      out.lightPower = 5 + hit * 8;
-      out.mood.set("#19759f");
-      out.frost = ramp(age, 0.1, 1.5) * 10.5 * power;
-      out.shake = 0.12 * (1 - ramp(age, 0.8, 1.3)) + hit * 0.05;
-      out.cast = 1 - ramp(age, 1.1, 1.7);
-      out.wind = 0.4;
     },
   };
 }

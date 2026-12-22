@@ -49,6 +49,7 @@ export function SpellConsole({
   next,
   shown,
   casting,
+  cast,
   sound,
   onPick,
   onInvoke,
@@ -58,6 +59,7 @@ export function SpellConsole({
   next: SpellId;
   shown: Reagent | null;
   casting: string | null;
+  cast: { count: number; seconds: number };
   sound: boolean;
   onPick: (reagent: Reagent) => void;
   onInvoke: () => void;
@@ -66,7 +68,7 @@ export function SpellConsole({
   const { name } = SPELLS[next];
   return (
     <div className="lp-console" role="group" aria-label="Spell console. Pick three inputs, then invoke.">
-      <div className="lp-console-slots" aria-hidden="true">
+      <div key={cast.count} className="lp-console-slots" data-cast={cast.seconds > 0 || undefined} aria-hidden="true">
         {[0, 1, 2].map((position) => {
           const choice = loadout[position];
           return choice ? (
@@ -78,14 +80,15 @@ export function SpellConsole({
       </div>
       <div className="lp-console-keys">
         {REAGENT_KEYS.map(({ reagent, key, label }) => (
-          <button key={reagent} type="button" className={`lp-key lp-key-${reagent}`} data-shown={shown === reagent || undefined} onClick={() => onPick(reagent)} aria-label={`Add ${label.toLowerCase()}`}>
+          <button key={reagent} type="button" data-key={key} className={`lp-key lp-key-${reagent}`} data-shown={shown === reagent || undefined} onClick={() => onPick(reagent)} aria-label={`Add ${label.toLowerCase()}`}>
             <kbd>{key}</kbd>
             <span>{label}</span>
           </button>
         ))}
-        <button type="button" className="lp-key lp-key-invoke" onClick={onInvoke} aria-label={`Invoke ${name}`}>
+        <button type="button" data-key="R" className="lp-key lp-key-invoke" onClick={onInvoke} aria-label={`Invoke ${name}`}>
           <kbd>R</kbd>
           <span>{name}</span>
+          {cast.seconds > 0 && <i key={cast.count} className="lp-key-sweep" style={{ "--seconds": `${cast.seconds}s` } as CSSProperties} aria-hidden="true" />}
         </button>
       </div>
       <button type="button" className="lp-sound" onClick={onToggleSound} aria-pressed={sound} aria-label="Spell sounds">

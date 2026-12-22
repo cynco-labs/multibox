@@ -25,6 +25,7 @@ import {
 
 import {
   CASTER,
+  castShadows,
   clamp01,
   createMaterial,
   createParticles,
@@ -33,6 +34,7 @@ import {
   overshoot,
   randomFrom,
   type SharedUniforms,
+  type SpellOutput,
 } from "./shared";
 
 const GROUND = `
@@ -96,7 +98,15 @@ function createSky(shared: SharedUniforms) {
         color += band * vec3(.030, .020, .075) * smoothstep(.08, .5, up);
         color += star * twinkle * (1. - uDay) * mix(vec3(.65, .7, 1.), vec3(1., .85, .7), hash21(id + 1.)) * smoothstep(.03, .25, up) * 1.1;
 
-        vec3 morning = mix(vec3(.96, .86, .86), vec3(.42, .62, .98), smoothstep(-.02, .26, up));
+        float fall = mod(uTime, 8.);
+        float omen = floor(uTime / 8.);
+        vec2 heading = normalize(vec2(-1., -.42));
+        vec2 tail = polar - vec2(hash11(omen) * 1.5 - .5, .40 + hash11(omen + 9.) * .22) - heading * fall * 1.25;
+        float behind = -dot(tail, heading);
+        float streak = step(abs(dot(tail, vec2(-heading.y, heading.x))), .0032) * step(0., behind) * smoothstep(.26, 0., behind);
+        color += streak * smoothstep(.75, .35, fall) * (1. - uDay) * vec3(1.1, 1.2, 1.7);
+
+        vec3 morning = mix(vec3(.96, .86, .86), vec3(.34, .60, 1.06), smoothstep(-.02, .26, up));
         morning = mix(morning, vec3(.11, .29, .80), smoothstep(.16, .80, up));
         morning = mix(morning, uMood * 1.4, .08 + uStorm * .30) * (1. - uStorm * .30);
         color = mix(color, morning, uDay);
@@ -136,7 +146,7 @@ function createSky(shared: SharedUniforms) {
         float lit = exp(-angle * 3.4);
         vec3 cloudColor = mix(vec3(.017, .014, .046), vec3(.30, .25, .62), lit * smoothstep(.85, .48, cloud));
         cloudColor += uMood * .10 * smoothstep(.4, .0, up);
-        vec3 fluff = mix(vec3(.66, .70, .92), vec3(1.70, 1.62, 1.58), smoothstep(.86, .56, cloud));
+        vec3 fluff = mix(vec3(.66, .70, .92), vec3(1.86, 1.78, 1.74), smoothstep(.86, .56, cloud));
         fluff = mix(fluff, uMood * 1.1 + .10, uStorm * .30) * (1. - uStorm * .32);
         cloudColor = mix(cloudColor, fluff, uDay) + vec3(.9, .30, .14) * dusk * .5;
         color = mix(color, cloudColor, mask * (1. - hole) * mix(.9, .62, disc));
@@ -176,7 +186,8 @@ function createTerrain(shared: SharedUniforms) {
         ${GROUND}
         void main() {
           vec3 n = normalize(vN + vec3(noise2(vP.xz * 2.) - .5, 0., noise2(vP.zx * 2. + 5.) - .5) * .35);
-          gl_FragColor = vec4(fogged(shade(groundAlbedo(vP), n, vP), vP), .5);
+          float wave = ripple(vP.xz);
+          gl_FragColor = vec4(fogged(shade(groundAlbedo(vP), n, vP) * (1. + wave * uDay) + uGlyph * wave * .8, vP), .5);
         }
       `,
     }),
@@ -219,7 +230,11 @@ function createDais(shared: SharedUniforms) {
         glyph += tickLine * step(.3, hash11(tick + 40.));
         float flow = .62 + .38 * sin(uTime * 1.6 - r * .9 + a * 2.);
         float lit = clamp(glyph, 0., 1.) * top;
-        color = color * (1. - lit * uDay * .85) + uGlyph * lit * flow * mix(5.5, 2.1, uDay);
+        vec2 near = vP.xz - uTouch.xy;
+        float wake = 1. + uTouch.z * 2.2 * exp(-dot(near, near) * .16);
+        color = color * (1. - lit * uDay * .85) + uGlyph * lit * flow * wake * mix(5.5, 2.1, uDay);
+        float wave = ripple(vP.xz) * top;
+        color = color * (1. + wave * uDay * .8) + uGlyph * wave * mix(3., 1.2, uDay);
         gl_FragColor = vec4(fogged(color, vP), 1.);
       }
     `,
@@ -374,6 +389,13 @@ function createGrass(shared: SharedUniforms, count: number) {
           lean += (swirl - away / reach * .5) * uWind.w * exp(-reach * .045);
           float front = reach - uBlast;
           lean += away / reach * 1.9 * exp(-front * front * .22);
+          vec2 touch = base.xz - uTouch.xy;
+          float brush = exp(-dot(touch, touch) * .42) * uTouch.z;
+          lean += (touch / (length(touch) + .2) * 1.1 + uTouchMove) * brush;
+          vec2 rippled = base.xz - uRipple.xy;
+          float crest = length(rippled) - uRipple.z;
+          lean += rippled / (length(rippled) + .2) * 1.5 * exp(-crest * crest * .6) * uRipple.w;
+          lean += rippled / (length(rippled) + .2) * smoothstep(0., -5., crest) * uRipple.w * .55;
           float bend = position.y * position.y;
           vec3 side = normalize(cross(vec3(0., 1., 0.), cameraPosition - base));
           vec3 p = base + side * position.x * (.075 + .02 * reach * .1) + vec3(0., position.y * height, 0.);
@@ -395,6 +417,7 @@ function createGrass(shared: SharedUniforms, count: number) {
           vec3 color = shade(albedo, normalize(vec3(.1, 1., .1)), vP);
           float flower = step(mix(.982, .945, uDay), vSeed) * step(.72, vTip);
           vec3 bloom = mix(mix(vec3(.65, .5, 1.1), vec3(1.05, .95, 1.15), uDay), mix(vec3(.3, .95, 1.1), vec3(1.25, .62, .16), uDay), step(mix(.991, .972, uDay), vSeed));
+          color *= 1. + ripple(vP.xz) * vTip * mix(1.6, .9, uDay);
           color = mix(color, bloom * mix(1., 1. - uStorm * .4, uDay), flower);
           gl_FragColor = vec4(fogged(color, vP), .5);
         }
@@ -405,11 +428,14 @@ function createGrass(shared: SharedUniforms, count: number) {
   return mesh;
 }
 
+type Pose = Pick<SpellOutput, "cast" | "thrust" | "brace">;
+
 interface Caster {
   readonly group: Group;
-  update(time: number, cast: number, lid: number): void;
+  update(time: number, pose: Pose, lid: number, gaze: Vector2): void;
 }
 
+const NECK = 1.2;
 const SKIN = new Color("#de8d5d");
 const INK = new Color("#100d1b");
 
@@ -462,7 +488,7 @@ function createHair(shared: SharedUniforms, solid: (color: Color, glow: number) 
     `,
   });
   const hair = new Group();
-  hair.position.set(0, 1.58, -0.04);
+  hair.position.set(0, 1.58 - NECK, -0.04);
   const cap = new Mesh(new IcosahedronGeometry(0.5, 1), material);
   cap.position.set(0, 0.06, 0.06);
   cap.scale.set(1.14, 0.84, 0.98);
@@ -578,14 +604,15 @@ function createCaster(shared: SharedUniforms): Caster {
     (radius, i) => new Vector2(radius, (i / 9) * 1.22),
   );
   const hood = new Mesh(new LatheGeometry(hoodProfile, 20), cloth("hood"));
-  hood.position.y = 1.16;
+  hood.position.y = 1.16 - NECK;
   const face = new Mesh(new SphereGeometry(0.4, 12, 10), solid(new Color("#07050d"), 0, SKIN));
-  face.position.set(0, 1.46, -0.16);
+  face.position.set(0, 1.46 - NECK, -0.16);
   face.scale.set(0.92, 0.82, 1);
   const eyes = new Group();
+  eyes.position.y = 1.47 - NECK;
   for (const x of [-0.15, 0.15]) {
     const eye = new Mesh(new BoxGeometry(0.105, 0.15, 0.05), solid(new Color("#dffbff"), 1));
-    eye.position.set(x, 1.47, -0.545);
+    eye.position.set(x, 0, -0.545);
     eyes.add(eye);
   }
 
@@ -632,19 +659,27 @@ function createCaster(shared: SharedUniforms): Caster {
   lid.add(shell);
   laptop.add(base, lid);
   const hair = createHair(shared, solid);
-  group.add(cloak, hood, face, eyes, laptop, hair);
+  const head = new Group();
+  head.position.y = NECK;
+  head.rotation.order = "YXZ";
+  head.add(hood, face, eyes, hair);
+  group.add(cloak, head, laptop);
 
   return {
     group,
-    update(time, cast, lidOpen) {
-      group.position.y = CASTER.y + Math.sin(time * 1.6) * 0.03 + cast * 0.22;
+    update(time, { cast, thrust, brace }, lidOpen, gaze) {
+      const calm = (1 - cast) * (1 - thrust);
+      group.position.y = CASTER.y + Math.sin(time * 1.6) * 0.03 + cast * 0.42;
+      group.rotation.x = cast * 0.1 - thrust * 0.2;
+      group.scale.set(1 + brace * 0.12, 1 - brace * 0.16, 1 + brace * 0.12);
       arms.forEach(({ arm, side }, i) => {
-        const type = (1 - cast) * lidOpen * Math.sin(time * 13 + i * 2.4) * 0.07;
-        arm.rotation.x = 1.02 * (1 - cast) + 0.35 * cast + type;
-        arm.rotation.z = side * (0.12 * (1 - cast) + 2.25 * cast + Math.sin(time * 5 + i) * 0.05 * cast);
+        const type = calm * lidOpen * Math.sin(time * 13 + i * 2.4) * 0.07;
+        arm.rotation.x = 1.02 * calm + 0.35 * cast + 1.62 * thrust + type;
+        arm.rotation.z = side * (0.12 * calm + 2.25 * cast + 0.2 * thrust + Math.sin(time * 5 + i) * 0.05 * cast);
       });
       lid.rotation.x = 1.5 * (1 - lidOpen) - 0.22 * lidOpen;
       laptop.position.y = 0.92 + Math.sin(time * 1.9) * 0.025;
+      head.rotation.set(gaze.y * (1 - cast * 0.7), gaze.x * (1 - cast * 0.7), 0);
       eyes.scale.y = Math.sin(time * 0.9) > 0.985 ? 0.1 : 1;
       const grown = overshoot((shared.uDay.value - 0.48) / 0.4);
       hair.visible = shared.uDay.value > 0.48;
@@ -697,11 +732,14 @@ function createAtmosphere(shared: SharedUniforms) {
 export function createWorld(shared: SharedUniforms, grassCount: number) {
   const group = new Group();
   const caster = createCaster(shared);
+  const stones = createStones(shared);
+  castShadows(caster.group);
+  castShadows(stones);
   group.add(
     createSky(shared),
     createTerrain(shared),
     createDais(shared),
-    createStones(shared),
+    stones,
     createGrass(shared, grassCount),
     caster.group,
     createAtmosphere(shared),

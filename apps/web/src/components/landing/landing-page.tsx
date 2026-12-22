@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useEffectEv
 import { KaelWordmark } from "#/components/icons/kael-logo";
 import { pickSky, type Sky } from "#/lib/sky";
 
+import { BLAST, ICE, METEOR, SUN, TORNADO } from "./beats";
 import { INVENTORY } from "./inventory";
 import { complete, equip, itemFor, type LastPicked, type Loadout, nextChoice, NOTHING_PICKED, recipeOf } from "./loadout";
 import { createSound, type Sound } from "./sound";
@@ -32,13 +33,13 @@ function SkyToggle({ sky }: { sky: Sky }) {
   );
 }
 
-function Header({ sky }: { sky: Sky }) {
+function Header({ sky, eclipsed, casts }: { sky: Sky; eclipsed: boolean; casts: number }) {
   return (
     <header className="lp-header">
       <a href="#top" className="lp-wordmark" aria-label="Kael home">
         <img className="lp-by-night" src="/brand/hooded/favicon.svg" alt="" width={32} height={32} />
         <img className="lp-by-day" src="/brand/white-hair/favicon.svg" alt="" width={32} height={32} />
-        <KaelWordmark className="lp-wordmark-text" />
+        <KaelWordmark key={casts} className="lp-wordmark-text" data-eclipsed={eclipsed || undefined} />
       </a>
       <nav className="lp-nav" aria-label="Primary">
         <a href="#how">How it works</a>
@@ -68,7 +69,7 @@ function Hero() {
         </a>
         <p className="lp-hint">
           <span className="lp-hint-keys">
-            Or press <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd>, then <kbd>R</kbd>
+            Or press <kbd data-key="Q">Q</kbd> <kbd data-key="W">W</kbd> <kbd data-key="E">E</kbd>, then <kbd data-key="R">R</kbd>
           </span>
           <span className="lp-hint-touch">Or tap Q, W and E below, then the spell</span>
         </p>
@@ -77,29 +78,11 @@ function Hero() {
   );
 }
 
-function SpellName({ name }: { name: string }) {
-  let index = 0;
-  return (
-    <h2 className="lp-spell-name" aria-label={name}>
-      {name.split(" ").map((word) => (
-        <span key={word} className="lp-word" aria-hidden="true">
-          {Array.from(word).map((letter) => {
-            const i = index++;
-            return (
-              <span key={i} className="lp-letter" style={{ "--i": i } as CSSProperties}>
-                {letter}
-              </span>
-            );
-          })}
-        </span>
-      ))}
-    </h2>
-  );
-}
+type Cue = "off" | "waiting" | "playing";
 
 function Chapter({
   spell,
-  live,
+  cue,
   side,
   id,
   title,
@@ -107,7 +90,7 @@ function Chapter({
   evidence,
 }: {
   spell: SpellId;
-  live: boolean;
+  cue: Cue;
   side: "left" | "right" | "center";
   id?: string;
   title: string;
@@ -116,14 +99,14 @@ function Chapter({
 }) {
   const { name, recipe } = SPELLS[spell];
   return (
-    <section id={id} className={`lp-chapter lp-chapter-${side}`} data-scene={spell} data-live={live || undefined}>
+    <section id={id} className={`lp-chapter lp-chapter-${side}`} data-scene={spell} data-live={(side === "center" ? cue === "playing" : cue !== "off") || undefined} data-cued={cue === "playing" || undefined}>
       <div className="lp-chapter-pin">
         <div className="lp-chapter-text">
           <p className="lp-recipe" aria-hidden="true">
             <RecipePips recipe={recipe} />
             {recipe.map((reagent) => KEY_FOR_REAGENT[reagent]).join(" ")}
           </p>
-          <SpellName name={name} />
+          <h2 className="lp-spell-name">{name}</h2>
           <h3 className="lp-h3">{title}</h3>
           <div className="lp-body">{children}</div>
         </div>
@@ -133,25 +116,39 @@ function Chapter({
   );
 }
 
+const WALL_BEATS = { "--impact": `${ICE.impact}s`, "--wake": `${ICE.wake}s` } as CSSProperties;
+const PHONE_BEATS = { "--call": `${SUN.call}s`, "--impact": `${SUN.impact}s`, "--buzz": `${SUN.buzz}s` } as CSSProperties;
+const LANDING_SHARE = 0.28;
+const ROOT_BEATS = {
+  "--impact": `${BLAST.impact}s`,
+  "--eclipse": `${SUN.open}s`,
+  "--eclipse-length": `${SUN.fade + 0.7 - SUN.open}s`,
+} as CSSProperties;
+
+const FACTS = [
+  { term: "Repo", fact: "cloned", at: TORNADO.rip },
+  { term: "Machine", fact: "its own, in the cloud", at: TORNADO.wake },
+  { term: "Branch", fact: "its own, off main", at: TORNADO.wake + 0.4 },
+  { term: "Your laptop", fact: "free to close", at: TORNADO.close },
+];
+
+function beat(at: number): CSSProperties {
+  return { "--at": `${at}s` } as CSSProperties;
+}
+
+function order(i: number): CSSProperties {
+  return { "--i": i } as CSSProperties;
+}
+
 function Machine() {
   return (
     <dl className="lp-panel lp-facts">
-      <div>
-        <dt>Repo</dt>
-        <dd>cloned</dd>
-      </div>
-      <div>
-        <dt>Machine</dt>
-        <dd>its own, in the cloud</dd>
-      </div>
-      <div>
-        <dt>Branch</dt>
-        <dd>its own, off main</dd>
-      </div>
-      <div>
-        <dt>Your laptop</dt>
-        <dd>free to close</dd>
-      </div>
+      {FACTS.map(({ term, fact, at }) => (
+        <div key={term} style={beat(at)}>
+          <dt>{term}</dt>
+          <dd>{fact}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -164,9 +161,11 @@ function Snapshot() {
         <code>pnpm install --frozen-lockfile</code>
       </pre>
       <ol className="lp-track">
-        <li>Setup runs</li>
-        <li>Machine saved</li>
-        <li>Next thread starts here</li>
+        {["Setup runs", "Machine saved", "Next thread starts here"].map((step, i) => (
+          <li key={step} style={order(i)}>
+            {step}
+          </li>
+        ))}
       </ol>
     </div>
   );
@@ -174,19 +173,19 @@ function Snapshot() {
 
 function Wall() {
   return (
-    <div className="lp-panel lp-wall">
+    <div className="lp-panel lp-wall" style={WALL_BEATS}>
       <div>
         <h4>Outside</h4>
         <ul>
-          <li>Your API key</li>
-          <li>The call to the model</li>
+          <li className="lp-wall-key">Your API key</li>
+          <li style={order(1)}>The call to the model</li>
         </ul>
       </div>
       <div>
         <h4>Inside the machine</h4>
         <ul>
-          <li>Your code</li>
-          <li>Shell, tests, browser</li>
+          <li className="lp-wall-awake" style={order(0)}>Your code</li>
+          <li className="lp-wall-awake" style={order(1)}>Shell, tests, browser</li>
         </ul>
       </div>
     </div>
@@ -220,7 +219,7 @@ function Checks() {
   return (
     <ul className="lp-panel lp-checks" aria-label="Example checks, all passing after the agent's fixes">
       {["lint", "types", "unit tests", "checkout e2e"].map((check, i) => (
-        <li key={check} style={{ "--i": i } as CSSProperties}>
+        <li key={check} style={beat(METEOR.checks[i] ?? 0)}>
           <span>{check}</span>
           <span className="lp-check-state" aria-hidden="true">
             <span>✕ failing</span>
@@ -234,7 +233,7 @@ function Checks() {
 
 function Phone() {
   return (
-    <div className="lp-phone">
+    <div className="lp-phone" style={PHONE_BEATS}>
       <picture>
         <source type="image/avif" srcSet={landingSrcSet("app-phone", [585, 780])} sizes="260px" />
         <img
@@ -249,39 +248,67 @@ function Phone() {
   );
 }
 
-function PullRequest() {
+function PullRequest({ onLand }: { onLand: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fall, setFall] = useState<"waiting" | "falling" | null>(null);
+
+  useEffect(() => {
+    const target = ref.current;
+    if (!target || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        if (entry.intersectionRatio >= LANDING_SHARE) setFall((now) => (now === "waiting" ? "falling" : now));
+        else if (!entry.isIntersecting && entry.boundingClientRect.top > 0) setFall("waiting");
+      },
+      { threshold: [0, LANDING_SHARE] },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="lp-window">
-      <picture>
-        <source type="image/avif" srcSet={landingSrcSet("app-thread", [1200, 1920, 2400])} sizes="(max-width: 800px) 94vw, 1120px" />
-        <img
-          src="/images/landing/app-thread.webp"
-          alt="A Kael thread. The agent has rate limited an upload endpoint, tested it and opened pull request 214. The diff is open beside the conversation."
-          width={2400}
-          height={1500}
-          loading="lazy"
-        />
-      </picture>
+    <div
+      ref={ref}
+      className="lp-landing"
+      data-fall={fall ?? undefined}
+      onAnimationEnd={(event) => {
+        if (event.animationName === "lp-slam") onLand();
+      }}
+    >
+      <div className="lp-window">
+        <picture>
+          <source type="image/avif" srcSet={landingSrcSet("app-thread", [1200, 1920, 2400])} sizes="(max-width: 800px) 94vw, 1120px" />
+          <img
+            src="/images/landing/app-thread.webp"
+            alt="A Kael thread. The agent has rate limited an upload endpoint, tested it and opened pull request 214. The diff is open beside the conversation."
+            width={2400}
+            height={1500}
+            loading="lazy"
+          />
+        </picture>
+      </div>
     </div>
   );
 }
 
-function Chapters({ scene }: { scene: string }) {
+function Chapters({ scene, settled, onLand }: { scene: string; settled: boolean; onLand: () => void }) {
+  const cueFor = (spell: SpellId): Cue => (scene !== spell ? "off" : settled ? "playing" : "waiting");
   return (
     <>
-      <Chapter spell="tornado" live={scene === "tornado"} side="left" id="how" title="Your repo, lifted off your laptop." evidence={<Machine />}>
+      <Chapter spell="tornado" cue={cueFor("tornado")} side="left" id="how" title="Your repo, lifted off your laptop." evidence={<Machine />}>
         <p>Every thread gets its own cloud machine and its own branch. Kael clones your code there and starts work.</p>
       </Chapter>
-      <Chapter spell="cold-snap" live={scene === "cold-snap"} side="right" title="Set up once. Keep it frozen." evidence={<Snapshot />}>
+      <Chapter spell="cold-snap" cue={cueFor("cold-snap")} side="right" title="Set up once. Keep it frozen." evidence={<Snapshot />}>
         <p>Your setup script runs, then Kael saves the machine as a snapshot. Later threads start from it instead of installing again.</p>
       </Chapter>
-      <Chapter spell="ice-wall" live={scene === "ice-wall"} side="left" title="Your key stays on this side." evidence={<Wall />}>
+      <Chapter spell="ice-wall" cue={cueFor("ice-wall")} side="left" title="Your key stays on this side." evidence={<Wall />}>
         <p>You bring your own API key, and it never enters the machine where the code runs.</p>
         <p className="lp-note">Amp is the one exception. It signs in from inside the machine.</p>
       </Chapter>
       <Chapter
         spell="forge-spirits"
-        live={scene === "forge-spirits"}
+        cue={cueFor("forge-spirits")}
         side="right"
         title="Small helpers, separate jobs."
         evidence={<Crew />}
@@ -291,18 +318,18 @@ function Chapters({ scene }: { scene: string }) {
           and tells you only what needs you.
         </p>
       </Chapter>
-      <Chapter spell="meteor" live={scene === "meteor"} side="left" title="It rolls on until CI is green." evidence={<Checks />}>
+      <Chapter spell="meteor" cue={cueFor("meteor")} side="left" title="It rolls on until CI is green." evidence={<Checks />}>
         <p>Opening the pull request isn’t the end. Kael keeps going through failing checks, review comments and merge conflicts.</p>
       </Chapter>
-      <Chapter spell="sun-strike" live={scene === "sun-strike"} side="right" title="Call it down from anywhere." evidence={<Phone />}>
+      <Chapter spell="sun-strike" cue={cueFor("sun-strike")} side="right" title="Call it down from anywhere." evidence={<Phone />}>
         <p>Your phone has the same live threads. Start one from the bus, then check on it from the beach.</p>
       </Chapter>
       <Chapter
         spell="deafening-blast"
-        live={scene === "deafening-blast"}
+        cue={cueFor("deafening-blast")}
         side="center"
         title="Then the pull request lands."
-        evidence={<PullRequest />}
+        evidence={<PullRequest onLand={onLand} />}
       >
         <p>Model, sandbox and tools, all at once. The pull request is opened as you, with the diff beside the conversation.</p>
       </Chapter>
@@ -403,7 +430,10 @@ function useSpellSound(spell: SpellId | null, casts: number) {
     soundRef.current ??= createSound();
     setEnabled((on) => !on);
   }, []);
-  return { enabled, toggle };
+  const thump = useCallback(() => {
+    if (enabled) soundRef.current?.play("landing");
+  }, [enabled]);
+  return { enabled, toggle, thump };
 }
 
 const DEMO = [
@@ -440,16 +470,19 @@ function isSpell(scene: string): scene is SpellId {
 export function LandingPage() {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const { stageRef, scene, spell, shown, ready } = useStage(rootRef, canvasRef);
+  const { stageRef, scene, spell, shown, ready, settled } = useStage(rootRef, canvasRef);
   const [chosen, setChosen] = useState<Loadout>([]);
   const [last, setLast] = useState<LastPicked>(NOTHING_PICKED);
   const [visit, setVisit] = useState({ scene, picked: false });
-  const [casts, setCasts] = useState(0);
+  const [cast, setCast] = useState({ count: 0, seconds: 0 });
   const [touched, setTouched] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
-  const sound = useSpellSound(spell, casts);
+  const sound = useSpellSound(spell, cast.count);
   const sky = useSky(stageRef);
-  if (visit.scene !== scene) setVisit({ scene, picked: false });
+  if (visit.scene !== scene) {
+    setVisit({ scene, picked: false });
+    setCast(({ count }) => ({ count, seconds: 0 }));
+  }
 
   const loadout = useMemo(
     () => (isSpell(scene) && !visit.picked ? equip(SPELLS[scene].recipe, chosen, last) : chosen),
@@ -467,27 +500,41 @@ export function LandingPage() {
     setVisit({ scene, picked: true });
   };
 
+  const press = (key: string) => {
+    for (const cap of rootRef.current?.querySelectorAll(`[data-key="${key}"]`) ?? []) {
+      cap.animate([{ transform: "translateY(3px)" }, { transform: "translateY(3px)" }, { transform: "none" }], { duration: 180, easing: "steps(3)" });
+    }
+  };
+
   const add = (reagent: Reagent) => {
     const kept = loadout.slice(-2);
     const choice = nextChoice(reagent, kept, last[reagent]);
     const picks = [...kept, choice];
     hold(picks);
     setLast({ ...last, [reagent]: choice.index });
+    press(KEY_FOR_REAGENT[reagent]);
+    setCast(({ count }) => ({ count, seconds: 0 }));
     stageRef.current?.browse(picks);
     return itemFor(choice).name;
   };
 
   const invoke = (id: SpellId, picks: Loadout) => {
     hold(picks);
-    setCasts((count) => count + 1);
+    press("R");
     stageRef.current?.equip(picks);
-    stageRef.current?.cast(id);
+    const seconds = stageRef.current?.cast(id) ?? 0;
+    setCast(({ count }) => ({ count: count + 1, seconds }));
   };
 
   useDemo(ready && scene === "hero" && !touched, (step) => {
     if (step === "invoke") invoke(next, full);
     else add(step);
   });
+
+  const land = () => {
+    stageRef.current?.land();
+    sound.thump();
+  };
 
   const pick = (reagent: Reagent) => {
     setTouched(true);
@@ -516,14 +563,14 @@ export function LandingPage() {
   }, []);
 
   return (
-    <div ref={rootRef} id="top" className="lp" data-ready={ready || undefined} data-at={scene}>
+    <div ref={rootRef} id="top" className="lp" data-ready={ready || undefined} data-at={scene} style={ROOT_BEATS}>
       <div className="lp-stage" aria-hidden="true">
         <canvas ref={canvasRef} />
       </div>
-      <Header sky={sky} />
+      <Header sky={sky} eclipsed={ready && scene === "sun-strike" && spell === "sun-strike"} casts={cast.count} />
       <main className="lp-content">
         <Hero />
-        <Chapters scene={scene} />
+        <Chapters scene={scene} settled={settled} onLand={land} />
         <Reagents />
         <Codex casting={spell} onCast={(id) => castSpell(id, equip(SPELLS[id].recipe, loadout, last))} />
       </main>
@@ -533,6 +580,7 @@ export function LandingPage() {
         next={next}
         shown={shown}
         casting={announcement}
+        cast={cast}
         sound={sound.enabled}
         onPick={pick}
         onInvoke={() => castSpell(next, full)}

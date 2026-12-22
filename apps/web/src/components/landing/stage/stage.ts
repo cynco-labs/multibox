@@ -1,32 +1,19 @@
-import {
-  ClampToEdgeWrapping,
-  Color,
-  DepthTexture,
-  HalfFloatType,
-  LinearFilter,
-  Mesh,
-  NearestFilter,
-  NeutralToneMapping,
-  NoBlending,
-  OrthographicCamera,
-  PerspectiveCamera,
-  PlaneGeometry,
-  Scene,
-  ShaderMaterial,
-  type Texture,
-  UnsignedIntType,
-  Vector2,
-  Vector3,
-  WebGLRenderer,
-  WebGLRenderTarget,
-} from "three";
+import { Color, type Mesh, NeutralToneMapping, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 
+import { BLAST } from "../beats";
 import type { Loadout } from "../loadout";
 import { type Reagent, SPELL_IDS, type SpellId } from "../spells";
+import { Post } from "./post";
 import { RELIC_ACCENTS, Relics, type RelicSources } from "./relics";
-import { CASTER, createSharedUniforms, type Spell, type SpellOutput } from "./shared";
-import { createDeafeningBlast, createForgeSpirits, createMeteor, createSunStrike } from "./spells-fire";
-import { createAlacrity, createColdSnap, createEmp, createGhostWalk, createIceWall, createTornado } from "./spells-ice-storm";
+import { castShadows, CASTER, clamp01, createSharedUniforms, OVERHEAD, type Spell, type SpellOutput } from "./shared";
+import { Shadows } from "./shadows";
+import { createDeafeningBlast } from "./spell-blast";
+import { createIceWall } from "./spell-ice-wall";
+import { createMeteor } from "./spell-meteor";
+import { createSunStrike } from "./spell-sun-strike";
+import { createTornado } from "./spell-tornado";
+import { createForgeSpirits } from "./spells-fire";
+import { createAlacrity, createColdSnap, createEmp, createGhostWalk } from "./spells-ice-storm";
 import { createWorld } from "./world";
 
 const SPELL_FACTORIES: Record<SpellId, (shared: ReturnType<typeof createSharedUniforms>) => Spell> = {
@@ -51,16 +38,17 @@ interface Shot {
   readonly shift: number;
   readonly spell?: SpellId;
   readonly seesArena?: false;
+  readonly narrow?: { readonly retreat: number; readonly lookUp: number };
 }
 
 const SHOTS: Record<Exclude<SceneId, "ghost-walk" | "emp" | "alacrity">, Shot> = {
   hero: { from: [-1.6, 2.6, 13.6], to: [-0.6, 3.1, 10.4], look: [0.4, 3.9, -12], shift: 0.37 },
-  tornado: { from: [-7.5, 2.1, 7], to: [-3.5, 3, 6.4], look: [0, 5.6, -12], shift: 0.22, spell: "tornado" },
+  tornado: { from: [-7.5, 3, 7], to: [-3.5, 4.4, 6.4], look: [0, 4.3, -12], shift: 0.22, spell: "tornado", narrow: { retreat: 1.86, lookUp: 3.1 } },
   "cold-snap": { from: [6.6, 4.4, 1.4], to: [4, 2.6, -0.8], look: [0, 2.4, -12], shift: -0.24, spell: "cold-snap" },
-  "ice-wall": { from: [-8, 2.4, 2.6], to: [-5, 3.2, 3.6], look: [0, 2.6, -11], shift: 0.2, spell: "ice-wall" },
+  "ice-wall": { from: [-6, 2.2, 10.4], to: [-4, 3, 9.4], look: [0, 3, -11], shift: 0.17, spell: "ice-wall" },
   "forge-spirits": { from: [3.4, 3.6, -0.6], to: [1, 3, -1.2], look: [0, 1.9, -12], shift: -0.31, spell: "forge-spirits" },
   meteor: { from: [-10.5, 2.4, 2.6], to: [-7, 3.4, 4], look: [1, 3.6, -14], shift: 0.2, spell: "meteor" },
-  "sun-strike": { from: [3, 8.4, 7], to: [1, 5.4, 6], look: [0, 3.4, -12], shift: -0.24, spell: "sun-strike" },
+  "sun-strike": { from: [5.6, 2.2, 0.6], to: [3, 1.7, -0.6], look: [0, 3.9, -12], shift: -0.24, spell: "sun-strike", narrow: { retreat: 1.45, lookUp: 1.5 } },
   "deafening-blast": {
     from: [-2.4, 1.7, -8.6],
     to: [0.6, 2, -7],
@@ -75,133 +63,6 @@ const SHOTS: Record<Exclude<SceneId, "ghost-walk" | "emp" | "alacrity">, Shot> =
 };
 
 const ARENA_SHOT: Shot = { from: [-1.6, 3.1, 9], to: [-1.6, 3.1, 9], look: [0, 3.8, -12], shift: 0 };
-
-const FULLSCREEN_VERTEX = `
-varying vec2 vUv;
-void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }
-`;
-
-const BRIGHT_FRAGMENT = `
-varying vec2 vUv;
-uniform sampler2D tMap;
-uniform float uDay;
-void main() {
-  vec3 c = texture2D(tMap, vUv).rgb;
-  float peak = max(c.r, max(c.g, c.b));
-  gl_FragColor = vec4(min(c * smoothstep(mix(.72, 1.9, uDay), mix(1.35, 3., uDay), peak), vec3(6.)), 1.);
-}
-`;
-
-const DOWN_FRAGMENT = `
-varying vec2 vUv;
-uniform sampler2D tMap;
-uniform vec2 uTexel;
-void main() {
-  vec3 c = texture2D(tMap, vUv).rgb * 4.;
-  c += texture2D(tMap, vUv + uTexel * vec2(1., 1.)).rgb;
-  c += texture2D(tMap, vUv + uTexel * vec2(-1., 1.)).rgb;
-  c += texture2D(tMap, vUv + uTexel * vec2(1., -1.)).rgb;
-  c += texture2D(tMap, vUv + uTexel * vec2(-1., -1.)).rgb;
-  gl_FragColor = vec4(c / 8., 1.);
-}
-`;
-
-const UP_FRAGMENT = `
-varying vec2 vUv;
-uniform sampler2D tMap;
-uniform sampler2D tBase;
-uniform vec2 uTexel;
-void main() {
-  vec3 c = texture2D(tMap, vUv + uTexel * vec2(-2., 0.)).rgb + texture2D(tMap, vUv + uTexel * vec2(2., 0.)).rgb;
-  c += texture2D(tMap, vUv + uTexel * vec2(0., 2.)).rgb + texture2D(tMap, vUv + uTexel * vec2(0., -2.)).rgb;
-  c += (texture2D(tMap, vUv + uTexel).rgb + texture2D(tMap, vUv - uTexel).rgb) * 2.;
-  c += (texture2D(tMap, vUv + uTexel * vec2(1., -1.)).rgb + texture2D(tMap, vUv + uTexel * vec2(-1., 1.)).rgb) * 2.;
-  gl_FragColor = vec4(texture2D(tBase, vUv).rgb + c / 12. * .92, 1.);
-}
-`;
-
-const COMPOSITE_FRAGMENT = `
-varying vec2 vUv;
-uniform sampler2D tScene;
-uniform sampler2D tBloom;
-uniform sampler2D tDepth;
-uniform vec2 uSize;
-uniform vec2 uCover;
-uniform vec4 uShock;
-uniform vec3 uTint;
-uniform float uFlash;
-uniform float uGhost;
-uniform float uFade;
-uniform float uTime;
-uniform float uDay;
-
-float viewZ(vec2 uv) {
-  float z = texture2D(tDepth, uv).x * 2. - 1.;
-  return 2. * .1 * 260. / (260.1 - z * 259.9);
-}
-float bayer(vec2 p) {
-  vec2 q = mod(floor(p), 4.);
-  vec2 h = mod(q, 2.), k = floor(q / 2.);
-  float a = mod(h.x * 2. + h.y * 3., 4.);
-  float b = mod(k.x * 2. + k.y * 3., 4.);
-  return (a * 4. + b + .5) / 16.;
-}
-vec3 film(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
-
-void main() {
-  vec2 screen = vUv;
-  vec2 uv = screen * uCover;
-  float aspect = uSize.x / uSize.y;
-  vec2 offset = (screen - uShock.xy) * vec2(aspect, 1.);
-  float r = length(offset);
-  float band = (r - uShock.z) / .11;
-  float push = exp(-band * band) * uShock.w;
-  vec2 bend = r > .001 ? offset / r / vec2(aspect, 1.) : vec2(0.);
-  uv -= bend * push * .055;
-  uv.x += uGhost * sin(screen.y * 46. + uTime * 2.4) * .0022;
-  vec2 cell = floor(uv * uSize);
-  vec2 texel = 1. / uSize;
-  vec2 snapped = clamp((cell + .5) * texel, texel * .5, 1. - texel * .5);
-
-  vec3 color;
-  float split = push * 2.4 + uFlash * 2.;
-  if (split > .3) {
-    vec2 spread = bend * texel * floor(split + .5);
-    color = vec3(texture2D(tScene, snapped + spread).r, texture2D(tScene, snapped).g, texture2D(tScene, snapped - spread).b);
-  } else {
-    color = texture2D(tScene, snapped).rgb;
-  }
-
-  float here = viewZ(snapped);
-  float edge = 0.;
-  for (int i = 0; i < 4; i++) {
-    vec2 side = i == 0 ? vec2(1., 0.) : i == 1 ? vec2(-1., 0.) : i == 2 ? vec2(0., 1.) : vec2(0., -1.);
-    vec2 near = snapped + side * texel;
-    float z = viewZ(near);
-    float solid = smoothstep(.35, .9, texture2D(tScene, near).a);
-    edge = max(edge, solid * step(.35 + z * .03, here - z) * smoothstep(46., 26., z));
-  }
-  color *= 1. - edge * mix(.72, .62, uDay);
-
-  vec3 bloom = texture2D(tBloom, uv).rgb;
-  color += bloom * mix(.30, .22, uDay);
-  color = mix(color, vec3(dot(color, vec3(.3, .5, .2))) * vec3(.62, .95, 1.2), uGhost * .55);
-  color += uTint * uFlash * 1.6;
-
-  color *= mix(1., .50, uDay);
-  color = max(mix(vec3(dot(color, vec3(.3, .5, .2))), color, 1. + uDay * .30), 0.);
-  vec2 centered = screen - .5;
-  color *= 1. - dot(centered, centered) * mix(.85, .18, uDay);
-  float peak = max(max(color.r, color.g), max(color.b, .0001));
-  color = mix(film(color), color / peak * film(vec3(peak)).r, .80 - .5 * smoothstep(2.2, 6., peak));
-  color = pow(color, vec3(1. / 2.2));
-  color = max(color - .035, 0.) * 1.04;
-  color = mix(color, color * color * (3. - 2. * color), .55);
-  float levels = 30.;
-  color = floor(color * levels + bayer(cell)) / levels;
-  gl_FragColor = vec4(color * uFade, 1.);
-}
-`;
 
 function createOutput(): SpellOutput {
   return {
@@ -220,6 +81,16 @@ function createOutput(): SpellOutput {
     shockPos: new Vector3(),
     shockRadius: 0,
     shockPower: 0,
+    quakeRadius: 0,
+    quakePower: 0,
+    thrust: 0,
+    brace: 0,
+    impact: 0,
+    dim: 0,
+    push: 0,
+    zoom: 0,
+    roll: 0,
+    pace: 1,
   };
 }
 
@@ -238,11 +109,16 @@ function resetOutput(out: SpellOutput) {
   out.flash = 0;
   out.shockRadius = 0;
   out.shockPower = 0;
-}
-
-interface Pass {
-  readonly material: ShaderMaterial;
-  set(name: string, value: Texture | Vector2 | number): void;
+  out.quakeRadius = 0;
+  out.quakePower = 0;
+  out.thrust = 0;
+  out.brace = 0;
+  out.impact = 0;
+  out.dim = 0;
+  out.push = 0;
+  out.zoom = 0;
+  out.roll = 0;
+  out.pace = 1;
 }
 
 interface ActiveSpell {
@@ -263,16 +139,25 @@ export interface StageOptions {
 
 const FADE_OUT_SECONDS = 0.55;
 const TURN_SECONDS = 2.4;
-const MOONLIGHT = new Vector3(0.42, 0.62, -0.66).normalize();
-const SUNLIGHT = new Vector3(0.5, 0.74, 0.3).normalize();
+const MOONLIGHT = new Vector3(0.44, 0.5, -0.6).normalize();
+const SUNLIGHT = new Vector3(0.6, 0.5, -0.4).normalize();
+const REVEAL_SECONDS = 1.7;
+const TOUCH_REACH = 34;
+const RIPPLE_SPEED = 13;
+const HEAD_HEIGHT = 1.5;
+const WIDE_LAYOUT = 800;
 const BROWSE_SECONDS = 5.5;
 const BLAST_NAME_GONE = 0.2;
 const BLAST_CAPTION_AT = 0.42;
 const GATHER_SECONDS = 1.6;
-const ABOVE_WIZARD = new Vector3(CASTER.x, CASTER.y + 2.7, CASTER.z);
+const THUD_SECONDS = 2.5;
 
 function damp(from: number, to: number, rate: number, delta: number) {
   return from + (to - from) * (1 - Math.exp(-rate * delta));
+}
+
+function nextFrame() {
+  return new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
 export class Stage {
@@ -288,17 +173,16 @@ export class Stage {
   private day: boolean;
   private turned: number;
   private readonly spells = new Map<SpellId, Spell>();
-  private readonly sceneTarget: WebGLRenderTarget;
-  private readonly downTargets: WebGLRenderTarget[] = [];
-  private readonly upTargets: WebGLRenderTarget[] = [];
-  private readonly screen = new Mesh(new PlaneGeometry(2, 2));
-  private readonly screenCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly bright: Pass;
-  private readonly down: Pass;
-  private readonly up: Pass;
-  private readonly composite: ShaderMaterial;
+  private readonly post: Post;
+  private readonly shadows = new Shadows(this.shared);
+  private readonly ray = new Vector3();
+  private readonly ground = new Vector3();
+  private readonly gaze = new Vector2();
+  private readonly ripple = { age: 10, x: 0, z: 0 };
+  private hovering = false;
   private readonly output = createOutput();
   private readonly scratch = createOutput();
+  private readonly eye = new Vector3();
   private readonly look = new Vector3();
   private readonly goalPosition = new Vector3();
   private readonly goalLook = new Vector3();
@@ -312,8 +196,11 @@ export class Stage {
   private lid = 1;
   private fade = 0;
   private time = 20;
+  private worldTime = 20;
+  private thud = THUD_SECONDS;
   private last = 0;
-  private frame = 0;
+  private request = 0;
+  private readonly frame = { width: 1, height: 1, ratio: 1, pixel: 1 };
   private running = false;
   private disposed = false;
   private manualUntil = 0;
@@ -334,52 +221,14 @@ export class Stage {
     this.world = createWorld(this.shared, small ? 9000 : 22000);
     this.scene.add(this.world.group);
 
-    this.sceneTarget = new WebGLRenderTarget(1, 1, {
-      type: HalfFloatType,
-      minFilter: NearestFilter,
-      magFilter: NearestFilter,
-      depthTexture: new DepthTexture(1, 1, UnsignedIntType),
-    });
-    const smooth = { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false } as const;
-    for (let i = 0; i < 5; i++) {
-      this.downTargets.push(new WebGLRenderTarget(1, 1, smooth));
-      if (i < 4) this.upTargets.push(new WebGLRenderTarget(1, 1, smooth));
-    }
-    for (const target of [...this.downTargets, ...this.upTargets]) {
-      target.texture.wrapS = ClampToEdgeWrapping;
-      target.texture.wrapT = ClampToEdgeWrapping;
-    }
-
-    this.bright = this.createPass(BRIGHT_FRAGMENT);
-    this.down = this.createPass(DOWN_FRAGMENT);
-    this.up = this.createPass(UP_FRAGMENT);
-    this.composite = new ShaderMaterial({
-      vertexShader: FULLSCREEN_VERTEX,
-      fragmentShader: COMPOSITE_FRAGMENT,
-      depthTest: false,
-      depthWrite: false,
-      blending: NoBlending,
-      uniforms: {
-        tScene: { value: this.sceneTarget.texture },
-        tBloom: { value: this.upTargets[0]?.texture ?? null },
-        tDepth: { value: this.sceneTarget.depthTexture },
-        uSize: { value: new Vector2() },
-        uCover: { value: new Vector2(1, 1) },
-        uShock: { value: new Float32Array(4) },
-        uTint: { value: new Color() },
-        uFlash: { value: 0 },
-        uGhost: { value: 0 },
-        uFade: { value: 0 },
-        uTime: this.shared.uTime,
-        uDay: this.shared.uDay,
-      },
-    });
-    this.screen.frustumCulled = false;
+    this.post = new Post(this.renderer, this.shared);
 
     this.placeCamera(this.shot(), 0);
-    this.camera.position.copy(this.goalPosition);
+    this.eye.copy(this.goalPosition);
     this.look.copy(this.goalLook);
     window.addEventListener("pointermove", this.onPointerMove, { passive: true });
+    window.addEventListener("click", this.onClick);
+    document.documentElement.addEventListener("pointerleave", this.onPointerLeave);
     this.resize();
   }
 
@@ -390,6 +239,7 @@ export class Stage {
     this.manualUntil = 0;
     this.gatherUntil = 0;
     this.closeRack();
+    this.relics.rest();
     const spell = this.shot().spell;
     if (spell) this.begin(spell);
     else this.end();
@@ -399,10 +249,17 @@ export class Stage {
   cast(id: SpellId) {
     const spell = this.begin(id);
     this.manualUntil = this.time + spell.duration;
-    this.gatherUntil = this.time + GATHER_SECONDS;
     this.closeRack();
-    this.relics.cast();
+    if (id !== "deafening-blast") {
+      this.gatherUntil = this.time + GATHER_SECONDS;
+      this.relics.cast();
+    }
     if (this.options.reducedMotion) this.renderStill();
+    return spell.duration;
+  }
+
+  land() {
+    if (!this.options.reducedMotion) this.thud = 0;
   }
 
   turn(day: boolean) {
@@ -434,41 +291,67 @@ export class Stage {
     }
     this.running = true;
     this.last = performance.now();
-    this.frame = requestAnimationFrame(this.tick);
+    this.request = requestAnimationFrame(this.tick);
   }
 
   stop() {
     this.running = false;
-    cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.request);
+  }
+
+  async build() {
+    this.renderer.setRenderTarget(this.post.target);
+    await this.renderer.compileAsync(this.scene, this.camera);
+    if (!this.disposed) await this.post.warm();
+    if (!this.disposed) await this.relics.warm();
   }
 
   async warm() {
-    await this.relics.warm();
     for (const id of SPELL_IDS) {
       if (this.disposed) return;
       const spell = this.prepare(id);
-      this.renderer.setRenderTarget(this.sceneTarget);
+      this.renderer.setRenderTarget(this.post.target);
       await this.renderer.compileAsync(spell.group, this.camera, this.scene);
+      if (this.disposed) return;
+      if (!this.active.some((entry) => entry.id === id)) await this.rehearse(spell);
+    }
+  }
+
+  private async rehearse({ group }: Spell) {
+    const looks = new Map<string, Mesh>();
+    group.traverse((object) => {
+      if (!("material" in object)) return;
+      const mesh = object as Mesh;
+      for (const { uuid } of [mesh.material].flat()) if (!looks.has(uuid)) looks.set(uuid, mesh);
+    });
+    for (const mesh of looks.values()) {
+      if (this.disposed) return;
+      const { visible, frustumCulled } = mesh;
+      mesh.visible = true;
+      mesh.frustumCulled = false;
+      this.shadows.render(this.renderer, mesh);
+      this.renderer.setRenderTarget(this.post.target);
+      this.renderer.render(mesh, this.camera);
+      mesh.visible = visible;
+      mesh.frustumCulled = frustumCulled;
+      await nextFrame();
+      await nextFrame();
     }
   }
 
   resize() {
-    const width = Math.max(1, this.canvas.clientWidth);
-    const height = Math.max(1, this.canvas.clientHeight);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(width, height, false);
-    const pixel = Math.max(1, Math.round(Math.max(1.8, height / 330) * ratio * this.pixelScale));
-    const lowWidth = Math.ceil((width * ratio) / pixel);
-    const lowHeight = Math.ceil((height * ratio) / pixel);
-    this.sceneTarget.setSize(lowWidth, lowHeight);
-    this.downTargets.forEach((target, i) => target.setSize(Math.max(1, lowWidth >> (i + 1)), Math.max(1, lowHeight >> (i + 1))));
-    this.upTargets.forEach((target, i) => target.setSize(Math.max(1, lowWidth >> (i + 1)), Math.max(1, lowHeight >> (i + 1))));
-    this.composite.uniforms.uSize!.value.set(lowWidth, lowHeight);
-    this.composite.uniforms.uCover!.value.set((width * ratio) / (lowWidth * pixel), (height * ratio) / (lowHeight * pixel));
-    this.camera.aspect = lowWidth / lowHeight;
+    const { frame } = this;
+    const { width, height } = (this.canvas.parentElement ?? this.canvas).getBoundingClientRect();
+    frame.ratio = Math.min(window.devicePixelRatio || 1, 2);
+    frame.width = Math.max(1, Math.floor(width * frame.ratio));
+    frame.height = Math.max(1, Math.floor(height * frame.ratio));
+    frame.pixel = Math.max(1, Math.round(Math.max(1.8, height / 330) * frame.ratio * this.pixelScale));
+    this.post.mistReach.value = Math.min(1.6, Math.max(1, 1440 / width));
+    const low = this.post.resize(frame.width, frame.height, frame.pixel);
+    this.camera.aspect = low.width / low.height;
     this.camera.fov = this.camera.aspect < 0.8 ? 56 : 40;
-    this.shared.uPixels.value = lowHeight / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    this.shared.uPixels.value = low.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    this.renderer.setSize(frame.width, frame.height, false);
     if (this.options.reducedMotion) this.renderStill();
   }
 
@@ -477,6 +360,8 @@ export class Stage {
     this.stop();
     this.relics.dispose();
     window.removeEventListener("pointermove", this.onPointerMove);
+    window.removeEventListener("click", this.onClick);
+    document.documentElement.removeEventListener("pointerleave", this.onPointerLeave);
     for (const root of [this.world.group, ...[...this.spells.values()].map((spell) => spell.group)]) {
       root.traverse((object) => {
         if (!("geometry" in object) || !("material" in object)) return;
@@ -485,10 +370,8 @@ export class Stage {
         for (const material of [mesh.material].flat()) material.dispose();
       });
     }
-    for (const target of [this.sceneTarget, ...this.downTargets, ...this.upTargets]) target.dispose();
-    this.sceneTarget.depthTexture?.dispose();
-    for (const material of [this.bright.material, this.down.material, this.up.material, this.composite]) material.dispose();
-    this.screen.geometry.dispose();
+    this.post.dispose();
+    this.shadows.dispose();
     this.renderer.dispose();
   }
 
@@ -535,9 +418,9 @@ export class Stage {
     const home = sceneId === "hero" || sceneId === "finale" || (!narrow && (sceneId === "codex" || (blast && this.progress > BLAST_NAME_GONE && this.progress < BLAST_CAPTION_AT)));
     if (!home && !gathering) return null;
     if (narrow && sceneId === "hero") return { x: 0, y: 0.13, scale: 1 };
-    projected.copy(ABOVE_WIZARD).project(camera);
+    projected.copy(OVERHEAD).project(camera);
     if (projected.z < 1 && Math.abs(projected.x) < 1 && Math.abs(projected.y) < 1) {
-      const distance = camera.position.distanceTo(ABOVE_WIZARD);
+      const distance = camera.position.distanceTo(OVERHEAD);
       return { x: projected.x, y: projected.y, scale: Math.min(blast ? 0.9 : 1.25, Math.max(0.75, 10.5 / distance)) };
     }
     return gathering ? { x: this.reach.x, y: this.reach.y, scale: 1.3 } : null;
@@ -553,6 +436,10 @@ export class Stage {
     this.active = this.active.filter((entry) => entry.id !== id);
     this.active.push({ id, spell, age: 0, power: 1, leaving: false });
     spell.group.visible = true;
+    if (id === "deafening-blast") {
+      this.gatherUntil = this.time + BLAST.gathered;
+      this.relics.merge();
+    }
     this.options.onSpell(id);
     return spell;
   }
@@ -562,6 +449,7 @@ export class Stage {
     if (known) return known;
     const spell = SPELL_FACTORIES[id](this.shared);
     spell.group.visible = false;
+    castShadows(spell.group);
     this.spells.set(id, spell);
     this.scene.add(spell.group);
     return spell;
@@ -589,7 +477,7 @@ export class Stage {
     });
     this.fade = 1;
     this.placeCamera(this.shot(), 0);
-    this.camera.position.copy(this.goalPosition);
+    this.eye.copy(this.goalPosition);
     this.look.copy(this.goalLook);
     this.shift = this.shot().shift;
     this.lid = this.sceneId === "hero" ? 1 : 0;
@@ -598,11 +486,84 @@ export class Stage {
 
   private readonly onPointerMove = (event: PointerEvent) => {
     this.pointer.set((event.clientX / window.innerWidth) * 2 - 1, (event.clientY / window.innerHeight) * 2 - 1);
+    this.hovering = event.pointerType === "mouse";
   };
+
+  private readonly onPointerLeave = () => {
+    this.hovering = false;
+  };
+
+  private readonly onClick = (event: MouseEvent) => {
+    if (this.options.reducedMotion || !(event.target instanceof Element) || event.target.closest("a, button")) return;
+    if (window.getSelection()?.isCollapsed === false) return;
+    this.pointer.set((event.clientX / window.innerWidth) * 2 - 1, (event.clientY / window.innerHeight) * 2 - 1);
+    this.aim();
+    if (!this.findGround()) return;
+    this.ripple.age = 0;
+    this.ripple.x = this.ground.x;
+    this.ripple.z = this.ground.z;
+  };
+
+  private aim() {
+    this.ray.set(this.pointer.x, -this.pointer.y, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+  }
+
+  private findGround() {
+    if (this.ray.y > -0.02) return false;
+    const reach = (0.3 - this.camera.position.y) / this.ray.y;
+    this.ground.copy(this.camera.position).addScaledVector(this.ray, reach);
+    return reach < TOUCH_REACH;
+  }
+
+  private feelPointer(delta: number, still: boolean) {
+    const { shared, ground, gaze, ripple } = this;
+    const touch = shared.uTouch.value;
+    const move = shared.uTouchMove.value;
+    const hovering = this.hovering && !still;
+    this.aim();
+    const touching = hovering && this.findGround();
+    if (touching) {
+      if (touch.z < 0.02) touch.set(ground.x, ground.z, touch.z);
+      const x = damp(touch.x, ground.x, 14, delta);
+      const z = damp(touch.y, ground.z, 14, delta);
+      const pace = delta > 0 ? 0.09 / delta : 0;
+      const push = Math.min(1, 1.6 / Math.max(1.6, Math.hypot(x - touch.x, z - touch.y) * pace));
+      move.set(damp(move.x, (x - touch.x) * pace * push, 9, delta), damp(move.y, (z - touch.y) * pace * push, 9, delta));
+      touch.set(x, z, touch.z);
+    } else {
+      move.multiplyScalar(Math.exp(-6 * delta));
+    }
+    touch.z = still ? 0 : damp(touch.z, touching ? 1 : 0, 6, delta);
+
+    ripple.age += delta;
+    const { shockPos, quakeRadius, quakePower } = this.output;
+    const ringing = Math.exp(-ripple.age * 1.9) * clamp01(3 - ripple.age);
+    if (still) shared.uRipple.value.set(0, 0, 0, 0);
+    else if (quakePower > ringing) shared.uRipple.value.set(shockPos.x, shockPos.z, quakeRadius, quakePower);
+    else shared.uRipple.value.set(ripple.x, ripple.z, ripple.age * RIPPLE_SPEED, ringing);
+
+    const facing = this.camera.position.z < CASTER.z;
+    const target = this.projected.copy(this.camera.position).addScaledVector(this.ray, facing ? 2.6 : 26).sub(CASTER);
+    target.y -= HEAD_HEIGHT;
+    const yaw = hovering ? Math.max(-0.7, Math.min(0.7, Math.atan2(-target.x, -target.z))) : 0;
+    const pitch = hovering ? Math.max(-0.28, Math.min(0.32, Math.atan2(target.y, Math.hypot(target.x, target.z)))) : 0;
+    gaze.set(still ? 0 : damp(gaze.x, yaw, 5, delta), still ? 0 : damp(gaze.y, pitch, 5, delta));
+  }
+
+  private lightSource(day: number) {
+    const { projected, camera } = this;
+    projected.set(0.225, day > 0.5 ? 0.295 - (1 - day) * 0.8 : 0.285 - day * 0.8, -1).normalize();
+    const height = projected.y;
+    projected.multiplyScalar(200).add(camera.position).project(camera);
+    if (projected.z > 1 || height < 0) return 0;
+    this.post.source.set(projected.x * 0.5 + 0.5, projected.y * 0.5 + 0.5);
+    const outside = Math.max(Math.abs(projected.x), Math.abs(projected.y));
+    return clamp01((1.6 - outside) / 0.5) * (day > 0.5 ? 0.62 : 0.5) * (1 - this.shared.uStorm.value * 0.45);
+  }
 
   private readonly tick = (now: number) => {
     if (!this.running) return;
-    this.frame = requestAnimationFrame(this.tick);
+    this.request = requestAnimationFrame(this.tick);
     const elapsed = (now - this.last) / 1000;
     this.last = now;
     this.watchFrameRate(elapsed);
@@ -618,6 +579,22 @@ export class Stage {
     this.resize();
   }
 
+  private shudder(delta: number) {
+    if (this.thud >= THUD_SECONDS) return;
+    this.thud += delta;
+    const { output, thud } = this;
+    const power = 1.3 * Math.exp(-thud * 1.7);
+    if (output.quakePower > power) return;
+    output.shockPos.set(0, 0.4, -3);
+    output.shockPower = 0;
+    output.quakeRadius = 24 * (1 - Math.exp(-thud * 1.8));
+    output.quakePower = power;
+    output.shake = Math.max(output.shake, 0.6 * Math.exp(-thud * 5));
+    output.push -= 0.45 * Math.exp(-thud * 4);
+    output.brace = Math.max(output.brace, Math.exp(-thud * 6));
+    output.wind = Math.max(output.wind, 1.2 * Math.exp(-thud * 2));
+  }
+
   private placeCamera(shot: Shot, delta: number) {
     const t = this.progress;
     const narrow = this.camera.aspect < 0.8;
@@ -627,6 +604,10 @@ export class Stage {
       shot.from[2] + (shot.to[2] - shot.from[2]) * t,
     );
     this.goalLook.set(...shot.look);
+    if (narrow && shot.narrow) {
+      this.goalPosition.sub(this.goalLook).multiplyScalar(shot.narrow.retreat).add(this.goalLook);
+      this.goalLook.y += shot.narrow.lookUp;
+    }
     this.sway.x = damp(this.sway.x, this.pointer.x, 3, delta);
     this.sway.y = damp(this.sway.y, this.pointer.y, 3, delta);
     if (!narrow) {
@@ -642,10 +623,11 @@ export class Stage {
       this.manualUntil = 0;
       this.closeRack();
       const spell = this.shot().spell;
-      if (spell) this.begin(spell);
-      else this.end();
+      if (!spell) this.end();
+      else if (this.current()?.id !== spell) this.begin(spell);
     }
 
+    this.worldTime += delta * output.pace;
     resetOutput(output);
     for (const entry of this.active) {
       entry.age += delta;
@@ -662,6 +644,7 @@ export class Stage {
       }
     }
     this.active = this.active.filter((entry) => entry.power > 0);
+    this.shudder(delta);
 
     this.gesture = Math.max(0, this.gesture - delta * 0.9);
     const relic = this.relics.browsing();
@@ -681,12 +664,14 @@ export class Stage {
     const storm = this.current() ? 1 : 0;
     shared.uDay.value = day;
     shared.uStorm.value = still ? storm : damp(shared.uStorm.value, storm, 2.6, delta);
-    shared.uKeyDir.value.lerpVectors(MOONLIGHT, SUNLIGHT, day).normalize();
+    shared.uKeyDir.value.lerpVectors(MOONLIGHT, SUNLIGHT, day);
+    shared.uKeyDir.value.y *= 1 - 2.2 * day * (1 - day);
+    shared.uKeyDir.value.normalize();
     this.relics.light(day);
 
     const follow = still ? 1 : 1 - Math.exp(-16 * delta);
     const drift = still ? 1 : 1 - Math.exp(-3.4 * delta);
-    shared.uTime.value = this.time;
+    shared.uTime.value = this.worldTime;
     shared.uLightPos.value.lerp(output.lightPos, follow);
     output.lightColor.multiplyScalar(output.lightPower * 0.5);
     shared.uLightColor.value.lerp(output.lightColor, follow);
@@ -700,20 +685,21 @@ export class Stage {
 
     const lidOpen = this.sceneId === "hero" && this.progress < 0.35 ? 1 : 0;
     this.lid += (lidOpen - this.lid) * drift;
-    this.world.caster.update(this.time, output.cast, this.lid);
 
     const shot = this.shot();
     this.placeCamera(shot, delta);
     const glide = still ? 1 : 1 - Math.exp(-2.6 * delta);
-    this.camera.position.lerp(this.goalPosition, glide);
+    this.eye.lerp(this.goalPosition, glide);
     this.look.lerp(this.goalLook, glide);
+    this.camera.position.subVectors(this.look, this.eye).setLength(still ? 0 : output.push).add(this.eye);
+    this.camera.zoom = still ? 1 : 1 + output.zoom;
     this.shift += (shot.shift - this.shift) * glide;
     const shake = still ? 0 : output.shake;
     const t = this.time;
     this.camera.position.x += Math.sin(t * 61) * shake * 0.16;
     this.camera.position.y += Math.sin(t * 73 + 1) * shake * 0.16;
     this.camera.lookAt(this.look);
-    this.camera.rotateZ(Math.sin(t * 47) * shake * 0.012);
+    this.camera.rotateZ(Math.sin(t * 47) * shake * 0.012 + (still ? 0 : output.roll));
     this.camera.updateProjectionMatrix();
     const narrow = this.camera.aspect < 0.8;
     const elements = this.camera.projectionMatrix.elements;
@@ -721,77 +707,42 @@ export class Stage {
     elements[9] = narrow && this.sceneId !== "finale" ? (shot.spell && shot.spell !== "deafening-blast" ? -0.46 : -0.3) : 0;
     this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
     this.camera.updateMatrixWorld();
+    this.feelPointer(delta, still);
+    this.world.caster.update(this.worldTime, output, this.lid, this.gaze);
 
     const reach = this.reachFor(this.homeShot());
     const settle = still || !this.relics.visible ? 1 : 1 - Math.exp(-5 * delta);
     this.reach.set(this.reach.x + (reach.x - this.reach.x) * settle, this.reach.y + (reach.y - this.reach.y) * settle);
-    this.relics.frame(this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight), this.reach, this.wizardAt());
+    this.relics.frame(this.frame.width / this.frame.height, this.reach, this.wizardAt());
     this.relics.update(this.time, delta, this.sway, still);
 
-    this.fade = still ? 1 : Math.min(1, this.fade + delta / 1.2);
-    const uniforms = this.composite.uniforms;
+    this.fade = still ? 1 : Math.min(1, this.fade + delta / REVEAL_SECONDS);
     this.projected.copy(output.shockPos).project(this.camera);
-    const shock: Float32Array = uniforms.uShock!.value;
-    shock[0] = this.projected.x * 0.5 + 0.5;
-    shock[1] = this.projected.y * 0.5 + 0.5;
-    shock[2] = output.shockRadius;
-    shock[3] = still ? 0 : output.shockPower;
-    uniforms.uTint!.value.copy(output.mood);
-    uniforms.uFlash!.value = still ? 0 : output.flash;
-    uniforms.uGhost!.value = shared.uGhost.value;
-    uniforms.uFade!.value = this.fade * this.fade;
-    this.render();
-  }
+    this.post.shock.set(this.projected.x * 0.5 + 0.5, this.projected.y * 0.5 + 0.5, output.shockRadius, still ? 0 : output.shockPower);
+    const mist = this.mistFor(shot, day);
+    const { mist: veil } = this.post;
+    veil.set(veil.x + ((mist > 0 ? mist : 0) - veil.x) * drift, veil.y + ((mist < 0 ? -mist : 0) - veil.y) * drift);
 
-  private render() {
-    const { renderer } = this;
-    renderer.setRenderTarget(this.sceneTarget);
-    renderer.clear();
-    renderer.render(this.scene, this.camera);
-
-    const [first] = this.downTargets;
-    if (!first) return;
-    this.bright.set("tMap", this.sceneTarget.texture);
-    this.draw(this.bright.material, first);
-    for (let i = 1; i < this.downTargets.length; i++) {
-      const source = this.downTargets[i - 1]!;
-      this.down.set("tMap", source.texture);
-      this.down.set("uTexel", new Vector2(1 / source.width, 1 / source.height));
-      this.draw(this.down.material, this.downTargets[i]!);
-    }
-    let source = this.downTargets[this.downTargets.length - 1]!;
-    for (let i = this.upTargets.length - 1; i >= 0; i--) {
-      this.up.set("tMap", source.texture);
-      this.up.set("tBase", this.downTargets[i]!.texture);
-      this.up.set("uTexel", new Vector2(0.5 / source.width, 0.5 / source.height));
-      this.draw(this.up.material, this.upTargets[i]!);
-      source = this.upTargets[i]!;
-    }
-    this.draw(this.composite, null);
+    this.shadows.render(this.renderer, this.scene);
+    this.renderer.setRenderTarget(this.post.target);
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
+    this.post.render({
+      tint: output.mood,
+      flash: still ? 0 : output.flash,
+      impact: still ? 0 : output.impact,
+      dim: still ? 0 : output.dim,
+      ghost: shared.uGhost.value,
+      fade: 1 - (1 - this.fade) ** 2,
+      rays: this.lightSource(day),
+    });
     this.relics.render();
   }
 
-  private draw(material: ShaderMaterial, target: WebGLRenderTarget | null) {
-    this.screen.material = material;
-    this.renderer.setRenderTarget(target);
-    this.renderer.render(this.screen, this.screenCamera);
-  }
-
-  private createPass(fragmentShader: string): Pass {
-    const material = new ShaderMaterial({
-      vertexShader: FULLSCREEN_VERTEX,
-      fragmentShader,
-      depthTest: false,
-      depthWrite: false,
-      blending: NoBlending,
-      uniforms: { tMap: { value: null }, tBase: { value: null }, uTexel: { value: new Vector2() }, uDay: this.shared.uDay },
-    });
-    return {
-      material,
-      set(name, value) {
-        const uniform = material.uniforms[name];
-        if (uniform) uniform.value = value;
-      },
-    };
+  private mistFor(shot: Shot, day: number) {
+    if (this.frame.width / this.frame.ratio <= WIDE_LAYOUT) return 0;
+    if (this.sceneId === "hero") return day * 0.72;
+    if (this.sceneId === "codex") return 0.9;
+    return Math.sign(shot.shift);
   }
 }
