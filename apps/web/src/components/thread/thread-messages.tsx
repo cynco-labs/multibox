@@ -76,6 +76,7 @@ import {
 import type { ToolPart } from "#/lib/tool-parts";
 import { useUserPreferences } from "#/lib/user-preferences";
 import { COMPACTION_PART } from "@kael/shared/assistant-parts";
+import { isSteerPart, splitAtSteers } from "@kael/shared/steer";
 import { toolKind } from "@kael/shared/tool-parts";
 import { ThreadChangedFiles } from "./thread-changed-files";
 import { SubagentReportCard, subagentRefOf } from "./thread-subagents";
@@ -265,6 +266,13 @@ function AssistantRunTimerRow({
   );
 }
 
+function withSteersInPlace(messages: UIMessage[]): UIMessage[] {
+  if (!messages.some((message) => message.role === "assistant" && message.parts.some(isSteerPart))) return messages;
+  return messages.flatMap((message) => message.role === "assistant" && message.parts.some(isSteerPart)
+    ? splitAtSteers(message.id, message.parts).map((segment) => segment.id === message.id ? { ...message, parts: segment.parts } : { ...segment })
+    : [message]);
+}
+
 const OLDER_MESSAGES_AT_ONCE = 4;
 
 const latestTurnStart = (messages: UIMessage[]) =>
@@ -285,7 +293,7 @@ function useShownMessages(messages: UIMessage[], earlierMessages: EarlierMessage
 }
 
 export function ThreadMessages({
-  messages: allMessages,
+  messages: threadMessages,
   earlierMessages: unloadedMessages,
   ready,
   error,
@@ -324,6 +332,8 @@ export function ThreadMessages({
   emptyState?: ReactNode;
 }) {
   const { scrollMessagesToTop } = useUserPreferences().preferences;
+  const allMessages = useMemo(() => withSteersInPlace(threadMessages), [threadMessages]);
+  const wholeMessageIds = useMemo(() => new Set(threadMessages.map((message) => message.id)), [threadMessages]);
   const { shown: messages, earlier: earlierMessages } = useShownMessages(allMessages, unloadedMessages);
   const displayedMessages = useMemo<UIMessage[]>(
     () => messages.length === 0 && initialPrompt
@@ -705,7 +715,7 @@ export function ThreadMessages({
                         onSelect={onSelectChangedFile}
                       />
                     ) : null}
-                    {!isUser && onForkReply && message.id !== activeAssistantMessageId ? (
+                    {!isUser && onForkReply && message.id !== activeAssistantMessageId && wholeMessageIds.has(message.id) ? (
                       <ForkReplyButton onFork={() => onForkReply(message.id)} />
                     ) : null}
                   </div>

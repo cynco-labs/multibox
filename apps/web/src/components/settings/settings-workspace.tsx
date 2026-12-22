@@ -68,7 +68,7 @@ const SETTINGS_TABS = [
     label: "General",
     group: "Account",
     description: "Interface, input, and your account.",
-    keywords: "notifications alerts interface sidebar pages scroll input enter keyboard queue interrupt newline account sign out profile delete account",
+    keywords: "notifications alerts interface sidebar pages scroll input enter keyboard steer queue interrupt newline account sign out profile delete account",
     icon: Sliders,
   },
   {
@@ -276,12 +276,14 @@ function GeneralSettings() {
 }
 
 const ENTER_BEHAVIOR_OPTIONS = [
+  { value: "steer", label: "Steer" },
   { value: "queue", label: "Queue" },
   { value: "interrupt", label: "Interrupt" },
   { value: "newline", label: "Newline" },
 ] as const satisfies readonly { value: EnterBehavior; label: string }[];
 
 const SEND_BEHAVIOR_OPTIONS = [
+  { value: "steer", label: "Steer" },
   { value: "queue", label: "Queue" },
   { value: "interrupt", label: "Interrupt" },
 ] as const satisfies readonly { value: SendBehavior; label: string }[];
@@ -375,7 +377,7 @@ function InterfaceAndInputSettings() {
       <SettingsSection title="Input">
         <SettingsRow
           label="Enter behavior"
-          description="What pressing Enter does mid-run. Newline keeps ⌘/Ctrl+Enter and ⌥/Alt+Enter sending."
+          description="What pressing Enter does mid-run. Steer reaches the agent after its current step, Queue waits for the turn to end, Interrupt stops the agent, and Newline keeps ⌘/Ctrl+Enter and ⌥/Alt+Enter sending."
         >
           <SettingsSelect
             label="Enter behavior"

@@ -59,4 +59,5 @@ export function settledPartsCount(parts: readonly Part[]): number {
 
 export type AssistantSaveResult =
   | { status: "saved"; pieces: string[]; flushed: number }
-  | { status: "conflict" };
+  | { status: "conflict" }
+  | { status: "withdrawn" };

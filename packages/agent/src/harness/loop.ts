@@ -1,13 +1,31 @@
 import { COMPACTION_PART } from "@kael/shared/assistant-parts";
+import { isSteerPart, STEER_PART, type SteerData, type SteerPart } from "@kael/shared/steer";
 import { isToolUIPart, smoothStream, streamText, toUIMessageStream, type LanguageModelUsage, type ToolSet, type UIMessageChunk } from "ai";
 import { type Cause, Clock, Duration, Effect, Fiber, Option, Predicate, Queue, Ref, Schema, Stream } from "effect";
 
 import { compact, contextLimit, estimateTokens } from "./compaction";
-import { conversationMessages, note, stepMessages, type Conversation, type Entry, type Part } from "./conversation";
+import { conversationMessages, note, steerEntry, stepMessages, type Conversation, type Entry, type Part, type UserContent } from "./conversation";
 import { addModelUsage, emptyUsage, type HarnessModel, type LoopUsage } from "./model";
 import { MAX_RETRY_DELAY, modelError, retryModel, RetryUntil, type ModelError } from "./model-error";
 import { TurnRecorder } from "./record";
 import { StepStream } from "./step-stream";
+
+export interface SteerMessage {
+  readonly data: SteerData;
+  readonly files?: UserContent | undefined;
+}
+
+export interface SteerClaim {
+  readonly ids: readonly string[];
+  readonly parts: Part[];
+  readonly usage: LoopUsage;
+  readonly record: Effect.Effect<void>;
+}
+
+export interface Steering {
+  readonly waiting: Effect.Effect<readonly SteerMessage[]>;
+  readonly claim: (claim: SteerClaim) => Effect.Effect<boolean>;
+}
 
 export interface AgentLoopOptions {
   readonly model: HarnessModel;
@@ -16,6 +34,7 @@ export interface AgentLoopOptions {
   readonly context?: string | undefined;
   readonly tools: ToolSet;
   readonly partial?: readonly Part[] | undefined;
+  readonly steering?: Steering | undefined;
   readonly stopAt?: number | undefined;
   readonly maxSteps?: number | undefined;
   readonly describeError?: ((error: unknown) => string) | undefined;
@@ -73,7 +92,7 @@ const DROPPED_NOTE =
   "[Kael] The connection to the model was lost during your last reply. Continue from where it stopped, without repeating it.";
 
 function closingReply(parts: readonly Part[]) {
-  const spoken = parts.slice(parts.findLastIndex((part) => isToolUIPart(part)) + 1);
+  const spoken = parts.slice(parts.findLastIndex((part) => isToolUIPart(part) || isSteerPart(part)) + 1);
   return spoken.flatMap((part) => part.type === "text" ? [part.text] : []).join("").trim();
 }
 
@@ -109,6 +128,24 @@ const meterReply = (loop: Loop, usage: LanguageModelUsage) =>
   Ref.update(loop.usage, (total) => ({ ...total, modelCalls: total.modelCalls + 1, contextTokens: replyTokens(usage) })).pipe(
     Effect.andThen(meter(loop, usage)),
   );
+
+const takeSteers = Effect.fnUntraced(function* (loop: Loop) {
+  const { steering } = loop.options;
+  if (!steering) return false;
+  const received = new Set(loop.recorder.parts.flatMap((part) => isSteerPart(part) ? [part.data.id] : []));
+  const steers = (yield* steering.waiting).filter(({ data }) => !received.has(data.id));
+  if (steers.length === 0) return false;
+  const chunks = steers.map(({ data }): SteerPart => ({ type: STEER_PART, data }));
+  const entries = steers.map(({ data, files }) => steerEntry(data, files));
+  const { measuredTokens } = yield* Ref.get(loop.state);
+  const added = estimateTokens(entries.flatMap((entry) => entry.messages));
+  return yield* Effect.uninterruptible(steering.claim({
+    ids: steers.map(({ data }) => data.id),
+    parts: [...loop.recorder.parts, ...chunks],
+    usage: yield* Ref.get(loop.usage),
+    record: Effect.andThen(remember(loop, entries, measuredTokens > 0 ? measuredTokens + added : 0), loop.emit(chunks)),
+  }));
+});
 
 const keepPartialReply = Effect.fnUntraced(function* (loop: Loop, from: number, text: string) {
   const messages = stepMessages(loop.recorder.parts.slice(from));
@@ -235,6 +272,7 @@ const runLoop = Effect.fn("runAgentLoop")(function* (loop: Loop): Effect.fn.Retu
   let reply = "";
   const timeIsUpWithin = (margin: Duration.Duration) =>
     Effect.map(Clock.currentTimeMillis, (now) => stopAt !== undefined && now + Duration.toMillis(margin) >= stopAt);
+  yield* takeSteers(loop);
   for (let step = 0; step < maxSteps; step += 1) {
     yield* compactWhenLarge(loop);
     if (step > 0 && (yield* timeIsUpWithin(Duration.zero))) return { status: "out-of-time", reply };
@@ -253,7 +291,8 @@ const runLoop = Effect.fn("runAgentLoop")(function* (loop: Loop): Effect.fn.Retu
     if (cutOffReplies > MAX_CUT_OFF_REPLIES) {
       return yield* new ReplyStopped({ message: "The model's replies kept reaching its output limit before they finished. Send a message to continue." });
     }
-    if (cutOffReplies === 0 && !calledTools) return { status: "finished", reply };
+    const steered = yield* takeSteers(loop);
+    if (cutOffReplies === 0 && !calledTools && !steered) return { status: "finished", reply };
   }
   return yield* new StepLimitReached({ steps: maxSteps, reply });
 });

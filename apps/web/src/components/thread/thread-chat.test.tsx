@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   staleChunkReloadPending: false,
   getAccessToken: vi.fn().mockResolvedValue("test-token"),
   mutation: vi.fn(),
-  savedPrompts: undefined as undefined | Array<{ promptId: string; text: string; files: unknown[]; contexts: unknown[]; error?: string }>,
+  savedPrompts: undefined as undefined | Array<{ promptId: string; text: string; files: unknown[]; contexts: unknown[]; error?: string; steer?: string }>,
   queueMutations: {
     "promptQueue:enqueue": vi.fn(),
     "promptQueue:remove": vi.fn(),
@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => ({
   },
   textSetInput: vi.fn(),
   keyBehaviors: { enterBehavior: "queue", modEnterBehavior: "interrupt", altEnterBehavior: "queue" } as {
-    enterBehavior: "queue" | "interrupt" | "newline";
+    enterBehavior: "steer" | "queue" | "interrupt" | "newline";
     modEnterBehavior: "queue" | "interrupt";
     altEnterBehavior: "queue" | "interrupt";
   },
@@ -302,6 +302,25 @@ describe("ThreadChat follow-ups while the agent runs", () => {
     expect(mocks.chat.sendMessage).not.toHaveBeenCalled();
     expect(mocks.chat.stop).not.toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
+  });
+
+  it("saves a steering message for the running turn without stopping it", async () => {
+    mocks.keyBehaviors.enterBehavior = "steer";
+    const enqueue = mocks.queueMutations["promptQueue:enqueue"]!.mockResolvedValue(true);
+    render(<ThreadChat {...props} currentRunId="run-1" />);
+    await pressEnter();
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Follow up", steer: true }));
+    expect(mocks.chat.stop).not.toHaveBeenCalled();
+    await pressEnter({ altKey: true });
+    expect(enqueue.mock.calls[1]?.[0]).not.toHaveProperty("steer");
+  });
+
+  it("says when a steering message reaches the agent, and lets the user discard it", async () => {
+    mocks.savedPrompts = [{ ...saved("p1", "Use tabs"), steer: "next_step" }, { ...saved("p2", "Add a test"), steer: "turn_end" }, saved("p3", "Ship it")];
+    render(<ThreadChat {...props} currentRunId="run-1" />);
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Use tabsAt the next step", "Add a testWhen the turn ends", "Ship itQueued"]);
+    await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Discard queued message" })[0]!));
+    expect(mocks.queueMutations["promptQueue:remove"]).toHaveBeenCalledWith({ threadId: "thread-1", promptId: "p1" });
   });
 
   it("saves an interrupting message to the front before it stops the run", async () => {

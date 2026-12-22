@@ -3,6 +3,8 @@ import { storedAgentHarness, storedAgentProvider, storedReasoningEffort } from "
 
 import type { AgentChatClientInput } from "./trigger-agent-contract";
 
+export { needsKaelHarness } from "@kael/backend/convex/lib/threadHarness";
+
 export function resolveThreadModelRequest(
   thread: Pick<Doc<"threads">, "agentProvider" | "agentModel" | "agentReasoningEffort" | "agentHarness">,
   requested: AgentChatClientInput,
@@ -16,8 +18,4 @@ export function resolveThreadModelRequest(
     reasoningEffort: requested.reasoningEffort ?? (changedModel ? undefined : storedReasoningEffort(thread.agentReasoningEffort)),
     harness: requested.harness ?? storedAgentHarness(thread.agentHarness),
   };
-}
-
-export function needsKaelHarness(thread: Pick<Doc<"threads">, "pilot" | "parentThreadId" | "subagent">) {
-  return Boolean(thread.pilot || thread.parentThreadId || thread.subagent?.placement === "shared");
 }

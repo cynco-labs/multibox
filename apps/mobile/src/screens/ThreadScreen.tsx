@@ -1,5 +1,6 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import { DEFAULT_THREAD_TITLE } from "@kael/backend/convex/lib/threadWorktree";
+import { userPreferencesFrom } from "@kael/backend/convex/lib/userPreferences";
 import { promptFilePart, type PromptFilePart } from "@kael/shared/prompt-file-part";
 import { appendDiffPromptContexts } from "@kael/shared/queued-prompt";
 import { rateLimitedMessage } from "@kael/shared/rate-limit";
@@ -43,7 +44,7 @@ import { useThreadGitStatus } from "../hooks/useThreadGit";
 import { MODEL_ISSUE_COPY, useAgentModelChoice } from "../hooks/useAgentModelChoice";
 import { extractDiffEntries } from "../lib/diff";
 import { agentRunMessages, startAgentRun } from "../lib/agentStream";
-import { reconcileThreadMessages, shouldReconnectAfterStreamError } from "../lib/threadStreamState";
+import { reconcileThreadMessages, shouldReconnectAfterStreamError, withSteersInPlace } from "../lib/threadStreamState";
 import {
   firstUserMessageForTitle,
   MAX_THREAD_TITLE_ATTEMPTS,
@@ -210,6 +211,7 @@ function composerState({
   prompt,
   attachmentCount,
   queueing,
+  steering,
   sending,
   canStop,
   stopping,
@@ -223,6 +225,7 @@ function composerState({
   prompt: string;
   attachmentCount: number;
   queueing: boolean;
+  steering: boolean;
   sending: boolean;
   canStop: boolean;
   stopping: boolean;
@@ -239,7 +242,7 @@ function composerState({
     canChat,
     placeholder,
     canSend: hasComposerContent && canChat && !sending,
-    sendLabel: queueing ? "Queue message" : "Send message",
+    sendLabel: queueing ? steering ? "Steer the agent" : "Queue message" : "Send message",
     showStop: canStop || stopping,
     reasoningLabel: reasoningEffort ? formatReasoningEffort(reasoningEffort) : "Default",
     onPressReasoning: hasReasoningOptions ? openReasoningMenu : undefined,
@@ -260,6 +263,7 @@ export function ThreadScreen({ navigation, route }: Props) {
   const latestGitOperation = useQuery(api.threads.getLatestGitOperation, { threadId });
   const uploadImage = useUploadFile(api.imageUploads);
   const queuedPrompts = useQuery(api.promptQueue.list, { threadId }) ?? [];
+  const userSettings = useQuery(api.userSettings.get);
   const enqueuePrompt = useMutation(api.promptQueue.enqueue);
   const removeQueuedPrompt = useMutation(api.promptQueue.remove);
   const moveQueuedPromptToFront = useMutation(api.promptQueue.moveToFront);
@@ -327,6 +331,7 @@ export function ThreadScreen({ navigation, route }: Props) {
       allowPersistedPartRemoval: !currentRunId,
     });
   }, [messages, optimisticMessage, streamingAssistant, currentRunId]);
+  const feedMessages = useMemo(() => withSteersInPlace(displayMessages), [displayMessages]);
   const firstTitleMessage = useMemo(() => firstUserMessageForTitle(messages), [messages]);
   const [titleGeneration, setTitleGeneration] = useState({ threadId, attempt: 0 });
   const titleGenerationAttempt = titleAttemptFor(titleGeneration, threadId);
@@ -345,6 +350,7 @@ export function ThreadScreen({ navigation, route }: Props) {
   const runFailed = Boolean(thread?.lastRun?.issue) && !running;
   const handingOff = !running && !runFailed && queuedPrompts.some((queued) => !queued.error);
   const queueing = running || handingOff;
+  const steering = running && userPreferencesFrom(userSettings).enterBehavior === "steer";
   const composerAttachments = useMemo<ComposerAttachment[]>(() => [
     ...pendingImages.map((image) => ({
       key: `pending:${image.id}`,
@@ -381,16 +387,16 @@ export function ThreadScreen({ navigation, route }: Props) {
   );
 
   const renderMessage = useCallback(({ item, index }: {
-    item: (typeof displayMessages)[number];
+    item: (typeof feedMessages)[number];
     index: number;
   }) => (
     <ThreadMessage
       message={item}
-      isLast={index === displayMessages.length - 1}
+      isLast={index === feedMessages.length - 1}
       isLive={agentWorking}
       runStartedAt={activeRunStartedAt}
     />
-  ), [activeRunStartedAt, agentWorking, displayMessages.length]);
+  ), [activeRunStartedAt, agentWorking, feedMessages.length]);
 
   const updateLatestPosition = useCallback((nativeEvent: {
     contentSize: { height: number };
@@ -459,7 +465,7 @@ export function ThreadScreen({ navigation, route }: Props) {
       }, 80);
       return () => clearTimeout(timer);
     }
-  }, [awayFromLatest, displayMessages.length]);
+  }, [awayFromLatest, feedMessages.length]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -808,7 +814,7 @@ export function ThreadScreen({ navigation, route }: Props) {
         text,
         files: allFiles,
         contexts: [],
-        ...(first ? { first } : {}),
+        ...(first ? { first } : steering ? { steer: true } : {}),
         model: {
           provider: selectedProvider,
           ...(selectedModel ? { model: selectedModel } : {}),
@@ -959,6 +965,7 @@ export function ThreadScreen({ navigation, route }: Props) {
     prompt,
     attachmentCount: pendingImages.length + handoffFiles.length,
     queueing,
+    steering,
     sending,
     canStop,
     stopping,
@@ -989,7 +996,7 @@ export function ThreadScreen({ navigation, route }: Props) {
         awaitingAssistant={awaitingAssistant}
         awayFromLatest={awayFromLatest}
         listRef={listRef}
-        messages={displayMessages}
+        messages={feedMessages}
         renderMessage={renderMessage}
         setAwayFromLatest={setAwayFromLatest}
         updateLatestPosition={updateLatestPosition}
@@ -1004,6 +1011,7 @@ export function ThreadScreen({ navigation, route }: Props) {
           onEdit={(queued) => void editQueued(queued)}
           onSendNow={(queued) => void sendQueuedNow(queued)}
           prompts={queuedPrompts}
+          running={running}
         />
         <Composer
           attachments={composerAttachments.length > 0 ? (

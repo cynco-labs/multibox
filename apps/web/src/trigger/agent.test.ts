@@ -6,6 +6,7 @@ import type { UIMessageChunk } from "ai";
 import { beforeEach, describe, expect, vi } from "vite-plus/test";
 
 import type { CliTurnOptions } from "@kael/agent";
+import type { AssistantSaveResult } from "@kael/shared/assistant-pieces";
 import type { PromptQueueWake } from "@kael/backend/convex/lib/promptQueue";
 import { verifyModelGrant } from "#/lib/model-proxy-grant";
 import type { AgentTaskOptions, AgentTaskPayload } from "#/lib/trigger-agent-contract";
@@ -264,12 +265,21 @@ const machine = (onTest: () => void = () => undefined) => memorySession({
 const stored = (messageId: string, role: "user" | "assistant", parts: unknown[], metadata?: unknown) =>
   ({ messageId, role, parts, metadata });
 
-function turnServices(session: SandboxSession, rows: unknown[], overrides: Record<string, unknown> = {}) {
-  const services = runServices((name) => {
+interface Steers {
+  waiting: () => Array<{ id: string; text: string; files: unknown[] }>;
+  save: (args: Record<string, unknown>) => AssistantSaveResult;
+}
+
+const saved: AssistantSaveResult = { status: "saved", pieces: [], flushed: 0 };
+const noSteers: Steers = { waiting: () => [], save: () => saved };
+
+function turnServices(session: SandboxSession, rows: unknown[], overrides: Record<string, unknown> = {}, steers: Steers = noSteers) {
+  const services = runServices((name, args) => {
     if (name === "drive:agentMount") return Effect.fail(new AgentConvexError({ message: "no Drive in this test" }));
     if (name === "messages:listThreadFromAgent") return Effect.succeed(name in overrides ? overrides[name] : { supportsLiveToolContent: true, threadId: "thread-1", title: "Widget", older: false, messages: rows });
     if (name === "threads:markTaskTurnStartedFromAgent") return Effect.succeed(name in overrides ? overrides[name] : true);
-    if (name === "messages:patchAssistantFromAgent") return Effect.succeed({ status: "saved", pieces: [], flushed: 0 });
+    if (name === "promptQueue:waitingSteersFromAgent") return Effect.sync(() => steers.waiting());
+    if (name === "messages:patchAssistantFromAgent") return Effect.sync(() => steers.save(args));
     return name in overrides ? Effect.succeed(overrides[name]) : settled()(name, {});
   });
   const layer = Layer.mergeAll(services.layer, Layer.mock(Sandboxes)({ session: () => Effect.succeed(session) }), fakeWorkOSLayer);
@@ -398,6 +408,7 @@ describe("streamAgentTurn", () => {
     expect(started.instructions).toContain("Repository acme/widget is checked out at /workspace");
     expect(started.instructions).not.toContain(AGENTS_MD);
     expect(calls).toEqual(["end"]);
+    expect(services.convexNames()).not.toContain("promptQueue:waitingSteersFromAgent");
     expect(services.savedParts()).toEqual(parts);
     expect(services.saves().at(-1)?.metadata).toMatchObject({ usage: { inputTokens: 1_000 }, contextUsage: { totalTokens: 1_010, limit: 83_616 } });
   }));
@@ -457,6 +468,66 @@ describe("streamAgentTurn", () => {
       .toMatchObject({ fromRunId: "run-1", toRunId: "run-next" });
     expect(services.convexNames()).not.toContain("threads:markRunFinishedFromAgent");
     expect(services.chunks()).not.toContain("finish");
+  }));
+
+  const steersFrom = (session: () => boolean, ...queued: Array<{ id: string; text: string; files: unknown[] }>): Steers => {
+    const waiting = new Map(queued.map((steer) => [steer.id, steer]));
+    return {
+      waiting: () => session() ? [...waiting.values()] : [],
+      save: ({ claims }) => ((claims ?? []) as string[]).every((id) => waiting.delete(id)) ? saved : { status: "withdrawn" },
+    };
+  };
+
+  it.live("gives the agent a message sent during the turn at its next step, and saves it with the reply before the model sees it", () => Effect.gen(function* () {
+    let ran = false;
+    const session = yield* Effect.promise(() => machine(() => { ran = true; }));
+    const model = scriptedModel({ tool: "bash", id: "call-1", input: { command: "pnpm test" } }, { text: "Switched to tabs." });
+    scripted.model = model;
+    const services = turnServices(session, earlier, {}, steersFrom(() => ran, { id: "s1", text: "Use tabs", files: [] }));
+
+    yield* settleAgentRun(payload().options, run, streamAgentTurn(payload(), "run-1")).pipe(Effect.provide(services.layer));
+
+    expect(promptText(model, 0)).not.toContain("Use tabs");
+    expect(promptText(model, 1)!.split("Use tabs")).toHaveLength(2);
+    expect(services.savedParts().map((part) => part.type)).toEqual(["step-start", "tool-bash", "data-steer", "step-start", "text"]);
+    const claims = services.saves().filter((args) => args.claims);
+    expect(claims).toMatchObject([{ claims: ["s1"], parts: [{ type: "step-start" }, { type: "tool-bash" }, { type: "data-steer", data: { id: "s1", text: "Use tabs", files: [] } }] }]);
+    expect(services.sent).toContainEqual({ type: "data-steer", data: { id: "s1", text: "Use tabs", files: [] } });
+  }));
+
+  it.live("goes on without the message when the user took it back in the meantime", () => Effect.gen(function* () {
+    const session = yield* Effect.promise(() => machine());
+    const model = scriptedModel({ text: "Done." });
+    scripted.model = model;
+    const services = turnServices(session, earlier, {}, {
+      waiting: () => [{ id: "s1", text: "Use tabs", files: [] }],
+      save: ({ claims }) => claims ? { status: "withdrawn" } : saved,
+    });
+    yield* settleAgentRun(payload().options, run, streamAgentTurn(payload(), "run-1")).pipe(Effect.provide(services.layer));
+    expect(promptText(model, 0)).not.toContain("Use tabs");
+    expect(services.savedParts().map((part) => part.type)).toEqual(["step-start", "text"]);
+  }));
+
+  it.live("shows a replacement worker the message the last one received, and does not take it again", () => Effect.gen(function* () {
+    const session = yield* Effect.promise(() => machine());
+    const model = scriptedModel({ text: "Switched to tabs." });
+    scripted.model = model;
+    const steer = { type: "data-steer", data: { id: "s1", text: "Use tabs", files: [] } };
+    const parts = [{ type: "step-start" }, { type: "tool-bash", toolCallId: "call-1", state: "output-available", input: { command: "pnpm test" }, output: { ok: true, text: "3 passed" } }, steer];
+    const services = turnServices(session, [...earlier.slice(0, 3), stored("message-1", "assistant", parts)], { "threads:handOverRunFromAgent": true }, {
+      waiting: () => [{ id: "s1", text: "Use tabs", files: [] }],
+      save: () => saved,
+    });
+
+    yield* settleAgentRun(payload().options, { runId: "run-2", attempt: 1 }, streamAgentTurn(payload({ from: "run-1", handovers: 1, recoveries: 0 }), "run-2"))
+      .pipe(Effect.provide(services.layer));
+
+    const prompt = promptText(model, 0)!;
+    expect(prompt.split("Use tabs")).toHaveLength(2);
+    expect(prompt.indexOf("3 passed")).toBeLessThan(prompt.indexOf("Use tabs"));
+    expect(services.saves().filter((args) => args.claims)).toEqual([]);
+    expect(services.savedParts().map((part) => part.type)).toEqual(["step-start", "tool-bash", "data-steer", "step-start", "text"]);
+    expect(services.sent).toContainEqual(steer);
   }));
 
   it.live("continues a turn on a new worker from the saved parts without repeating them", () => Effect.gen(function* () {

@@ -26,6 +26,7 @@
     "./run-stream-headers": "./src/run-stream-headers.ts",
     "./sandbox-backends": "./src/sandbox-backends.ts",
     "./skills": "./src/skills.ts",
+    "./steer": "./src/steer.ts",
     "./subagent": "./src/subagent.ts",
     "./thread-alert": "./src/thread-alert.ts",
     "./thread-diff": "./src/thread-diff.ts",

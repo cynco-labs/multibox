@@ -85,6 +85,23 @@ describe("ThreadMessages progress notes", () => {
   });
 });
 
+describe("ThreadMessages steering", () => {
+  const steer = { type: "data-steer", data: { id: "steer-1", text: "Keep the tests", files: [] } } as const;
+  const steered: UIMessage[] = [turn[0]!, { ...turn[1]!, parts: [...turn[1]!.parts.slice(0, 3), steer, ...turn[1]!.parts.slice(3)] }];
+  const shown = () => [...document.querySelectorAll("[data-message-id]")].map((element) => element.getAttribute("data-message-id"));
+
+  it("shows a message sent during the turn where the agent got it, between the two parts of the reply", () => {
+    renderTurn(steered);
+    expect(shown()).toEqual(["user-1", "assistant-1:before-steer-1", "steer-1", "assistant-1"]);
+    expect(document.body.textContent).toMatch(/The checks pass\..*Keep the tests.*I removed 51 lines/s);
+  });
+
+  it("keeps the running reply after the message while the agent has said nothing more", () => {
+    renderTurn([steered[0]!, { ...steered[1]!, parts: [...turn[1]!.parts.slice(0, 3), steer] }], "assistant-1");
+    expect(shown().slice(-2)).toEqual(["steer-1", "assistant-1"]);
+  });
+});
+
 describe("ThreadMessages earlier history", () => {
   const chat = (messages: UIMessage[]) => (
     <ThreadMessages

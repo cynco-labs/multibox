@@ -36,9 +36,9 @@ type SendPrompt = (
   accept?: () => boolean,
 ) => Promise<PromptSendResult>;
 
-function isInterruptSubmit(event: FormEvent<HTMLFormElement>) {
+function submitIntent(event: FormEvent<HTMLFormElement>) {
   const submitter = (event.nativeEvent as SubmitEvent).submitter;
-  return submitter instanceof HTMLElement && submitter.dataset.composerIntent === "interrupt";
+  return submitter instanceof HTMLElement ? submitter.dataset.composerIntent : undefined;
 }
 
 
@@ -168,6 +168,7 @@ export function usePromptQueue({
   imageUploads,
   queuedPrompts,
   setQueuedPrompts,
+  steerReaches,
   diffPromptContexts,
   setDiffPromptContexts,
   sendPrompt,
@@ -186,6 +187,7 @@ export function usePromptQueue({
   imageUploads: PromptImageUploadManager;
   queuedPrompts: QueuedPrompt[];
   setQueuedPrompts: Dispatch<SetStateAction<QueuedPrompt[]>>;
+  steerReaches: "next_step" | "turn_end";
   diffPromptContexts: DiffPromptContext[];
   setDiffPromptContexts: Dispatch<SetStateAction<DiffPromptContext[]>>;
   sendPrompt: SendPrompt;
@@ -222,14 +224,22 @@ export function usePromptQueue({
       return;
     }
 
-    const interrupt = isInterruptSubmit(event);
-    const prompt = { id: crypto.randomUUID(), text: message.text, files: message.files, contexts: diffPromptContexts, ...(interrupt && serverStreaming ? { interrupt } : {}) };
+    const intent = submitIntent(event);
+    const interrupt = intent === "interrupt";
+    const prompt = {
+      id: crypto.randomUUID(),
+      text: message.text,
+      files: message.files,
+      contexts: diffPromptContexts,
+      ...(interrupt && serverStreaming ? { interrupt } : {}),
+      ...(intent === "steer" ? { steer: steerReaches } : {}),
+    };
     setQueuedPrompts((current) => interrupt ? [prompt, ...current] : [...current, prompt]);
     setDiffPromptContexts([]);
     setPausedPromptId(undefined);
     if (interrupt && busy && !serverStreaming) stopGeneration();
     if (status === "error" && !busy) clearError();
-  }, [busy, clearError, diffPromptContexts, serverStreaming, setQueuedPrompts, status, stopGeneration]);
+  }, [busy, clearError, diffPromptContexts, serverStreaming, setQueuedPrompts, status, steerReaches, stopGeneration]);
 
   const removeQueuedPrompt = useCallback((id: string) => {
     setQueuedPrompts((current) => current.filter((prompt) => prompt.id !== id));
@@ -265,13 +275,13 @@ export function usePromptQueue({
   }, [holdPrompt, removeQueuedPrompt, sendPrompt]);
 
   const savePromptToQueue = useCallback(async (prompt: QueuedPrompt, refusal: string) => {
-    const { id, text, contexts, interrupt } = prompt;
+    const { id, text, contexts, interrupt, steer } = prompt;
     const waiting = () => queuedPromptsRef.current.some((item) => item.id === id);
     setSavingPromptId(id);
     try {
       const files = await imageUploads.resolveMessageImages(prompt.files);
       if (!waiting()) return;
-      const saved = await savePrompt({ threadId, promptId: id, text, files, contexts, model: clientData, ...(prompt.first || interrupt ? { first: true } : {}) });
+      const saved = await savePrompt({ threadId, promptId: id, text, files, contexts, model: clientData, ...(prompt.first || interrupt ? { first: true } : {}), ...(steer ? { steer: true } : {}) });
       if (!waiting()) {
         if (saved) await discardSavedPrompt({ threadId, promptId: id });
         return;

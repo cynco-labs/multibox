@@ -42,6 +42,17 @@ describe("replySaves", () => {
     expect(convex.texts()).toEqual([[[], ["a", "b"]], [["p1"], ["b", "c"]], [[], ["a", "b", "c"]]]);
   }));
 
+  it.effect("keeps building on the stored pieces after a claim the server refused", () => Effect.gen(function* () {
+    const save = replySaves();
+    const convex = server([{ status: "saved", pieces: ["p1"], flushed: 1 }, { status: "withdrawn" }]);
+
+    yield* save([text("a"), text("b")], convex.send);
+    expect(yield* save([text("a"), text("b"), text("steer")], convex.send)).toEqual({ status: "withdrawn" });
+    yield* save([text("a"), text("b"), text("c")], convex.send);
+
+    expect(convex.texts()).toEqual([[[], ["a", "b"]], [["p1"], ["b", "steer"]], [["p1"], ["b", "c"]]]);
+  }));
+
   it.effect("sends the whole reply at once when the server's pieces no longer match", () => Effect.gen(function* () {
     const save = replySaves();
     const convex = server([{ status: "saved", pieces: ["p1"], flushed: 1 }, { status: "conflict" }]);

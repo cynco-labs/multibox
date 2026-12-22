@@ -89,6 +89,7 @@ import {
   type ThreadChangedFileSummary,
   type ThreadDiffDeepLink,
 } from "#/lib/thread-diff";
+import { runsKaelHarness } from "@kael/backend/convex/lib/threadHarness";
 import { needsKaelHarness } from "#/lib/thread-agent-settings";
 import type { DiffPromptContext } from "@kael/shared/queued-prompt";
 import type { ThreadDiffEntry } from "@kael/shared/thread-diff";
@@ -188,6 +189,7 @@ function ThreadChatTextarea({
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const interruptButtonRef = useRef<HTMLButtonElement>(null);
+  const steerButtonRef = useRef<HTMLButtonElement>(null);
   const text = usePromptInputText();
   useComposerDraft(threadId, text.value, text.setInput, unsentText);
   useComposerInsert(insert, text, textareaRef);
@@ -198,6 +200,7 @@ function ThreadChatTextarea({
     <div className="relative min-w-0 flex-1">
       {skillPicker.menu}
       <button ref={interruptButtonRef} type="submit" hidden disabled={disabled} tabIndex={-1} data-composer-intent="interrupt" />
+      <button ref={steerButtonRef} type="submit" hidden disabled={disabled} tabIndex={-1} data-composer-intent="steer" />
       <PromptInputTextarea
         ref={textareaRef}
         {...skillPicker.textareaProps}
@@ -209,9 +212,10 @@ function ThreadChatTextarea({
           if (action === "newline") {
             event.preventDefault();
             insertNewline(event.currentTarget, text.setInput);
-          } else if (action === "interrupt") {
+          } else if (action === "interrupt" || action === "steer") {
             event.preventDefault();
-            if (interruptButtonRef.current) event.currentTarget.form?.requestSubmit(interruptButtonRef.current);
+            const button = action === "steer" ? steerButtonRef.current : interruptButtonRef.current;
+            if (button) event.currentTarget.form?.requestSubmit(button);
           }
         }}
         placeholder={runActive
@@ -1080,6 +1084,7 @@ function ThreadChatRuntime({
     imageUploads,
     queuedPrompts,
     setQueuedPrompts,
+    steerReaches: thread && !runsKaelHarness(thread) ? "turn_end" : "next_step",
     diffPromptContexts,
     setDiffPromptContexts,
     sendPrompt,
