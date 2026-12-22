@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { hashAgentPersistenceToken } from "./lib/agentPersistence";
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { MULTIBOX_SERVER_ISSUER, MULTIBOX_SERVER_SUBJECT } from "./lib/serverIdentity";
+import { SETUP_SNAPSHOT_MAX_AGE_MS, type SetupSnapshot, setupSnapshotStale } from "./lib/threadMachine";
 import { getDesktopSandboxInternal, recordSetupSnapshot, touchSandboxForPreviewInternal, updateSandboxRuntimeStatusInternal } from "./projects";
 import {
   beginGitMutation,
@@ -34,10 +35,11 @@ const machineThread = {
 async function context(
   threads: Array<Record<string, unknown>> = [machineThread],
   userSettings: Array<Record<string, unknown>> = [],
+  projectFields: Record<string, unknown> = {},
 ) {
   const tokenHash = await Effect.runPromise(hashAgentPersistenceToken("token"));
   const { db, rows } = fakeDb({
-    projects: [{ ...project, sandboxRuntimeStatus: "stopped" }],
+    projects: [{ ...project, sandboxRuntimeStatus: "stopped", ...projectFields }],
     threads,
     userSettings,
     messages: [{
@@ -101,12 +103,12 @@ describe("thread machine setup", () => {
 });
 
 describe("setup snapshots", () => {
-  const snapshot = (snapshotId: string, createdAt: number) => ({ snapshotId, setupHash: "h", createdAt });
+  const snapshot = (snapshotId: string, createdAt: number): SetupSnapshot => ({ snapshotId, setupHash: "h", createdAt });
 
   it("keeps the newest snapshot and hands back the one to delete", async () => {
     const { ctx, project } = await context();
     const server = { ...ctx, auth: { getUserIdentity: async () => ({ issuer: MULTIBOX_SERVER_ISSUER, subject: MULTIBOX_SERVER_SUBJECT }) } };
-    const record = (value: ReturnType<typeof snapshot>) =>
+    const record = (value: SetupSnapshot) =>
       handlerOf(recordSetupSnapshot)(server, { authorId: "owner", projectId: "project-1", snapshot: value });
     await expect(handlerOf(recordSetupSnapshot)(ctx, { authorId: "owner", projectId: "project-1", snapshot: snapshot("mine", 5) }))
       .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
@@ -114,7 +116,32 @@ describe("setup snapshots", () => {
     expect(await record(snapshot("second", 20))).toEqual(snapshot("first", 10));
     expect(await record(snapshot("second", 20))).toBeNull();
     expect(await record(snapshot("late", 15))).toEqual(snapshot("late", 15));
-    expect(project().setupSnapshot).toEqual(snapshot("second", 20));
+    expect(project().setupSnapshots).toEqual([snapshot("second", 20)]);
+
+    expect(await record({ ...snapshot("e2b:first", 5), agents: ["codex-1"] })).toBeNull();
+    expect(await record(snapshot("third", 30))).toEqual(snapshot("second", 20));
+    expect(project().setupSnapshots).toEqual([{ ...snapshot("e2b:first", 5), agents: ["codex-1"] }, snapshot("third", 30)]);
+  });
+
+  it("replaces the single snapshot older projects stored", async () => {
+    const { ctx, project } = await context(undefined, undefined, { setupSnapshot: { ...snapshot("old", 1), baseBranch: "main" } });
+    const server = { ...ctx, auth: { getUserIdentity: async () => ({ issuer: MULTIBOX_SERVER_ISSUER, subject: MULTIBOX_SERVER_SUBJECT }) } };
+    const record = (value: SetupSnapshot) =>
+      handlerOf(recordSetupSnapshot)(server, { authorId: "owner", projectId: "project-1", snapshot: value });
+    expect(await record(snapshot("e2b:new", 2))).toBeNull();
+    expect(project()).toMatchObject({ setupSnapshot: undefined, setupSnapshots: [snapshot("old", 1), snapshot("e2b:new", 2)] });
+    expect(await record(snapshot("new", 3))).toEqual(snapshot("old", 1));
+  });
+
+  it("is out of date once setup changes, a week passes, or it lacks the thread's agent", () => {
+    const saved = { ...snapshot("s", 0), agents: ["codex-1"] };
+    const wanted = { setupHash: "h", agents: ["codex-1"] };
+    expect(setupSnapshotStale(saved, wanted, 1)).toBe(false);
+    expect(setupSnapshotStale(saved, { ...wanted, agents: [] }, 1)).toBe(false);
+    expect(setupSnapshotStale(undefined, wanted, 1)).toBe(true);
+    expect(setupSnapshotStale(saved, { ...wanted, setupHash: "other" }, 1)).toBe(true);
+    expect(setupSnapshotStale(saved, { ...wanted, agents: ["codex-2"] }, 1)).toBe(true);
+    expect(setupSnapshotStale(saved, wanted, SETUP_SNAPSHOT_MAX_AGE_MS + 1)).toBe(true);
   });
 });
 

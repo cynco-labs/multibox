@@ -56,6 +56,7 @@ export default defineSchema({
       baseBranch: v.optional(v.string()),
       baseSha: v.optional(v.string()),
     })),
+    setupSnapshots: v.optional(v.array(setupSnapshotValidator)),
     repoSkills: v.optional(v.array(repoSkillValidator)),
     createdAt: v.number(),
     updatedAt: v.number(),

@@ -27,7 +27,7 @@ import { sandboxCommandText } from "./sandboxCommandOutput";
 import { SandboxEnvironmentUpdates } from "./sandboxEnvironmentUpdates";
 import { kaelSandboxLabels } from "./sandboxIdentity";
 import { hasOwnMachine, machineOwnerId } from "./subagent";
-import { requireThreadMachineAvailable } from "./threadMachine";
+import { requireThreadMachineAvailable, snapshotOn } from "./threadMachine";
 import {
   assessWorktreeCleanup,
   awaitsForkedMachine,
@@ -119,7 +119,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
     const createMachine = Effect.fnUntraced(function* (project: Doc<"projects">, backend: SandboxBackendName) {
       const create = (snapshot?: string) =>
         sandboxes.create({ backend, snapshot, labels: kaelSandboxLabels(project.projectId) });
-      const snapshot = project.setupSnapshot;
+      const snapshot = snapshotOn(project, backend);
       const sandbox = snapshot
         ? yield* create(snapshot.snapshotId).pipe(Effect.catch((error) =>
           Effect.logWarning("Could not boot the thread machine from the setup snapshot; booting a fresh one", error).pipe(

@@ -1,3 +1,4 @@
+import { sandboxBackendOf } from "@kael/shared/sandbox-backends";
 import { v } from "convex/values";
 import { Clock, Effect } from "effect";
 
@@ -19,7 +20,7 @@ import {
 } from "./lib/sandboxStatus";
 import { requireServer, serverActingUser } from "./lib/serverIdentity";
 import { machineOwnerId } from "./lib/subagent";
-import { requireThreadMachineAvailable, setupSnapshotValidator } from "./lib/threadMachine";
+import { projectSnapshots, requireThreadMachineAvailable, setupSnapshotValidator, snapshotOn } from "./lib/threadMachine";
 
 const desktopSandboxValidator = v.object({
   sandboxId: v.string(),
@@ -407,14 +408,21 @@ export const recordSetupSnapshot = mutation({
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     yield* requireServer;
     const project = yield* findOwnedProject(args.projectId, args.authorId);
-    const current = project?.setupSnapshot;
+    if (!project) return args.snapshot;
+    const current = snapshotOn(project, sandboxBackendOf(args.snapshot.snapshotId));
     if (current?.snapshotId === args.snapshot.snapshotId) return null;
-    if (!project || (current && current.createdAt >= args.snapshot.createdAt)) return args.snapshot;
+    if (current && current.createdAt >= args.snapshot.createdAt) return args.snapshot;
     const updatedAt = yield* Clock.currentTimeMillis;
-    yield* dbWrite((db) => db.patch(project._id, { setupSnapshot: args.snapshot, updatedAt }));
+    const setupSnapshots = [
+      ...projectSnapshots(project)
+        .filter(({ snapshotId }) => snapshotId !== current?.snapshotId)
+        .map(({ snapshotId, setupHash, createdAt, agents }) => ({ snapshotId, setupHash, createdAt, ...(agents ? { agents } : {}) })),
+      args.snapshot,
+    ];
+    yield* dbWrite((db) => db.patch(project._id, { setupSnapshots, setupSnapshot: undefined, updatedAt }));
     if (!current) return null;
-    const { snapshotId, setupHash, createdAt } = current;
-    return { snapshotId, setupHash, createdAt };
+    const { snapshotId, setupHash, createdAt, agents } = current;
+    return { snapshotId, setupHash, createdAt, ...(agents ? { agents } : {}) };
   })),
 });
 
@@ -426,7 +434,7 @@ export const removeInternal = internalMutation({
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const project = yield* requireOwnedProject(args.projectId, args.authorId);
     yield* deleteProjectData(project);
-    return project.setupSnapshot?.snapshotId ?? null;
+    return projectSnapshots(project).map(({ snapshotId }) => snapshotId);
   })),
 });
 

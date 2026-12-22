@@ -71,7 +71,7 @@ const prepareCli = Effect.fnUntraced(function* ({ options, paths }: CliRun, rest
   const found = yield* inspectCli(session, paths);
   const saved = Option.getOrUndefined(found.session);
   if (found.running && !restart) return { resumed: false, baseline: saved?.messageId === options.messageId ? saved.totals : undefined };
-  if (!found.installed) yield* installCli(session, HARNESS_LABELS[harness], definition, paths);
+  if (!found.installed) yield* installCli(session, harness, options.root);
   const earlier = !restart && saved && saved.messageId === options.previousMessageId ? saved : undefined;
   const cliSession = earlier
     ? { id: earlier.sessionId, resumed: true }
@@ -171,8 +171,7 @@ export const startCliTurn = Effect.fnUntraced(function* (options: CliTurnOptions
   const usage = yield* Ref.make(emptyUsage);
   const paths = cliPaths({
     root: options.root ?? CLI_ROOT,
-    name: options.harness,
-    definition: CLI_DEFINITIONS[options.harness],
+    harness: options.harness,
     threadId: options.threadId,
     messageId: options.messageId,
   });

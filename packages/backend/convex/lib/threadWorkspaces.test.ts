@@ -26,6 +26,7 @@ function setup(
   worktree: object = {},
   options: {
     project?: object;
+    backend?: string;
     sandboxes?: Partial<Sandboxes["Service"]>;
     reservation?: object;
     recorded?: boolean;
@@ -36,7 +37,7 @@ function setup(
   const ctx = fakeActionCtx((name, args) => {
     if (name === "threads:getWorktreeContextInternal") {
       const threadId = args.threadId as string;
-      return { project: { ...project, ...options.project }, thread: { ...thread, ...worktree, threadId, ...options.threads?.[threadId] } };
+      return { project: { ...project, ...options.project }, thread: { ...thread, ...worktree, threadId, ...options.threads?.[threadId] }, sandboxBackend: options.backend ?? "boat" };
     }
     if (name === "threads:forkSourceMachineInternal") return options.forkSource ?? null;
     if (name === "threads:reserveWorktreeInternal") return options.reservation ?? { acquired: true };
@@ -77,6 +78,15 @@ describe("thread machine provisioning", () => {
     expect(yield* provision(withoutSnapshot.layer)).toMatchObject({ status: "claimed", sandboxId: "thread-sandbox-1" });
 
     expect(create.mock.calls.map(([options]) => options.snapshot)).toEqual(["multibox-setup", undefined, undefined]);
+  }));
+
+  it.effect("boots each provider from its own snapshot", () => Effect.gen(function* () {
+    const create = vi.fn((_: { snapshot?: string }) => Effect.succeed(machineHandle));
+    const setupSnapshots = [snapshot, { ...snapshot, snapshotId: "e2b:setup" }];
+    for (const backend of ["boat", "e2b", "daytona"]) {
+      yield* provision(setup(ok, {}, { backend, project: { setupSnapshots }, sandboxes: { create } }).layer);
+    }
+    expect(create.mock.calls.map(([options]) => options.snapshot)).toEqual(["multibox-setup", "e2b:setup", undefined]);
   }));
 
   it.effect("reuses the machine the reservation found, not the one an older read saw", () => Effect.gen(function* () {

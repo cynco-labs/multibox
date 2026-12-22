@@ -4,6 +4,7 @@ export type { HarnessModel, LoopUsage, ProviderOptions, ReasoningLevel } from ".
 export { startAgentLoop, type AgentTurn, type LoopEnd, type LoopError } from "./harness/loop";
 export { startCliTurn, type CliTurnError, type CliTurnOptions } from "./harness/cli/turn";
 export type { ModelEndpoint } from "./harness/cli/definitions";
+export { cliRelease, installCli } from "./harness/cli/process";
 export { ModelError } from "./harness/model-error";
 export { runHelper } from "./harness/helper";
 export { cliInstructions, harnessSystemPrompt } from "./harness/system-prompt";

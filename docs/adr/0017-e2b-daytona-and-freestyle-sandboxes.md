@@ -22,6 +22,7 @@
 - **E2B.** Saving a key starts a background build of a template named `kael` in the user's project, because E2B's own `base` template has 512 MB of memory. Until it exists, machines start from `base`. Ports need the machine's private traffic token.
 - **Daytona.** The key must be able to write and delete sandboxes and snapshots; Kael names the missing permissions when it is saved.
 - **Freestyle.** Its API ends a command after 5 minutes, so longer timeouts are capped at 290 seconds. Idle time is counted from network traffic, which is why `keepAlive` sends a command.
+- A project keeps one setup snapshot per provider, so a thread on one provider never replaces the snapshot another boots from.
 - None of them fork a running machine in Kael. A side thread starts on a fresh machine, or from the project's setup snapshot.
 
 Vercel Sandbox was left out because it needs a token, team and project rather than one key. Modal was left out because its machines can't be paused.
