@@ -222,7 +222,7 @@ function Footer() {
           Start with a repo
         </a>
         <div className="lp-footer-row">
-          <p>Runs on your own Anthropic or OpenAI key.</p>
+          <p>Runs on your own Anthropic, OpenAI, Google, xAI or OpenRouter key.</p>
           <nav aria-label="Footer">
             <a href={signInHref}>Sign in</a>
           </nav>

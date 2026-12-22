@@ -15,8 +15,7 @@ import { cn } from "@kael/ui/lib/utils";
 import { ChevronDown, ChevronUp, Plus, Star } from "@kael/ui/components/icons";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref, type RefObject } from "react";
 
-import { AnthropicLogo } from "#/components/icons/anthropic-logo";
-import { OpenAILogo } from "#/components/icons/openai-logo";
+import { AgentProviderLogo } from "#/components/icons/agent-provider-logo";
 import { CHATGPT_USAGE_URL } from "#/lib/chatgpt-usage";
 import { useFavoriteModels } from "#/lib/favorite-models";
 import {
@@ -26,7 +25,7 @@ import {
   selectAgentReasoningEffort,
   type AgentModelOption,
 } from "@kael/backend/convex/lib/agentModels";
-import { AGENT_PROVIDERS, type AgentProvider, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
+import { AGENT_PROVIDERS, type ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 
 const FAVORITE_PREFIX = "favorite:";
 const AIM_DELAY_MS = 250;
@@ -108,7 +107,7 @@ export function AgentModelPicker({
           triggerClassName,
         )}
       >
-        {selectedModel ? <ProviderLogo provider={selectedModel.provider} className="size-4 shrink-0" /> : null}
+        {selectedModel ? <AgentProviderLogo provider={selectedModel.provider} className="size-4 shrink-0" /> : null}
         <span className="min-w-0 truncate text-foreground/90">{selectedLabel}</span>
         {reasoningLabel ? <span className="shrink-0 text-muted-foreground/70">{reasoningLabel}</span> : null}
         <Chevron
@@ -152,7 +151,7 @@ export function AgentModelPicker({
             {availableProviders.map((provider) => (
               <CommandGroup
                 key={provider}
-                heading={<><ProviderLogo provider={provider} className="size-3 opacity-70" />{PROVIDER_LABELS[provider]}</>}
+                heading={<><AgentProviderLogo provider={provider} className="size-3 opacity-70" />{PROVIDER_LABELS[provider]}</>}
                 className={groupHeadingClassName}
               >
                 {models.filter((model) => model.provider === provider).map((model) => (
@@ -249,7 +248,7 @@ function ModelRow({
       onSelect={() => onSelect(model)}
       className="h-8 gap-2.5 rounded-md px-2 text-[13px] data-selected:bg-muted/80"
     >
-      <ProviderLogo provider={model.provider} className="size-4 shrink-0" />
+      <AgentProviderLogo provider={model.provider} className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate text-foreground">{model.label}</span>
     </CommandItem>
   );
@@ -279,7 +278,7 @@ function ModelDetails({
       <div aria-hidden="true" className="model-card-dots pointer-events-none absolute inset-x-0 top-0 h-20" />
       <div className="relative space-y-2.5 px-3.5 pt-3 pb-3">
         <div className="flex items-center gap-2">
-          <ProviderLogo provider={model.provider} className="size-4 shrink-0" />
+          <AgentProviderLogo provider={model.provider} className="size-4 shrink-0" />
           <h3 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{model.label}</h3>
         </div>
         <dl className="space-y-1.5 text-[13px]">
@@ -383,15 +382,4 @@ function ReasoningSlider({ reasoning }: { reasoning: Reasoning }) {
       </div>
     </div>
   );
-}
-
-function ProviderLogo({
-  provider,
-  className,
-}: {
-  provider?: AgentProvider;
-  className?: string;
-}) {
-  if (provider === "anthropic") return <AnthropicLogo className={className} />;
-  return <OpenAILogo className={className} />;
 }

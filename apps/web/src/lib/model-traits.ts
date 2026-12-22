@@ -21,5 +21,5 @@ export function modelTraits(provider: AgentProvider, modelId: string): ModelTrai
       editsWithPatches: false,
     };
   }
-  return { bindsThinkingToHistory: false, retriesDeclinedTurns: false, editsWithPatches: EDITS_WITH_PATCHES.test(modelId) };
+  return { bindsThinkingToHistory: false, retriesDeclinedTurns: false, editsWithPatches: provider === "openai" && EDITS_WITH_PATCHES.test(modelId) };
 }

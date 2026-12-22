@@ -1,3 +1,4 @@
+import { EMPTY_CATALOG } from "@kael/backend/convex/lib/agentModels";
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect, Option } from "effect";
 
@@ -23,7 +24,7 @@ const harnessStatus = Effect.gen(function* () {
     keys: harnessKeyHints(keys),
     chatgpt,
     chatgptDevice: keys.chatgpt ? Boolean(keys.chatgpt.codexAccountId) : deviceLoginEnabled(),
-    catalog: active ? { anthropic: base?.anthropic ?? { models: [] }, openai: plan ?? { models: [] } } : base,
+    catalog: active ? { ...(base ?? EMPTY_CATALOG), openai: plan ?? { models: [] } } : base,
   }, { headers: NO_STORE_HEADERS });
 });
 

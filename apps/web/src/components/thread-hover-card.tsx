@@ -12,8 +12,7 @@ import { Folder, Sailboat } from "@kael/ui/components/icons";
 import { useRef } from "react";
 
 import { UserAvatar } from "#/components/auth/user-avatar";
-import { AnthropicLogo } from "#/components/icons/anthropic-logo";
-import { OpenAILogo } from "#/components/icons/openai-logo";
+import { AgentProviderLogo } from "#/components/icons/agent-provider-logo";
 import { SandboxProviderTile } from "#/components/icons/sandbox-provider-logo";
 import { PullRequestStatus } from "#/components/pull-request/pull-request-status";
 import { useHarnessStatus } from "#/lib/model-providers";
@@ -77,7 +76,6 @@ function ThreadSummary({
   const provider = storedAgentProvider(thread.agentProvider);
   const modelId = details?.agentModel;
   const sandboxBackend = details ? threadSandboxBackend(details) : undefined;
-  const ModelLogo = provider === "anthropic" ? AnthropicLogo : OpenAILogo;
 
   return (
     <>
@@ -102,7 +100,7 @@ function ThreadSummary({
         </span>
         {provider && modelId ? (
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            <ModelLogo className="size-3.5 shrink-0" />
+            <AgentProviderLogo provider={provider} className="size-3.5 shrink-0" />
             <span className="truncate">{catalogModel(status?.catalog ?? undefined, provider, modelId)?.label ?? modelId}</span>
           </span>
         ) : null}

@@ -444,3 +444,74 @@ describe("providerModel through AI Gateway", () => {
     }
   });
 });
+
+describe("providerModel for Google, xAI and OpenRouter", () => {
+  const send = async (selection: Parameters<typeof providerModel>[0], reply: unknown) => {
+    const captured: CapturedRequest[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured.push({ input, init });
+      return Response.json(reply);
+    });
+    vi.stubEnv("AI_GATEWAY_URL", undefined);
+    const { model, reasoning, providerOptions } = providerModel(selection, "test-key");
+    const { text } = await generateText({
+      model,
+      prompt: "Hi",
+      ...(reasoning ? { reasoning } : {}),
+      ...(providerOptions ? { providerOptions } : {}),
+    });
+    const [request] = captured;
+    return {
+      text,
+      url: String(request?.input instanceof Request ? request.input.url : request?.input),
+      headers: new Headers(request?.init?.headers),
+      body: JSON.parse(String(request?.init?.body)) as Record<string, unknown>,
+    };
+  };
+
+  it("calls Gemini with the chosen thinking level", async () => {
+    const sent = await send({ provider: "google", model: "gemini-4-neon", reasoningEffort: "high" }, {
+      candidates: [{ content: { role: "model", parts: [{ text: "gemini-ok" }] }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 2, totalTokenCount: 5 },
+    });
+    expect(sent.text).toBe("gemini-ok");
+    expect(sent.url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent");
+    expect(sent.headers.get("x-goog-api-key")).toBe("test-key");
+    expect(sent.body.generationConfig).toMatchObject({ thinkingConfig: { thinkingLevel: "high" } });
+  });
+
+  it("calls Grok's Responses API without storing the conversation", async () => {
+    const sent = await send({ provider: "xai", model: "grok-4.7", reasoningEffort: "low" }, {
+      id: "resp_1",
+      object: "response",
+      created_at: 1_700_000_000,
+      model: "grok-4.7",
+      status: "completed",
+      output: [{ id: "msg_1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "grok-ok", annotations: [] }] }],
+      usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 },
+    });
+    expect(sent.text).toBe("grok-ok");
+    expect(sent.url).toBe("https://api.x.ai/v1/responses");
+    expect(sent.headers.get("authorization")).toBe("Bearer test-key");
+    expect(sent.body).toMatchObject({ store: false, reasoning: { effort: "low" }, include: ["reasoning.encrypted_content"] });
+  });
+
+  it("calls OpenRouter with the effort, and caches Claude prompts", async () => {
+    const reply = {
+      id: "gen_1",
+      object: "chat.completion",
+      created: 1_700_000_000,
+      model: "anthropic/claude-sonnet-5.6",
+      choices: [{ index: 0, message: { role: "assistant", content: "router-ok" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+    };
+    const claude = await send({ provider: "openrouter", model: "anthropic/claude-sonnet-5.6", reasoningEffort: "max" }, reply);
+    expect(claude.text).toBe("router-ok");
+    expect(claude.url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(claude.headers.get("authorization")).toBe("Bearer test-key");
+    expect(claude.body).toMatchObject({ reasoning: { effort: "max" }, cache_control: { type: "ephemeral" } });
+    const glm = await send({ provider: "openrouter", model: "z-ai/glm-5.4" }, reply);
+    expect(glm.body.cache_control).toBeUndefined();
+    expect(glm.body.reasoning).toBeUndefined();
+  });
+});

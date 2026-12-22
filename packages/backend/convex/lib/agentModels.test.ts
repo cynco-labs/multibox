@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { catalogModel, parseModelCatalog } from "./agentModels";
+import { catalogModel, getAgentModelOptions, parseModelCatalog } from "./agentModels";
 
 const catalog = parseModelCatalog({
   "claude-code": {
@@ -50,5 +50,44 @@ describe("model catalog", () => {
     expect(catalogModel(catalog, "anthropic", undefined)?.id).toBe("claude-sonnet-5");
     expect(catalogModel(catalog, "openai", "retired-model")).toBeUndefined();
     expect(catalogModel(undefined, "openai", undefined)).toBeUndefined();
+  });
+
+  it("lists current text models that can call tools from models.dev, newest first, without aliases or variants", () => {
+    const listed = (id: string, extra: Record<string, unknown> = {}) => [id, {
+      id,
+      name: id.toUpperCase(),
+      release_date: "2026-11-01",
+      tool_call: true,
+      modalities: { output: ["text"] },
+      reasoning_options: [{ type: "effort", values: ["minimal", "low", "medium", "high"] }],
+      ...extra,
+    }] as const;
+    const now = Date.parse("2026-12-01");
+    const parsed = parseModelCatalog({}, {
+      google: { models: Object.fromEntries([
+        listed("gemini-3.5-flash-lite", { release_date: "2026-07-21" }),
+        listed("gemini-4-neon"),
+        listed("gemini-newest", { release_date: "2026-11-20", reasoning_options: undefined }),
+        listed("gemini-flash-latest"),
+        listed("gemini-retired", { status: "deprecated" }),
+        listed("gemini-image", { modalities: { output: ["text", "image"] } }),
+        listed("gemini-old", { release_date: "2024-01-01" }),
+        listed("gemini-no-tools", { tool_call: false }),
+      ]) },
+      openrouter: { models: Object.fromEntries([listed("~z-ai/glm-latest"), listed("z-ai/glm-5.4:tee"), listed("z-ai/glm-5.4")]) },
+    }, now);
+    expect(parsed.google).toEqual({
+      defaultModel: "gemini-4-neon",
+      utilityModel: "gemini-3.5-flash-lite",
+      models: [
+        { id: "gemini-newest", label: "GEMINI-NEWEST", reasoningEfforts: [] },
+        { id: "gemini-4-neon", label: "GEMINI-4-NEON", reasoningEfforts: ["low", "medium", "high"], defaultReasoningEffort: "medium" },
+        { id: "gemini-3.5-flash-lite", label: "GEMINI-3.5-FLASH-LITE", reasoningEfforts: ["low", "medium", "high"], defaultReasoningEffort: "medium" },
+      ],
+    });
+    expect(parsed.openrouter.models.map(({ id }) => id)).toEqual(["z-ai/glm-5.4"]);
+    expect(parsed.openrouter.defaultModel).toBe("z-ai/glm-5.4");
+    expect(parsed.xai).toEqual({ defaultModel: undefined, utilityModel: undefined, models: [] });
+    expect(getAgentModelOptions(parsed, ["openrouter"]).map(({ key, isDefault }) => [key, isDefault])).toEqual([["openrouter:z-ai/glm-5.4", true]]);
   });
 });

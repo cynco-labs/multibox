@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 
-import { PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
+import { PROVIDER_KEYS, PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
 import { AGENT_PROVIDERS, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import { Effect, Option, Schema } from "effect";
 
@@ -25,6 +25,9 @@ const HarnessKeys = Schema.Struct({
   useOpenAIKey: Schema.optionalKey(Schema.Boolean),
   anthropic: Schema.optionalKey(Schema.String),
   openai: Schema.optionalKey(Schema.String),
+  google: Schema.optionalKey(Schema.String),
+  xai: Schema.optionalKey(Schema.String),
+  openrouter: Schema.optionalKey(Schema.String),
 });
 export type HarnessKeys = typeof HarnessKeys.Type;
 
@@ -54,7 +57,6 @@ export const selectOpenAISource = (userId: string, source: "key" | "chatgpt") =>
       : { ...rest, chatgpt: { ...keys.chatgpt, limitReached: false } } });
   });
 
-const KEY_PREFIXES: Record<AgentProvider, string> = { anthropic: "sk-ant-", openai: "sk-" };
 const MAX_KEY_LENGTH = 512;
 
 export const forgetHarnessKeys = (userId: string) => store.remove(userId);
@@ -64,11 +66,12 @@ export const readHarnessKeys = (userId: string) =>
 
 export function validHarnessKey(provider: AgentProvider, value: string) {
   const key = value.trim();
-  if (!key.startsWith(KEY_PREFIXES[provider]) || key.length > MAX_KEY_LENGTH || /\s/.test(key)) {
+  const { prefix } = PROVIDER_KEYS[provider];
+  if (!key || !key.startsWith(prefix ?? "") || key.length > MAX_KEY_LENGTH || /\s/.test(key)) {
     return Effect.fail(new ApiError({
       status: 400,
       code: "INVALID_HARNESS_KEY",
-      message: `That does not look like an ${PROVIDER_LABELS[provider]} API key. It should start with ${KEY_PREFIXES[provider]}.`,
+      message: `This is not a valid ${PROVIDER_LABELS[provider]} API key.${prefix ? ` It should start with ${prefix}.` : ""}`,
     }));
   }
   return Effect.succeed(key);
@@ -98,7 +101,7 @@ export class ProviderKeyMissing extends Schema.TaggedError<ProviderKeyMissing>()
   provider: Schema.Literals(AGENT_PROVIDERS),
 }) {
   override get message() {
-    return `Add an ${PROVIDER_LABELS[this.provider]} API key in Settings → Models to run this model.`;
+    return `Add your ${PROVIDER_LABELS[this.provider]} API key in Settings → Models to run this model.`;
   }
 }
 

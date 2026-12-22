@@ -67,7 +67,7 @@ Website OAuth connections use [ChatGPT usage settings](https://chatgpt.com/setti
 
 ### Cloudflare AI Gateway (optional)
 
-Without it, turns call Anthropic and OpenAI directly. With it, calls made with a user's API key go through [AI Gateway](https://developers.cloudflare.com/ai-gateway/), which records each call's model, tokens, cost and duration, tagged with the user's ID. Turns that run on a ChatGPT plan stay direct, because AI Gateway has no endpoint for ChatGPT's backend.
+Without it, turns call the model providers directly. With it, calls made with a user's API key go through [AI Gateway](https://developers.cloudflare.com/ai-gateway/), which records each call's model, tokens, cost and duration, tagged with the user's ID. Turns that run on a ChatGPT plan stay direct, because AI Gateway has no endpoint for ChatGPT's backend.
 
 1. Create a gateway in the Cloudflare dashboard under **AI** → **AI Gateway**, and a token for it with **Create token for this gateway**.
 2. Set `AI_GATEWAY_URL` to `https://gateway.ai.cloudflare.com/v1/<account-id>/<gateway-id>` and `AI_GATEWAY_TOKEN` to the token, in both the web and Trigger.dev environments.

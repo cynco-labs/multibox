@@ -1,4 +1,4 @@
-import { PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
+import { PROVIDER_KEYS, PROVIDER_LABELS } from "@kael/backend/convex/lib/agentModels";
 import { AGENT_PROVIDERS, type AgentProvider } from "@kael/backend/convex/lib/projectSettings";
 import { Button } from "@kael/ui/components/button";
 import { Input } from "@kael/ui/components/input";
@@ -7,17 +7,11 @@ import { useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight } from "@kael/ui/components/icons";
 import { useState, type FormEvent } from "react";
 
-import { AnthropicLogo } from "#/components/icons/anthropic-logo";
-import { OpenAILogo } from "#/components/icons/openai-logo";
+import { AgentProviderLogo } from "#/components/icons/agent-provider-logo";
 import { ChatGPTLogin, CodexLimits } from "#/components/settings/chatgpt-device";
 import { CHATGPT_USAGE_URL, CODEX_USAGE_URL } from "#/lib/chatgpt-usage";
 import { fetchJson } from "#/lib/fetch-json";
 import { HARNESS_STATUS_QUERY_KEY, useHarnessStatus, type HarnessKeyHints, type HarnessStatus } from "#/lib/model-providers";
-
-const KEY_PAGES: Record<AgentProvider, string> = {
-  anthropic: "https://platform.claude.com/settings/keys",
-  openai: "https://platform.openai.com/api-keys",
-};
 
 export function SettingsHarnessKeys() {
   const status = useHarnessStatus(true, 0);
@@ -169,16 +163,15 @@ function HarnessKeyRow({ provider, keys, loading }: { provider: AgentProvider; k
     if (value.trim()) void send("PUT", { name: provider, key: value });
   }
 
-  const Logo = provider === "anthropic" ? AnthropicLogo : OpenAILogo;
   return (
     <form onSubmit={save} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-medium tracking-tight text-foreground">
-          <Logo className="size-5" /> {label}
+          <AgentProviderLogo provider={provider} className="size-5" /> {label}
         </h2>
         <div className="text-[13px] text-muted-foreground">
           {saved ? `API key ending in ${saved.hint}` : loading ? "Checking for a saved key…" : (
-            <a className="inline-flex items-center gap-1 underline-offset-4 hover:underline" href={KEY_PAGES[provider]} target="_blank" rel="noreferrer">
+            <a className="inline-flex items-center gap-1 underline-offset-4 hover:underline" href={PROVIDER_KEYS[provider].url} target="_blank" rel="noreferrer">
               Get an API key <ArrowUpRight className="size-3.5" aria-hidden />
             </a>
           )}

@@ -3,6 +3,8 @@ import "@tanstack/react-start/server-only";
 import { parseModelCatalog, type ModelCatalog } from "@kael/backend/convex/lib/agentModels";
 import { Clock, Effect, Schema } from "effect";
 
+import { modelsDevListings } from "#/lib/models-dev-server";
+
 const PROVIDER_MODELS_URL = "https://boat.dev/api/provider-models";
 const CATALOG_TTL_MS = 10 * 60_000;
 
@@ -19,14 +21,16 @@ let cached: { catalog: ModelCatalog; fetchedAt: number } | undefined;
 export const modelCatalog = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   if (cached && now - cached.fetchedAt < CATALOG_TTL_MS) return cached.catalog;
-  const catalog = yield* Effect.tryPromise({
+  const boat = Effect.tryPromise({
     try: async (signal) => {
       const response = await fetch(PROVIDER_MODELS_URL, { signal, headers: { accept: "application/json" } });
       if (!response.ok) throw new Error(`The model catalog answered ${response.status}.`);
-      return parseModelCatalog(await response.json());
+      return await response.json() as unknown;
     },
     catch: (cause) => new ModelCatalogUnavailable({ cause }),
   }).pipe(Effect.timeout("10 seconds"), Effect.catchTag("TimeoutError", (cause) => Effect.fail(new ModelCatalogUnavailable({ cause }))));
+  const [listed, modelsDev] = yield* Effect.all([boat, modelsDevListings], { concurrency: "unbounded" });
+  const catalog = parseModelCatalog(listed, modelsDev, now);
   cached = { catalog, fetchedAt: now };
   return catalog;
 });

@@ -9,9 +9,23 @@ import {
 export const PROVIDER_LABELS: Record<AgentProvider, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
+  google: "Google",
+  xai: "xAI",
+  openrouter: "OpenRouter",
 };
 
-const CATALOG_SOURCES: Record<AgentProvider, { key: string; credential: string; idPrefix: string }> = {
+export const PROVIDER_KEYS: Record<AgentProvider, { readonly url: string; readonly prefix?: string }> = {
+  anthropic: { url: "https://platform.claude.com/settings/keys", prefix: "sk-ant-" },
+  openai: { url: "https://platform.openai.com/api-keys", prefix: "sk-" },
+  google: { url: "https://aistudio.google.com/apikey" },
+  xai: { url: "https://console.x.ai/", prefix: "xai-" },
+  openrouter: { url: "https://openrouter.ai/settings/keys", prefix: "sk-or-" },
+};
+
+type BoatListedProvider = "anthropic" | "openai";
+type ModelsDevProvider = Exclude<AgentProvider, BoatListedProvider>;
+
+const CATALOG_SOURCES: Record<BoatListedProvider, { key: string; credential: string; idPrefix: string }> = {
   anthropic: { key: "claude-code", credential: "anthropic-api-key", idPrefix: "claude-" },
   openai: { key: "codex", credential: "openai-api-key", idPrefix: "" },
 };
@@ -54,7 +68,7 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 
 const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : undefined;
 
-function parseModel(value: unknown, source: (typeof CATALOG_SOURCES)[AgentProvider]): { listedAs: string; model: CatalogModel } | undefined {
+function parseModel(value: unknown, source: (typeof CATALOG_SOURCES)[BoatListedProvider]): { listedAs: string; model: CatalogModel } | undefined {
   const entry = record(value);
   const listedAs = text(entry?.id);
   const id = text(entry?.sdkId) ?? listedAs;
@@ -81,9 +95,9 @@ function withTerra(openai: ProviderModels): ProviderModels {
   return { ...openai, models: [...models.slice(0, at), GPT_6_1_TERRA, ...models.slice(at)] };
 }
 
-export function parseModelCatalog(value: unknown): ModelCatalog {
+function parseBoatListed(value: unknown): Pick<ModelCatalog, BoatListedProvider> {
   const providers = record(value);
-  const parse = (provider: AgentProvider): ProviderModels => {
+  const parse = (provider: BoatListedProvider): ProviderModels => {
     const source = CATALOG_SOURCES[provider];
     const entry = record(providers?.[source.key]);
     const listed = (Array.isArray(entry?.models) ? entry.models : []).flatMap((model) => parseModel(model, source) ?? []);
@@ -93,6 +107,60 @@ export function parseModelCatalog(value: unknown): ModelCatalog {
   };
   return { anthropic: parse("anthropic"), openai: withTerra(parse("openai")) };
 }
+
+const PREFERRED: Record<ModelsDevProvider, { readonly agent: string; readonly utility: string }> = {
+  google: { agent: "gemini-4-neon", utility: "gemini-3.5-flash-lite" },
+  xai: { agent: "grok-4.7", utility: "grok-4.3" },
+  openrouter: { agent: "anthropic/claude-sonnet-5.6", utility: "google/gemini-3.5-flash-lite" },
+};
+const LISTED_FOR_MS = 400 * 24 * 60 * 60_000;
+const DUPLICATE_LISTING = /^~|:|-latest$/;
+
+function parseModelsDevListed(provider: ModelsDevProvider, value: unknown, now: number): ProviderModels {
+  const listed = Object.values(record(record(value)?.models) ?? {}).flatMap((candidate) => {
+    const entry = record(candidate);
+    const id = text(entry?.id);
+    const released = text(entry?.release_date) ?? "";
+    const output = record(entry?.modalities)?.output;
+    const writesOnlyText = Array.isArray(output) && output.length === 1 && output[0] === "text";
+    if (!entry || !id || entry.tool_call !== true || entry.status !== undefined || !writesOnlyText) return [];
+    if (DUPLICATE_LISTING.test(id) || !(Date.parse(released) > now - LISTED_FOR_MS)) return [];
+    const efforts = (Array.isArray(entry.reasoning_options) ? entry.reasoning_options : []).flatMap((option) => {
+      const values = record(option)?.values;
+      return Array.isArray(values) ? values.filter(isReasoningEffort) : [];
+    });
+    const defaultReasoningEffort = (["medium", "high"] as const).find((effort) => efforts.includes(effort));
+    const model: CatalogModel = {
+      id,
+      label: text(entry.name) ?? id,
+      reasoningEfforts: efforts,
+      ...(defaultReasoningEffort ? { defaultReasoningEffort } : {}),
+    };
+    return [{ released, model }];
+  });
+  const models = listed.sort((left, right) => right.released.localeCompare(left.released)).map(({ model }) => model);
+  const preferred = (id: string) => models.find((model) => model.id === id)?.id ?? models[0]?.id;
+  return { defaultModel: preferred(PREFERRED[provider].agent), utilityModel: preferred(PREFERRED[provider].utility), models };
+}
+
+export function parseModelCatalog(boat: unknown, modelsDev?: unknown, now = 0): ModelCatalog {
+  const listed = record(modelsDev);
+  return {
+    ...parseBoatListed(boat),
+    google: parseModelsDevListed("google", listed?.google, now),
+    xai: parseModelsDevListed("xai", listed?.xai, now),
+    openrouter: parseModelsDevListed("openrouter", listed?.openrouter, now),
+  };
+}
+
+const NO_MODELS: ProviderModels = { models: [] };
+export const EMPTY_CATALOG: ModelCatalog = {
+  anthropic: NO_MODELS,
+  openai: NO_MODELS,
+  google: NO_MODELS,
+  xai: NO_MODELS,
+  openrouter: NO_MODELS,
+};
 
 export function catalogModel(catalog: Partial<ModelCatalog> | undefined, provider: AgentProvider, modelId: string | undefined) {
   const models = catalog?.[provider];
@@ -106,7 +174,7 @@ export function agentModelKey(selection: AgentModelSelection) {
 export function getAgentModelOptions(catalog: ModelCatalog | undefined, providers: readonly AgentProvider[] = AGENT_PROVIDERS) {
   if (!catalog) return [];
   return AGENT_PROVIDERS.filter((provider) => providers.includes(provider)).flatMap((provider) =>
-    catalog[provider].models.map((model): AgentModelOption => ({
+    (catalog[provider] ?? NO_MODELS).models.map((model): AgentModelOption => ({
       ...model,
       provider,
       modelId: model.id,

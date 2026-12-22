@@ -6,6 +6,7 @@ export const MAX_RETRY_DELAY = Duration.minutes(1);
 const MAX_CAUSE_DEPTH = 5;
 
 const THROTTLED = /rate.?limit|too many (?:requests|tokens)|throttl/i;
+const RETRY_SOON = /please retry in \d/i;
 const OVERFLOW = /prompt is too long|request_too_large|context_length_exceeded|model_context_window_exceeded|maximum context length|exceeds? the (?:model's )?(?:maximum )?context (?:window|length|limit)|exceed context limit|input is too long/i;
 const EXHAUSTED = /insufficient_quota|exceeded your current quota|credit balance/i;
 const BILLING = /billing|payment|spend(?:ing)? limit|usage limit/i;
@@ -60,8 +61,8 @@ export function modelError(cause: unknown, now = 0): ModelError {
   const text = errorText(cause);
   const message = cause instanceof Error ? cause.message : text || String(cause);
   const status = APICallError.isInstance(cause) ? cause.statusCode : undefined;
-  const throttled = THROTTLED.test(text);
-  if (EXHAUSTED.test(text) || (BILLING.test(text) && !throttled)) return new ModelError({ reason: new ModelRejected({ message, cause }) });
+  const throttled = THROTTLED.test(text) || RETRY_SOON.test(text);
+  if ((EXHAUSTED.test(text) && !RETRY_SOON.test(text)) || (BILLING.test(text) && !throttled)) return new ModelError({ reason: new ModelRejected({ message, cause }) });
   if (status === 413 || (OVERFLOW.test(text) && !throttled)) return new ModelError({ reason: new ContextOverflow({ message, cause }) });
   const unavailable = status === undefined ? throttled || UNAVAILABLE.test(text) : UNAVAILABLE_STATUS.has(status);
   return new ModelError({

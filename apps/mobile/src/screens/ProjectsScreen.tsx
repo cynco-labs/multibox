@@ -25,8 +25,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AnthropicIcon } from "../components/AnthropicIcon";
-import { OpenAIIcon } from "../components/OpenAIIcon";
+import { AgentProviderIcon } from "../components/AgentProviderIcon";
 import { EmptyState, LoadingState, PrimaryButton } from "../components/ui";
 import { useAppTheme } from "../hooks/useAppTheme";
 import type { RootStackParamList } from "../types";
@@ -53,6 +52,7 @@ const ThreadRow = memo(function ThreadRow({
     [onOpen, thread.projectId, thread.threadId, thread.title],
   );
   const archived = isThreadSettled(thread);
+  const provider = storedAgentProvider(thread.agentProvider);
   const branch = thread.featureBranch ?? thread.baseBranch ?? project?.defaultBranch ?? "branch";
 
   return (
@@ -89,7 +89,7 @@ const ThreadRow = memo(function ThreadRow({
         </Text>
         {archived
           ? <Archive color={theme.faint} size={14} />
-          : storedAgentProvider(thread.agentProvider) === "anthropic" ? <AnthropicIcon size={15} /> : <OpenAIIcon size={15} />}
+          : provider ? <AgentProviderIcon provider={provider} size={15} /> : null}
       </View>
       <View style={[styles.separator, { backgroundColor: theme.line }]} />
     </Pressable>

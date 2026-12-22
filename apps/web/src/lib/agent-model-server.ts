@@ -3,11 +3,14 @@ import "@tanstack/react-start/server-only";
 import { gzipSync } from "node:zlib";
 
 import { anthropicModelCapabilities, createAnthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
+import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI, type OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
+import { createXai } from "@ai-sdk/xai";
 import type { HarnessModel } from "@kael/agent";
 import { catalogModel } from "@kael/backend/convex/lib/agentModels";
 import type { AgentProvider, ReasoningEffort } from "@kael/backend/convex/lib/projectSettings";
 import { createCodexFetch, DEFAULT_CODEX_BASE_URL } from "@opencoredev/loginwithchatgpt-core";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { wrapLanguageModel } from "ai";
 import { Effect, Option } from "effect";
 
@@ -165,10 +168,48 @@ function openaiModel(selection: ModelSelection, apiKey: string, use: ModelUse, u
   };
 }
 
+function googleModel(selection: ModelSelection, apiKey: string, userId: string | undefined): HarnessModel {
+  const gateway = aiGateway(userId);
+  const provider = createGoogle({
+    apiKey,
+    ...(gateway ? { baseURL: `${gateway.url}/google-ai-studio/v1beta`, headers: gateway.headers } : {}),
+  });
+  return { model: provider(selection.model), ...(selection.reasoningEffort ? { reasoning: selection.reasoningEffort } : {}) };
+}
+
+function xaiModel(selection: ModelSelection, apiKey: string, userId: string | undefined): HarnessModel {
+  const gateway = aiGateway(userId);
+  const provider = createXai({ apiKey, ...(gateway ? { baseURL: `${gateway.url}/grok/v1`, headers: gateway.headers } : {}) });
+  return {
+    model: provider.responses(selection.model),
+    ...(selection.reasoningEffort ? { reasoning: selection.reasoningEffort } : {}),
+    providerOptions: { xai: { store: false } },
+  };
+}
+
+function openRouterModel(selection: ModelSelection, apiKey: string, userId: string | undefined): HarnessModel {
+  const gateway = aiGateway(userId);
+  const provider = createOpenRouter({
+    apiKey,
+    ...(gateway ? { baseURL: `${gateway.url}/openrouter/v1`, headers: gateway.headers } : {}),
+  });
+  const effort = selection.reasoningEffort;
+  return {
+    model: provider.chat(selection.model, {
+      ...(effort ? { extraBody: { reasoning: { effort } } } : {}),
+      ...(selection.model.startsWith("anthropic/") ? { cache_control: { type: "ephemeral" } } : {}),
+    }),
+  };
+}
+
 export function providerModel(selection: ModelSelection, apiKey: string, use: ModelUse = "agent", userId?: string): HarnessModel {
-  return selection.provider === "anthropic"
-    ? anthropicModel(selection, apiKey, use, userId)
-    : openaiModel(selection, apiKey, use, userId);
+  switch (selection.provider) {
+    case "anthropic": return anthropicModel(selection, apiKey, use, userId);
+    case "openai": return openaiModel(selection, apiKey, use, userId);
+    case "google": return googleModel(selection, apiKey, userId);
+    case "xai": return xaiModel(selection, apiKey, userId);
+    case "openrouter": return openRouterModel(selection, apiKey, userId);
+  }
 }
 
 const planModel = Effect.fnUntraced(function* (userId: string, session: ChatGPTSession, selection: ModelSelection) {
