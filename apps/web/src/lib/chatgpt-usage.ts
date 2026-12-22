@@ -9,6 +9,11 @@ export type DeviceChallenge = {
   interval: number;
 };
 
+export type DevicePoll = {
+  connected: boolean;
+  confirm?: string;
+};
+
 export type PlanWindow = {
   label: "5h" | "7d";
   remaining: number;
