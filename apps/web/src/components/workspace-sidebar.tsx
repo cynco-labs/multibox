@@ -1682,7 +1682,7 @@ export function WorkspaceSidebar({
               title="Toggle sidebar (⌘B)"
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] transition hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/50"
             >
-              <KaelIcon className="size-6 text-sidebar-foreground" />
+              <KaelIcon className="size-8" />
             </button>
             <span className="flex-1 group-data-[collapsible=icon]:hidden" />
             <button
