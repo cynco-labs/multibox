@@ -1,13 +1,15 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import {
-  API_KEY_BACKENDS,
-  DEFAULT_SANDBOX_BACKEND,
+  isApiKeyBackend,
+  SANDBOX_BACKENDS,
   SANDBOX_PROVIDERS,
   type SandboxBackendName,
+  usableSandboxBackend,
 } from "@kael/shared/sandbox-backends";
 import { Popover, PopoverContent, PopoverTrigger } from "@kael/ui/components/popover";
-import { Check, ChevronDown } from "@kael/ui/components/icons";
+import { Check, ChevronDown, Plus } from "@kael/ui/components/icons";
 import { cn } from "@kael/ui/lib/utils";
+import { Link } from "@tanstack/react-router";
 import { useConvexAuth, useQuery } from "convex/react";
 import { useState } from "react";
 
@@ -18,25 +20,39 @@ import { useUserPreferences } from "#/lib/user-preferences";
 export function useSandboxBackendChoice() {
   const { isAuthenticated } = useConvexAuth();
   const keys = useQuery(api.sandboxKeys.status, isAuthenticated ? {} : "skip");
+  const boat = useQuery(api.boatAccounts.status, isAuthenticated ? {} : "skip");
   const { preferences } = useUserPreferences();
   const [choice, setChoice] = useState<SandboxBackendName>();
-  const options: SandboxBackendName[] = [DEFAULT_SANDBOX_BACKEND, ...API_KEY_BACKENDS.filter((backend) => keys?.[backend].connected)];
-  const preferred = options.includes(preferences.sandboxBackend) ? preferences.sandboxBackend : DEFAULT_SANDBOX_BACKEND;
-  const backend = choice && options.includes(choice) ? choice : preferred;
-  return { backend, options, choose: setChoice };
+  const loaded = keys !== undefined && boat !== undefined;
+  const options = loaded
+    ? SANDBOX_BACKENDS.filter((backend) => isApiKeyBackend(backend) ? keys[backend].connected : boat.connected)
+    : [];
+  const backend = usableSandboxBackend(choice ?? preferences.sandboxBackend, options);
+  const issue = loaded && options.length === 0 ? "missing-sandbox" as const : undefined;
+  return { backend, options, choose: setChoice, issue };
 }
 
 export function EnvironmentPicker({
   backend,
   options,
+  issue,
   onChange,
 }: {
   backend: SandboxBackendName;
   options: readonly SandboxBackendName[];
+  issue: "missing-sandbox" | undefined;
   onChange: (backend: SandboxBackendName) => void;
 }) {
   const [open, setOpen] = useState(false);
   const name = SANDBOX_PROVIDERS[backend].label;
+  if (issue) {
+    return (
+      <Link to="/settings/$section" params={{ section: "sandboxes" }} className={ghostPickerClassName}>
+        <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">Connect a sandbox</span>
+      </Link>
+    );
+  }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger type="button" aria-label={`Sandbox: ${name}`} className={ghostPickerClassName}>
@@ -71,7 +87,10 @@ export function EnvironmentPicker({
           ))}
         </div>
         <p className="mt-1 border-t border-border/60 px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground">
-          Each thread boots its own machine. Connect more providers in Settings, Sandboxes.
+          Each thread boots its own machine.{" "}
+          <Link to="/settings/$section" params={{ section: "sandboxes" }} className="text-foreground/80 underline-offset-4 hover:underline">
+            Connect more providers
+          </Link>
         </p>
       </PopoverContent>
     </Popover>

@@ -44,7 +44,7 @@ import {
   usePromptImageUploadManager,
   type PromptImageUploadManager,
 } from "#/components/thread/prompt-image-uploads";
-import { ModelConnectionNotice } from "#/components/model-connection-notice";
+import { ConnectionNotice } from "#/components/connection-notice";
 import { PROMPT_ATTACHMENT_ACCEPT } from "@kael/shared/prompt-file-part";
 import { DriveFullNotice } from "#/components/settings/drive-full-notice";
 import { useSkillPicker } from "#/components/skill-picker";
@@ -681,7 +681,7 @@ function ThreadChatPromptInput({
       multiple
       onSubmit={onSubmit}
     >
-      <ModelConnectionNotice
+      <ConnectionNotice
         issue={modelConnectionIssue}
         className="rounded-t-[var(--radius-xl)] border-b-border/40 bg-transparent px-3.5"
       />

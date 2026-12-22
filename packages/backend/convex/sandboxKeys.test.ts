@@ -7,6 +7,7 @@ import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
 import { openApiKey } from "./lib/sandboxKeys";
 import { MULTIBOX_SERVER_ISSUER, MULTIBOX_SERVER_SUBJECT } from "./lib/serverIdentity";
 import { apiKey, migrateSailAccountsInternal, remove, save, saveInternal, sealedKeyInternal, status } from "./sandboxKeys";
+import { getWorktreeContextInternal } from "./threads";
 
 const SAIL_KEY = "sk_live_abcdefgh1234";
 const BOXCOMPUTE_KEY = "bc_live_abcdefgh5678";
@@ -172,5 +173,25 @@ describe("sandbox API keys", () => {
     expect(store.defaultBackend()).toBe("sail");
     expect(await handlerOf(apiKey)({ ...store.ctx, auth: { getUserIdentity: async () => ({ issuer: MULTIBOX_SERVER_ISSUER, subject: "owner" }) } }, { backend: "sail" }))
       .toBe(SAIL_KEY);
+  });
+
+  it("starts new machines on a connected provider when the chosen one is not connected", async () => {
+    const chosen = async (seed: Parameters<typeof keyStore>[0]) => {
+      const { db } = keyStore({
+        boatAccounts: [],
+        projects: [{ projectId: "project-1", authorId: "owner" }],
+        threads: [{ threadId: "thread-1", projectId: "project-1", authorId: "owner" }],
+        ...seed,
+      });
+      const context = await handlerOf(getWorktreeContextInternal)({ db } as never, { authorId: "owner", projectId: "project-1", threadId: "thread-1" });
+      return (context as { sandboxBackend: string }).sandboxBackend;
+    };
+    const daytona = { authorId: "owner", backend: "daytona" };
+    const settings = [{ authorId: "owner", sandboxBackend: "e2b" }];
+    expect(await chosen({})).toBe("boat");
+    expect(await chosen({ sandboxKeys: [daytona] })).toBe("daytona");
+    expect(await chosen({ sandboxKeys: [daytona], boatAccounts: [{ authorId: "owner", tokens: {} }] })).toBe("boat");
+    expect(await chosen({ sandboxKeys: [daytona], userSettings: settings })).toBe("daytona");
+    expect(await chosen({ sandboxKeys: [daytona, { ...daytona, backend: "e2b" }], userSettings: settings })).toBe("e2b");
   });
 });

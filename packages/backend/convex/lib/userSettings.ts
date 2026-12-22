@@ -1,3 +1,4 @@
+import { isApiKeyBackend, SANDBOX_BACKENDS, usableSandboxBackend } from "@kael/shared/sandbox-backends";
 import { Clock, Effect } from "effect";
 
 import type { Doc } from "../_generated/dataModel";
@@ -15,6 +16,14 @@ export const getUserSettingsForAuthor = Effect.fnUntraced(function* (authorId: s
     wallpaperKeys: settings?.wallpaperKeys ?? [],
     activeWallpaperKey: settings?.activeWallpaperKey ?? null,
   };
+});
+
+export const sandboxBackendForNewMachines = Effect.fnUntraced(function* (authorId: string) {
+  const { sandboxBackend } = yield* getUserSettingsForAuthor(authorId);
+  const keys = yield* dbRead((db) => db.query("sandboxKeys").withIndex("by_author_backend", (q) => q.eq("authorId", authorId)).collect());
+  const boat = yield* dbRead((db) => db.query("boatAccounts").withIndex("by_author", (q) => q.eq("authorId", authorId)).unique());
+  return usableSandboxBackend(sandboxBackend, SANDBOX_BACKENDS.filter((backend) =>
+    isApiKeyBackend(backend) ? keys.some((key) => key.backend === backend) : Boolean(boat?.tokens)));
 });
 
 export const saveUserSettings = Effect.fnUntraced(function* (
