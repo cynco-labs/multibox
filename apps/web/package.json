@@ -17,8 +17,10 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.115",
+    "@ai-sdk/google": "^4.0.148",
     "@ai-sdk/openai": "^4.0.130",
     "@ai-sdk/react": "^4.0.194",
+    "@ai-sdk/xai": "^5.0.69",
     "@convex-dev/r2": "^0.10.1",
     "@kael/agent": "workspace:*",
     "@kael/backend": "workspace:*",
@@ -26,6 +28,7 @@
     "@kael/ui": "workspace:*",
     "@novnc/novnc": "1.7.0",
     "@opencoredev/loginwithchatgpt-core": "0.2.0",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
     "@pierre/diffs": "^1.7.2",
     "@pierre/trees": "^1.4.0",
     "@shadcn/react": "^0.1.0",

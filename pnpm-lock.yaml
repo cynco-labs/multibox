@@ -202,12 +202,18 @@ importers:
       '@ai-sdk/anthropic':
         specifier: ^4.0.115
         version: 4.0.115(zod@4.6.7)
+      '@ai-sdk/google':
+        specifier: ^4.0.148
+        version: 4.0.148(zod@4.6.7)
       '@ai-sdk/openai':
         specifier: ^4.0.130
         version: 4.0.130(zod@4.6.7)
       '@ai-sdk/react':
         specifier: ^4.0.194
         version: 4.0.194(react@19.2.5)(zod@4.6.7)
+      '@ai-sdk/xai':
+        specifier: ^5.0.69
+        version: 5.0.69(zod@4.6.7)
       '@convex-dev/r2':
         specifier: ^0.10.1
         version: 0.10.1(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.2.5))(hono@4.13.27)(prettier@3.9.10)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(typescript@7.0.2)(zod@4.6.7)
@@ -229,6 +235,9 @@ importers:
       '@opencoredev/loginwithchatgpt-core':
         specifier: 0.2.0
         version: 0.2.0
+      '@openrouter/ai-sdk-provider':
+        specifier: ^3.1.0
+        version: 3.1.0(ai@7.0.189(zod@4.6.7))(zod@4.6.7)
       '@pierre/diffs':
         specifier: ^1.7.2
         version: 1.7.2(@shikijs/themes@4.0.2)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
@@ -545,6 +554,12 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  '@ai-sdk/google@4.0.148':
+    resolution: {integrity: sha512-rLtYY2acOT7MkSGSV0MVQvNtwd/aPhb6NFs7lCP3Qx3ojq4nYTdt2VJ1TLk5EwWpuVUhoXnRwpkOVDa4SOHDTg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   '@ai-sdk/mcp@2.0.110':
     resolution: {integrity: sha512-SpisiD5LfXdwSV0PkC3bol+vQR4BsR+p/yZQwyfB+588ekS6KJh3bjGaCKjz+exJWDcPLUpPV25XC6+eM4L9QA==}
     engines: {node: '>=22'}
@@ -563,8 +578,18 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  '@ai-sdk/provider-utils@5.0.98':
+    resolution: {integrity: sha512-p2vDkPKt9n/8OuP7LNnZWuNHKADkmEvkCZC0mZStFFduf4wdiAzKjBEogJfzYRzHQeLnmJVM5sV8Gn7ln/O1dw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   '@ai-sdk/provider@4.0.40':
     resolution: {integrity: sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==}
+    engines: {node: '>=22'}
+
+  '@ai-sdk/provider@4.0.43':
+    resolution: {integrity: sha512-DjOYOdZ3dzi5aexmgNpea2TXVOCFqgnfpMmOovSzo8QOXwVLHI4PiG6Xm6YPL283bcPzJ/lfv1QTtdD0HnzTmg==}
     engines: {node: '>=22'}
 
   '@ai-sdk/react@4.0.194':
@@ -572,6 +597,12 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       react: ^18 || ~19.0.1 || ~19.1.2 || ^19.2.1
+
+  '@ai-sdk/xai@5.0.69':
+    resolution: {integrity: sha512-2p/099zQMFCDNhMrqppjYhJBkVG2y6D+tGsVWVrFaCEwRCNm5JA7HgfzqSZUc20OQQgavSbNERLyAwNUsPriNw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
 
   '@antfu/install-pkg@1.1.0':
     resolution: {integrity: sha512-MGQsmw10ZyI+EJo45CdSER4zEb+p31LpDAFp2Z3gkSd1yqVZGi0Ebx++YTEMonJy4oChEMLsxZ64j8FH6sSqtQ==}
@@ -2336,6 +2367,13 @@ packages:
         optional: true
       zod:
         optional: true
+
+  '@openrouter/ai-sdk-provider@3.1.0':
+    resolution: {integrity: sha512-BQy1TA9fKrh47s9ivsO6FY5QimN7GUF0i8Qon3pkxQclEgShso0dClpcWn8OIyPLEZZPFaFKgI8TW4S/O0p0Dw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      ai: ^7.0.0
+      zod: ^3.25.76 || ^4.1.8
 
   '@opentelemetry/api-logs@0.219.0':
     resolution: {integrity: sha512-FFx7YnaYJlIjqWW/AG/yAZ0L/NEY724PipXXXQLdtZPbLwBGbUMTGL1i/esI56TWfTUXxhLfpgrnWJCG8aUJyg==}
@@ -8576,6 +8614,12 @@ snapshots:
       '@vercel/oidc': 3.2.0
       zod: 4.6.7
 
+  '@ai-sdk/google@4.0.148(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.43
+      '@ai-sdk/provider-utils': 5.0.98(zod@4.6.7)
+      zod: 4.6.7
+
   '@ai-sdk/mcp@2.0.110(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
@@ -8598,7 +8642,19 @@ snapshots:
       eventsource-parser: 3.1.1
       zod: 4.6.7
 
+  '@ai-sdk/provider-utils@5.0.98(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.43
+      '@standard-schema/spec': 1.1.0
+      '@workflow/serde': 4.1.0
+      eventsource-parser: 3.1.1
+      zod: 4.6.7
+
   '@ai-sdk/provider@4.0.40':
+    dependencies:
+      json-schema: 0.4.0
+
+  '@ai-sdk/provider@4.0.43':
     dependencies:
       json-schema: 0.4.0
 
@@ -8613,6 +8669,12 @@ snapshots:
       throttleit: 2.1.0
     transitivePeerDependencies:
       - zod
+
+  '@ai-sdk/xai@5.0.69(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.43
+      '@ai-sdk/provider-utils': 5.0.98(zod@4.6.7)
+      zod: 4.6.7
 
   '@antfu/install-pkg@1.1.0':
     dependencies:
@@ -9917,7 +9979,7 @@ snapshots:
   '@effect/vitest@4.1.6(effect@4.1.6)(vitest@5.1.0)':
     dependencies:
       effect: 4.1.6
-      vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@24.12.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@24.12.2)(typescript@7.0.2))(vite@8.4.3(@types/node@24.12.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0))
+      vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@22.19.19)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0(vitest@5.1.0))(@voidzero-dev/vite-plus-core@1.5.1(@types/node@22.19.19)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(typescript@7.0.2)(yaml@2.9.0))(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@22.19.19)(typescript@7.0.2))
 
   '@egjs/hammerjs@2.0.17':
     dependencies:
@@ -10816,6 +10878,11 @@ snapshots:
     optionalDependencies:
       ai: 7.0.189(zod@4.6.7)
       vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.39)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))(vite@8.4.3(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0))
+      zod: 4.6.7
+
+  '@openrouter/ai-sdk-provider@3.1.0(ai@7.0.189(zod@4.6.7))(zod@4.6.7)':
+    dependencies:
+      ai: 7.0.189(zod@4.6.7)
       zod: 4.6.7
 
   '@opentelemetry/api-logs@0.219.0':
@@ -12832,7 +12899,7 @@ snapshots:
       '@testing-library/dom': 10.4.2
       '@testing-library/user-event': 14.6.15(@testing-library/dom@10.4.2)
       '@vitest/browser': 5.1.0(@voidzero-dev/vite-plus-core@1.5.1(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(typescript@7.0.2)(yaml@2.9.0))(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))(vitest@5.1.0)
-      vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.39)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0(vitest@5.1.0))(@voidzero-dev/vite-plus-core@1.5.1(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(typescript@7.0.2)(yaml@2.9.0))(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))
+      vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.39)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))(vite@8.4.3(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0))
     transitivePeerDependencies:
       - bufferutil
       - msw
@@ -12899,7 +12966,7 @@ snapshots:
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.39)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0(vitest@5.1.0))(@voidzero-dev/vite-plus-core@1.5.1(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(typescript@7.0.2)(yaml@2.9.0))(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))
+      vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.39)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))(vite@8.4.3(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0))
       ws: 8.23.2
     transitivePeerDependencies:
       - bufferutil
@@ -13020,7 +13087,6 @@ snapshots:
     optionalDependencies:
       msw: 2.13.4(@types/node@20.19.39)(typescript@7.0.2)
       vite: 8.4.3(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0)
-    optional: true
 
   '@vitest/mocker@5.1.0(msw@2.13.4(@types/node@24.12.2)(typescript@7.0.2))(vite@8.4.3(@types/node@24.12.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0))':
     dependencies:
@@ -13053,7 +13119,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.39)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0(vitest@5.1.0))(@voidzero-dev/vite-plus-core@1.5.1(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(typescript@7.0.2)(yaml@2.9.0))(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))
+      vitest: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@22.19.19)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0(vitest@5.1.0))(@voidzero-dev/vite-plus-core@1.5.1(@types/node@22.19.19)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(typescript@7.0.2)(yaml@2.9.0))(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@22.19.19)(typescript@7.0.2))
 
   '@vitest/utils@5.1.0':
     dependencies:
@@ -17898,7 +17964,6 @@ snapshots:
       terser: 5.51.4
       tsx: 4.23.12
       yaml: 2.9.0
-    optional: true
 
   vite@8.4.3(@types/node@24.12.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0):
     dependencies:
@@ -17940,7 +18005,7 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@types/node': 20.19.39
-      '@vitest/browser-preview': 5.1.0(@voidzero-dev/vite-plus-core@1.5.1(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(typescript@7.0.2)(yaml@2.9.0))(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))(vitest@5.1.0)
+      '@vitest/browser-preview': 5.1.0(msw@2.13.4(@types/node@20.19.39)(typescript@7.0.2))(vite@8.4.3(@types/node@20.19.39)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0))(vitest@5.1.0)
       '@vitest/ui': 5.1.0(vitest@5.1.0)
       jsdom: 28.1.0(@noble/hashes@1.8.0)
     transitivePeerDependencies:
@@ -17970,7 +18035,6 @@ snapshots:
       jsdom: 28.1.0(@noble/hashes@1.8.0)
     transitivePeerDependencies:
       - msw
-    optional: true
 
   vitest@5.1.0(@opentelemetry/api@1.9.1)(@types/node@22.19.19)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0(vitest@5.1.0))(@voidzero-dev/vite-plus-core@1.5.1(@types/node@22.19.19)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.12)(typescript@7.0.2)(yaml@2.9.0))(jsdom@28.1.0(@noble/hashes@1.8.0))(msw@2.13.4(@types/node@22.19.19)(typescript@7.0.2)):
     dependencies:

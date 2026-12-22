@@ -9,8 +9,7 @@ import { formatRelativeTime } from "@kael/shared/relative-time";
 import { ChevronDown, ChevronRight, CornerDownRight, GitPullRequest } from "@kael/ui/components/icons";
 import { type ReactNode, useMemo, useState } from "react";
 
-import { AnthropicLogo } from "#/components/icons/anthropic-logo";
-import { OpenAILogo } from "#/components/icons/openai-logo";
+import { AgentProviderLogo } from "#/components/icons/agent-provider-logo";
 
 export type ThreadSubagent = FunctionReturnType<typeof api.subagents.tree>[number];
 
@@ -96,8 +95,7 @@ export function subagentTree(subagents: ReadonlyArray<ThreadSubagent>): Subagent
 
 function ProviderLogo({ provider }: { provider: string | undefined }) {
   if (!isAgentProvider(provider)) return null;
-  const Logo = provider === "anthropic" ? AnthropicLogo : OpenAILogo;
-  return <Logo className="size-3 shrink-0 opacity-75" />;
+  return <AgentProviderLogo provider={provider} className="size-3 shrink-0 opacity-75" />;
 }
 
 function SubagentRow({ subagent, onOpen }: { subagent: ThreadSubagent; onOpen?: OpenSubagent | undefined }) {

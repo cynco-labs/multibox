@@ -20,9 +20,12 @@ const HarnessModels = Schema.Struct({
   })),
 });
 
+const perProvider = <S extends Schema.Top>(schema: S) =>
+  Schema.Struct({ anthropic: schema, openai: schema, google: schema, xai: schema, openrouter: schema });
+
 export const HarnessStatus = Schema.Struct({
-  keys: Schema.Struct({ anthropic: HarnessKeyHint, openai: HarnessKeyHint }),
-  catalog: Schema.NullOr(Schema.Struct({ anthropic: HarnessModels, openai: HarnessModels })),
+  keys: perProvider(HarnessKeyHint),
+  catalog: Schema.NullOr(perProvider(HarnessModels)),
 });
 export type HarnessStatus = typeof HarnessStatus.Type;
 
