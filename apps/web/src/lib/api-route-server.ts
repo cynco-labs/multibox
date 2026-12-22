@@ -109,7 +109,7 @@ export function flatErrorResponse(error: ApiError) {
   return Response.json({ code: error.code, error: error.message }, { status: error.status, headers: errorHeaders(error) });
 }
 
-export type RouteLimit = "githubApi" | "harnessConnect";
+export type RouteLimit = "githubApi" | "harnessConnect" | "mcpServer";
 
 export const consumeRouteLimit = (name: RouteLimit) =>
   ConvexServer.use((convex) => convex.mutation(api.rateLimits.consumeRoute, { name }));

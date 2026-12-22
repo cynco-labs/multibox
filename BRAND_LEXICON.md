@@ -21,7 +21,7 @@ The metaphor is a naming scheme, not a puzzle. A reader who has never seen this 
 | **Reagent** | One of the three inputs every invocation binds: the **model**, the **sandbox** and the **tools**. Used for the set, never for one input alone ("its model", not "its first reagent"). | model, sandbox and tools | spread across project settings and thread fields |
 | Model (reagent) | A provider and model id, written `provider/model`, e.g. `anthropic/claude-opus-5-5` or `ollama/llama3.1`. | model | `agentModels`, AI SDK `LanguageModel` |
 | Sandbox (reagent) | The backend that runs code: `docker`, `e2b`, `boat`, `sail`, `local`. | sandbox | `SandboxBackend` (`packages/agent/src/sandbox/backend.ts`) |
-| Tools (reagent) | Built-in tool sets and MCP servers the agent may call. | tools | `packages/agent/src/harness/tools.ts`; no MCP client yet |
+| Tools (reagent) | Built-in tool sets and MCP servers the agent may call. | tools | `packages/agent/src/harness/tools.ts`; MCP servers in `packages/agent/src/mcp.ts` |
 | **invoke** | Start an agent from a model, sandbox and tools, and give it a prompt. Also used to send an existing invocation its next prompt. | start an agent | starting a thread turn |
 | **Invocation** | One agent with its reagents bound: a conversation, a vessel, a branch. It persists across turns. | agent | thread (`threads` table) |
 | Turn | One run of the agent loop, from a prompt to the agent's reply. Not themed. | turn | turn |

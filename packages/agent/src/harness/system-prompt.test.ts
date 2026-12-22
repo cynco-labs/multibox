@@ -16,6 +16,11 @@ describe("harnessSystemPrompt", () => {
     expect(harnessSystemPrompt({ toolNames: ["bash", "edit"] })).not.toContain("apply_patch");
   });
 
+  it("warns that MCP servers are outside only when a turn has their tools", () => {
+    expect(harnessSystemPrompt({ toolNames: ["bash", "mcp__linear__list"] })).toContain("run on outside servers the user connected");
+    expect(harnessSystemPrompt({ toolNames: ["bash"] })).not.toContain("mcp__");
+  });
+
   it("asks for diagrams the app can render", () => {
     expect(harnessSystemPrompt({ toolNames: [] })).toContain("Draw diagrams as mermaid code blocks");
   });

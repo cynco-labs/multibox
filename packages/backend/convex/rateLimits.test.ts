@@ -130,6 +130,7 @@ describe("route limits", () => {
     }
     await expect(owner.mutation(api.rateLimits.consumeRoute, { name: "githubApi" })).rejects.toMatchObject(limited("githubApi"));
     await owner.mutation(api.rateLimits.consumeRoute, { name: "harnessConnect" });
+    await owner.mutation(api.rateLimits.consumeRoute, { name: "mcpServer" });
     await t.withIdentity({ subject: "other" }).mutation(api.rateLimits.consumeRoute, { name: "githubApi" });
     await expect(t.mutation(api.rateLimits.consumeRoute, { name: "githubApi" })).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
   });

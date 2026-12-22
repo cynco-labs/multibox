@@ -12,6 +12,7 @@ import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
   ArrowLeft,
+  Chain,
   Contrast,
   Drive,
   Folder,
@@ -48,6 +49,7 @@ import { SettingsDrive } from "./settings-drive";
 import { SettingsGit } from "./settings-git";
 import { DEFAULT_SETTINGS_TAB, type SettingsTab } from "./settings-tab";
 import { SettingsHarnessKeys } from "./settings-harness-keys";
+import { SettingsMcp } from "./settings-mcp";
 import { SettingsProject } from "./settings-project";
 import { SettingsProjects } from "./settings-projects";
 import { SandboxCleanupSettings, SandboxProviderSettings } from "./settings-sandboxes";
@@ -102,6 +104,14 @@ const SETTINGS_TABS = [
     description: "The accounts your sandboxes run on, and when idle machines are deleted.",
     keywords: "boat e2b daytona freestyle sail sailbox boxcompute bruny provider default sandbox account connect sign in api key bring your own cleanup delete unused days merged",
     icon: Sailboat,
+  },
+  {
+    id: "mcp",
+    label: "MCP servers",
+    group: "Agents",
+    description: "Outside tools Kael’s agent can use in your threads.",
+    keywords: "mcp model context protocol server servers tools integrations connect oauth token header linear sentry",
+    icon: Chain,
   },
   {
     id: "git",
@@ -418,6 +428,7 @@ function SettingsPanel({ activeTab }: { activeTab: SettingsTab }) {
   if (activeTab === "projects") return <ProjectSettings />;
   if (activeTab === "models") return <ModelSettings />;
   if (activeTab === "sandboxes") return <SandboxSettings />;
+  if (activeTab === "mcp") return <SettingsMcp />;
   if (activeTab === "git") return <SettingsGit />;
   return <SettingsDrive />;
 }

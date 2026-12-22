@@ -29,6 +29,11 @@ import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhoo
 import { Route as ApiHarnessChatgptRouteImport } from './routes/api/harness/chatgpt'
 import { Route as ApiHarnessKeysRouteImport } from './routes/api/harness/keys'
 import { Route as ApiHarnessStatusRouteImport } from './routes/api/harness/status'
+import { Route as ApiMcpCallbackRouteImport } from './routes/api/mcp/callback'
+import { Route as ApiMcpClientRouteImport } from './routes/api/mcp/client'
+import { Route as ApiMcpConnectRouteImport } from './routes/api/mcp/connect'
+import { Route as ApiMcpServersRouteImport } from './routes/api/mcp/servers'
+import { Route as ApiMcpToolsRouteImport } from './routes/api/mcp/tools'
 import { Route as ApiMobileAuthRouteImport } from './routes/api/mobile/auth'
 import { Route as ApiProjectsFromGithubRouteImport } from './routes/api/projects/from-github'
 import { Route as ProjectProjectIdIndexRouteImport } from './routes/project/$projectId/index'
@@ -144,6 +149,31 @@ const ApiHarnessStatusRoute = ApiHarnessStatusRouteImport.update({
   path: '/api/harness/status',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMcpCallbackRoute = ApiMcpCallbackRouteImport.update({
+  id: '/api/mcp/callback',
+  path: '/api/mcp/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpClientRoute = ApiMcpClientRouteImport.update({
+  id: '/api/mcp/client',
+  path: '/api/mcp/client',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpConnectRoute = ApiMcpConnectRouteImport.update({
+  id: '/api/mcp/connect',
+  path: '/api/mcp/connect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpServersRoute = ApiMcpServersRouteImport.update({
+  id: '/api/mcp/servers',
+  path: '/api/mcp/servers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpToolsRoute = ApiMcpToolsRouteImport.update({
+  id: '/api/mcp/tools',
+  path: '/api/mcp/tools',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileAuthRoute = ApiMobileAuthRouteImport.update({
   id: '/api/mobile/auth',
   path: '/api/mobile/auth',
@@ -246,6 +276,11 @@ export interface FileRoutesByFullPath {
   '/api/harness/chatgpt': typeof ApiHarnessChatgptRoute
   '/api/harness/keys': typeof ApiHarnessKeysRoute
   '/api/harness/status': typeof ApiHarnessStatusRoute
+  '/api/mcp/callback': typeof ApiMcpCallbackRoute
+  '/api/mcp/client': typeof ApiMcpClientRoute
+  '/api/mcp/connect': typeof ApiMcpConnectRoute
+  '/api/mcp/servers': typeof ApiMcpServersRoute
+  '/api/mcp/tools': typeof ApiMcpToolsRoute
   '/api/mobile/auth': typeof ApiMobileAuthRoute
   '/api/projects/from-github': typeof ApiProjectsFromGithubRoute
   '/project/$projectId/pulls': typeof ProjectProjectIdPullsRoute
@@ -281,6 +316,11 @@ export interface FileRoutesByTo {
   '/api/harness/chatgpt': typeof ApiHarnessChatgptRoute
   '/api/harness/keys': typeof ApiHarnessKeysRoute
   '/api/harness/status': typeof ApiHarnessStatusRoute
+  '/api/mcp/callback': typeof ApiMcpCallbackRoute
+  '/api/mcp/client': typeof ApiMcpClientRoute
+  '/api/mcp/connect': typeof ApiMcpConnectRoute
+  '/api/mcp/servers': typeof ApiMcpServersRoute
+  '/api/mcp/tools': typeof ApiMcpToolsRoute
   '/api/mobile/auth': typeof ApiMobileAuthRoute
   '/api/projects/from-github': typeof ApiProjectsFromGithubRoute
   '/project/$projectId/pulls': typeof ProjectProjectIdPullsRoute
@@ -318,6 +358,11 @@ export interface FileRoutesById {
   '/api/harness/chatgpt': typeof ApiHarnessChatgptRoute
   '/api/harness/keys': typeof ApiHarnessKeysRoute
   '/api/harness/status': typeof ApiHarnessStatusRoute
+  '/api/mcp/callback': typeof ApiMcpCallbackRoute
+  '/api/mcp/client': typeof ApiMcpClientRoute
+  '/api/mcp/connect': typeof ApiMcpConnectRoute
+  '/api/mcp/servers': typeof ApiMcpServersRoute
+  '/api/mcp/tools': typeof ApiMcpToolsRoute
   '/api/mobile/auth': typeof ApiMobileAuthRoute
   '/api/projects/from-github': typeof ApiProjectsFromGithubRoute
   '/project/$projectId/pulls': typeof ProjectProjectIdPullsRoute
@@ -356,6 +401,11 @@ export interface FileRouteTypes {
     | '/api/harness/chatgpt'
     | '/api/harness/keys'
     | '/api/harness/status'
+    | '/api/mcp/callback'
+    | '/api/mcp/client'
+    | '/api/mcp/connect'
+    | '/api/mcp/servers'
+    | '/api/mcp/tools'
     | '/api/mobile/auth'
     | '/api/projects/from-github'
     | '/project/$projectId/pulls'
@@ -391,6 +441,11 @@ export interface FileRouteTypes {
     | '/api/harness/chatgpt'
     | '/api/harness/keys'
     | '/api/harness/status'
+    | '/api/mcp/callback'
+    | '/api/mcp/client'
+    | '/api/mcp/connect'
+    | '/api/mcp/servers'
+    | '/api/mcp/tools'
     | '/api/mobile/auth'
     | '/api/projects/from-github'
     | '/project/$projectId/pulls'
@@ -427,6 +482,11 @@ export interface FileRouteTypes {
     | '/api/harness/chatgpt'
     | '/api/harness/keys'
     | '/api/harness/status'
+    | '/api/mcp/callback'
+    | '/api/mcp/client'
+    | '/api/mcp/connect'
+    | '/api/mcp/servers'
+    | '/api/mcp/tools'
     | '/api/mobile/auth'
     | '/api/projects/from-github'
     | '/project/$projectId/pulls'
@@ -463,6 +523,11 @@ export interface RootRouteChildren {
   ApiHarnessChatgptRoute: typeof ApiHarnessChatgptRoute
   ApiHarnessKeysRoute: typeof ApiHarnessKeysRoute
   ApiHarnessStatusRoute: typeof ApiHarnessStatusRoute
+  ApiMcpCallbackRoute: typeof ApiMcpCallbackRoute
+  ApiMcpClientRoute: typeof ApiMcpClientRoute
+  ApiMcpConnectRoute: typeof ApiMcpConnectRoute
+  ApiMcpServersRoute: typeof ApiMcpServersRoute
+  ApiMcpToolsRoute: typeof ApiMcpToolsRoute
   ApiMobileAuthRoute: typeof ApiMobileAuthRoute
   ApiProjectsFromGithubRoute: typeof ApiProjectsFromGithubRoute
   ApiProjectProjectIdPullsRoute: typeof ApiProjectProjectIdPullsRoute
@@ -609,6 +674,41 @@ declare module '@tanstack/react-router' {
       path: '/api/harness/status'
       fullPath: '/api/harness/status'
       preLoaderRoute: typeof ApiHarnessStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp/callback': {
+      id: '/api/mcp/callback'
+      path: '/api/mcp/callback'
+      fullPath: '/api/mcp/callback'
+      preLoaderRoute: typeof ApiMcpCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp/client': {
+      id: '/api/mcp/client'
+      path: '/api/mcp/client'
+      fullPath: '/api/mcp/client'
+      preLoaderRoute: typeof ApiMcpClientRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp/connect': {
+      id: '/api/mcp/connect'
+      path: '/api/mcp/connect'
+      fullPath: '/api/mcp/connect'
+      preLoaderRoute: typeof ApiMcpConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp/servers': {
+      id: '/api/mcp/servers'
+      path: '/api/mcp/servers'
+      fullPath: '/api/mcp/servers'
+      preLoaderRoute: typeof ApiMcpServersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp/tools': {
+      id: '/api/mcp/tools'
+      path: '/api/mcp/tools'
+      fullPath: '/api/mcp/tools'
+      preLoaderRoute: typeof ApiMcpToolsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/auth': {
@@ -837,6 +937,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHarnessChatgptRoute: ApiHarnessChatgptRoute,
   ApiHarnessKeysRoute: ApiHarnessKeysRoute,
   ApiHarnessStatusRoute: ApiHarnessStatusRoute,
+  ApiMcpCallbackRoute: ApiMcpCallbackRoute,
+  ApiMcpClientRoute: ApiMcpClientRoute,
+  ApiMcpConnectRoute: ApiMcpConnectRoute,
+  ApiMcpServersRoute: ApiMcpServersRoute,
+  ApiMcpToolsRoute: ApiMcpToolsRoute,
   ApiMobileAuthRoute: ApiMobileAuthRoute,
   ApiProjectsFromGithubRoute: ApiProjectsFromGithubRoute,
   ApiProjectProjectIdPullsRoute: ApiProjectProjectIdPullsRoute,

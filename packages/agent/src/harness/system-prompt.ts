@@ -1,5 +1,7 @@
 import { WORKSPACE_ARTIFACTS_DIR } from "@kael/shared/workspace-artifacts";
+import { MCP_TOOL_PREFIX } from "@kael/shared/tool-parts";
 
+import { MCP_TOOL_GUIDELINE } from "../mcp";
 import { SUBAGENT_TOOL_GUIDELINES } from "../subagents";
 import { WAIT_GUIDELINES } from "../waits";
 
@@ -75,7 +77,10 @@ export function harnessSystemPrompt(options: {
   return [
     "You are Kael, a coding agent. You work in a cloud VM that holds a checkout of the user's repository, and every tool acts on that VM, never on the user's own computer. Handle the user's request end to end.",
     section("work", [...WORK, ...(options.family ? FINISHING[options.family] : [])]),
-    section("tools", options.toolNames.flatMap((name) => TOOLS[name] ?? [])),
+    section("tools", [
+      ...options.toolNames.flatMap((name) => TOOLS[name] ?? []),
+      ...(options.toolNames.some((name) => name.startsWith(MCP_TOOL_PREFIX)) ? [MCP_TOOL_GUIDELINE] : []),
+    ]),
     section("git", GIT),
     section("safety", SAFETY),
     section("replies", REPLIES),

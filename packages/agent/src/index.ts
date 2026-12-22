@@ -22,5 +22,6 @@ export { ASK_USER_TOOL, AskUserError, askUserTool, type AskUserInput } from "./a
 export { CrewError, crewTools, type CrewPort } from "./crew";
 export { SubagentError, subagentInstructions, subagentTools, type SubagentPort } from "./subagents";
 export { WaitError, waitTools, type WaitPort } from "./waits";
+export { MAX_MCP_RESULT_CHARS, McpToolError, mcpTools, type McpConnection, type McpToolDefinition } from "./mcp";
 export { agentTool, modelTools, type AgentTool, type ToolCallContext } from "./tool";
 export { forkWorkspace } from "./fork";

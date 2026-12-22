@@ -65,6 +65,8 @@ import { ConvexServer } from "#/lib/convex-server";
 import { saveHarnessKey, updateChatGPT } from "#/lib/harness-keys-server";
 import { generateHarnessText } from "#/lib/harness-text-server";
 import type { AgentTaskPayload } from "#/lib/trigger-agent-contract";
+import { McpHttp } from "#/lib/mcp-http-server";
+import { fakeNetwork } from "#/lib/mcp-network.fake";
 import { fakeWorkOSLayer, resetFakeVault } from "#/lib/workos-vault-store.fake";
 import { AgentConvex, AgentConvexError } from "#/trigger/convex";
 import { AgentUIStream } from "#/trigger/streams";
@@ -199,6 +201,7 @@ function services(session: SandboxSession, rows: unknown[]) {
       }),
     })),
     Layer.mock(Sandboxes)({ session: () => Effect.succeed(session) }),
+    McpHttp.layerFrom(fakeNetwork({}).send),
     fakeWorkOSLayer,
   );
   return { layer, sent, convexCalls };
