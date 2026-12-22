@@ -97,8 +97,8 @@ const SETTINGS_TABS = [
     id: "sandboxes",
     label: "Sandboxes",
     group: "Agents",
-    description: "The Boat, Sail, BoxCompute or Bruny account your sandboxes run on, and when they are deleted.",
-    keywords: "boat sail sailbox boxcompute bruny e2b provider default sandbox account connect sign in api key bring your own cleanup delete unused days merged",
+    description: "The accounts your sandboxes run on, and when idle machines are deleted.",
+    keywords: "boat e2b daytona freestyle sail sailbox boxcompute bruny provider default sandbox account connect sign in api key bring your own cleanup delete unused days merged",
     icon: Sailboat,
   },
   {

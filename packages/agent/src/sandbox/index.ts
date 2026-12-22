@@ -9,7 +9,9 @@ export { SailApi } from "./sail";
 export { isSailId, nativeSailId } from "./sail-provider";
 export { decodeOutput, makeSailClient, SAIL_SANDBOX_API, type ExecEvent, type SailClient } from "./sail-api";
 export { BoxComputeApi } from "./boxcompute";
-export { BrunyApi, pauseIdleBrunySandboxes } from "./bruny";
+export type { PortAccess } from "./backend";
+export { pauseIdleBrunySandboxes } from "./bruny";
+export { buildE2bTemplate } from "./e2b";
 export {
   SandboxApiKeys,
   withSandboxApiKeys,

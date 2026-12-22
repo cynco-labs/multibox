@@ -56,6 +56,7 @@ export function sandboxesWithSession(
     previewRoute: () => Effect.succeed("hosted" as const),
     streamUrl: () => unsupported("streamUrl"),
     hostPort: () => unsupported("hostPort"),
+    portAccess: () => unsupported("portAccess"),
     readFile: () => unsupported("readFile"),
     ...overrides,
   }));

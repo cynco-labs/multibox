@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 
-import { pipeSockets, relayTerminal, type RelaySocket, terminalShell } from "./sandbox-relay-server";
+import { pipeSockets, relayTerminal, type RelaySocket, terminalPortUrl, terminalShell } from "./sandbox-relay-server";
 
 type Listener = (event: { data?: unknown; code?: number; reason?: string }) => void;
 
@@ -129,5 +129,20 @@ describe("pipeSockets", () => {
 
     tunnel.emit("close", { code: 1011, reason: "unavailable: port 5900: connection refused" });
     expect(browser.closed).toEqual({ code: 4000, reason: "unavailable: port 5900: connection refused" });
+  });
+
+  it("passes ttyd's text frames through for a terminal port", () => {
+    const browser = fakeSocket();
+    const tunnel = fakeSocket();
+    pipeSockets(relaySocket(browser), relaySocket(tunnel), { text: true, lost: "Lost the connection to the terminal." });
+    browser.emit("message", { data: "{\"columns\":80,\"rows\":24}" });
+    expect(tunnel.sent.map(text)).toEqual(["{\"columns\":80,\"rows\":24}"]);
+    tunnel.emit("error");
+    expect(browser.closed).toEqual({ code: 4000, reason: "Lost the connection to the terminal." });
+  });
+
+  it("opens ttyd's socket in the thread's folder and keeps a signed link's query", () => {
+    expect(terminalPortUrl("https://7681-abc.proxy.daytona.work/?token=t", "/home/user/app"))
+      .toBe("https://7681-abc.proxy.daytona.work/ws?token=t&arg=%2Fhome%2Fuser%2Fapp");
   });
 });

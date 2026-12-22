@@ -1,16 +1,16 @@
-import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
+import { API_KEY_PROVIDERS, type ApiKeyBackend, perKeyBackend } from "@kael/shared/sandbox-backends";
 import { v } from "convex/values";
 import { Clock, Effect, Option } from "effect";
 
 import { internal } from "./_generated/api";
 import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import { runMutation, runQuery } from "./lib/action";
+import { runAfter, runMutation, runQuery } from "./lib/action";
 import { hashAgentPersistenceToken, requireAgentPersistenceGrant } from "./lib/agentPersistence";
 import { ClientError, reportAs } from "./lib/errors";
 import { currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler } from "./lib/functions";
 import { runDefaultAction } from "./lib/runtime";
 import { apiKeyBackendValidator } from "./lib/sandboxBackends";
-import { apiKeyFor, KEY_PATTERNS, keyIdentity, sealApiKey } from "./lib/sandboxKeys";
+import { apiKeyFor, keyIdentity, looksLikeApiKey, sealApiKey } from "./lib/sandboxKeys";
 import { serverActingUser } from "./lib/serverIdentity";
 import { findUserSettings, saveUserSettings } from "./lib/userSettings";
 
@@ -23,11 +23,11 @@ const reportKey = reportAs("SANDBOX_KEY_FAILED");
 
 const saveKey = Effect.fn("SandboxKeys.save")(function* (authorId: string, backend: ApiKeyBackend, apiKey: string) {
   const key = apiKey.trim();
-  const label = SANDBOX_BACKEND_LABELS[backend];
-  if (!KEY_PATTERNS[backend].pattern.test(key)) {
+  const { label, keyPrefix } = API_KEY_PROVIDERS[backend];
+  if (!looksLikeApiKey(backend, key)) {
     return yield* new ClientError({
       code: "SANDBOX_KEY_INVALID",
-      message: `That doesn't look like a ${label} API key. ${label} keys start with ${KEY_PATTERNS[backend].prefix}.`,
+      message: `That doesn't look like a ${label} API key.${keyPrefix ? ` ${label} keys start with ${keyPrefix}.` : ""}`,
     });
   }
   const identity = yield* keyIdentity(backend, key);
@@ -39,6 +39,7 @@ const saveKey = Effect.fn("SandboxKeys.save")(function* (authorId: string, backe
   }
   const sealedKey = yield* sealApiKey(backend, key, authorId);
   yield* runMutation(internal.sandboxKeys.saveInternal, { authorId, backend, sealedKey, keyHint: key.slice(-4), account: identity.account });
+  if (backend === "e2b") yield* runAfter(0, internal.sandboxKeyActions.prepareE2bTemplate, { authorId });
   yield* Effect.logInfo("Saved a sandbox API key").pipe(Effect.annotateLogs({ backend }));
   return null;
 }, (effect, authorId) => Effect.annotateLogs(effect, { authorId }));
@@ -64,15 +65,14 @@ const keyStatusValidator = v.union(
 
 export const status = query({
   args: {},
-  returns: v.object({ sail: keyStatusValidator, boxcompute: keyStatusValidator, bruny: keyStatusValidator }),
+  returns: v.object(perKeyBackend(() => keyStatusValidator)),
   handler: (ctx) => runQueryHandler(ctx, Effect.gen(function* () {
     const authorId = yield* currentUserId;
     const rows = yield* dbRead((db) => db.query("sandboxKeys").withIndex("by_author_backend", (q) => q.eq("authorId", authorId)).collect());
-    const statusOf = (backend: ApiKeyBackend) => {
+    return perKeyBackend((backend) => {
       const row = rows.find((candidate) => candidate.backend === backend);
       return row ? { connected: true as const, keyHint: row.keyHint, account: row.account } : { connected: false as const };
-    };
-    return { sail: statusOf("sail"), boxcompute: statusOf("boxcompute"), bruny: statusOf("bruny") };
+    });
   })),
 });
 

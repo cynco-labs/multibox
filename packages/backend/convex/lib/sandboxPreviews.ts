@@ -1,7 +1,9 @@
 "use node";
 
 import {
+  isSailId,
   loadSandboxEnv,
+  type PreviewRoute,
   runSandboxCommand,
   SANDBOX_HOME,
   type SandboxError,
@@ -17,9 +19,8 @@ import type { ActionContext } from "./action";
 import { type ClientError, type ConvexFailure, errorMessage } from "./errors";
 import type { ProjectSandbox } from "./projectSandbox";
 import { sandboxCommandText } from "./sandboxCommandOutput";
-import { DESKTOP_VNC_PORT, issueRelayTicket, relayPath, SANDBOX_DESKTOP_PATH, SANDBOX_RELAY_PATH } from "./sandboxRelayTicket";
+import { DESKTOP_VNC_PORT, issueRelayTicket, relayPath, SANDBOX_DESKTOP_PATH, SANDBOX_RELAY_PATH, TERMINAL_PORT } from "./sandboxRelayTicket";
 
-const TERMINAL_PORT = 7_681;
 const TERMINAL_START_TIMEOUT_SECONDS = 60;
 const TERMINAL_IDLE_RESTART_SECONDS = 60;
 const TTYD_VERSION = "1.7.7";
@@ -97,7 +98,9 @@ export type PreviewFailure = ClientError | ConvexFailure | SandboxError | Previe
 
 const terminalShell = `cd -- "$1" 2>/dev/null || cd ~; ${loadSandboxEnv}; exec bash -l`;
 
-export const terminalCommand = `${unloadSandboxEnv}
+const revokeHostedLink = `if ! host hide ${TERMINAL_PORT} >/dev/null 2>&1; then echo "Could not revoke the previous terminal link." >&2; exit 1; fi`;
+
+export const terminalCommand = (route: PreviewRoute) => `${unloadSandboxEnv}
 set -eu
 ttyd_path="$(command -v ttyd || true)"
 if [ -z "$ttyd_path" ]; then
@@ -142,7 +145,7 @@ if curl --silent --noproxy '*' --output /dev/null --max-time 1 "http://127.0.0.1
     exit 1
   fi
 fi
-if ! host hide ${TERMINAL_PORT} >/dev/null 2>&1; then echo "Could not revoke the previous terminal link." >&2; exit 1; fi
+${route === "hosted" ? revokeHostedLink : ""}
 setsid env -i HOME=${SANDBOX_HOME} USER="$(id -un)" LOGNAME="$(id -un)" SHELL=/bin/bash LANG=C.UTF-8 \\
   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \\
   "$ttyd_path" --port ${TERMINAL_PORT} --interface lo --writable --url-arg --exit-no-conn \\
@@ -191,16 +194,17 @@ export class SandboxPreviews extends Context.Service<SandboxPreviews, {
     const terminal = Effect.fn("SandboxPreviews.terminal")(function* (project: ProjectSandbox, workDir: string, ownerId: string) {
       const route = yield* sandboxes.previewRoute(project.sandboxId, "terminal");
       const sandbox = yield* sandboxes.start(project.sandboxId);
-      if (route === "relayed") {
-        const ticket = yield* issueRelayTicket({ sandboxId: project.sandboxId, ownerId, kind: "terminal", workDir });
-        return { websocketUrl: relayPath(SANDBOX_RELAY_PATH, ticket) } satisfies TerminalPreview;
-      }
-      const started = yield* runSandboxCommand(sandboxSession(sandbox, SANDBOX_HOME), terminalCommand, {
+      const relayed = issueRelayTicket({ sandboxId: project.sandboxId, ownerId, kind: "terminal", workDir }).pipe(
+        Effect.map((ticket): TerminalPreview => ({ websocketUrl: relayPath(SANDBOX_RELAY_PATH, ticket) })),
+      );
+      if (isSailId(project.sandboxId)) return yield* relayed;
+      const started = yield* runSandboxCommand(sandboxSession(sandbox, SANDBOX_HOME), terminalCommand(route), {
         timeoutSeconds: TERMINAL_START_TIMEOUT_SECONDS,
       });
       if (started.exitCode !== 0) {
         return yield* new PreviewError({ message: sandboxCommandText(started) || "Could not start the terminal." });
       }
+      if (route === "relayed") return yield* relayed;
       const hosted = yield* sandboxes.hostPort(project.sandboxId, TERMINAL_PORT);
       return yield* Effect.try({
         try: (): TerminalPreview => ({ websocketUrl: terminalWebsocketUrl(hosted, workDir) }),

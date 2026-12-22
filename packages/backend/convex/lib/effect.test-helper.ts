@@ -90,6 +90,7 @@ export function fakeSandboxes(options: {
     deleteSnapshot: () => notFaked("deleteSnapshot"),
     streamUrl: () => notFaked("streamUrl"),
     hostPort: () => notFaked("hostPort"),
+    portAccess: () => notFaked("portAccess"),
     readFile: () => notFaked("readFile"),
     ...options.overrides,
   };

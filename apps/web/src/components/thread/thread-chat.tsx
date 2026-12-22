@@ -1,7 +1,7 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import type { GithubPullRequestSummary } from "@kael/backend/convex/lib/gitStatus";
-import { SANDBOX_BACKEND_LABELS, type SandboxBackendName, threadSandboxBackend } from "@kael/shared/sandbox-backends";
+import { SANDBOX_PROVIDERS, type SandboxBackendName, threadSandboxBackend } from "@kael/shared/sandbox-backends";
 import { activeRun } from "@kael/shared/thread-run";
 import { useMediaQuery } from "@kael/ui/hooks/use-media-query";
 import { cn } from "@kael/ui/lib/utils";
@@ -251,7 +251,7 @@ function ComposerEnvironmentStatus({
       className="inline-flex h-7 min-w-0 max-w-full shrink items-center gap-1.5 rounded-[var(--radius-md)] px-2 text-[12.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 disabled:cursor-wait"
     >
       {backend ? <SandboxProviderTile backend={backend} size="xs" /> : <Sailboat className="size-3.5 shrink-0 opacity-80" aria-hidden="true" />}
-      <span className="hidden shrink-0 @lg/composer:block">{backend ? SANDBOX_BACKEND_LABELS[backend] : "Sandbox"}</span>
+      <span className="hidden shrink-0 @lg/composer:block">{backend ? SANDBOX_PROVIDERS[backend].label : "Sandbox"}</span>
       {label ? (
         <>
           <span className="hidden shrink-0 text-muted-foreground/45 @lg/composer:block" aria-hidden="true">·</span>

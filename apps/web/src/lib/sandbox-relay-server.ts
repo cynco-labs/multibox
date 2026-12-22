@@ -2,7 +2,7 @@ import { decodeOutput, type ExecEvent, loadSandboxEnv, makeSailClient, SAIL_SAND
 import { api } from "@kael/backend/convex/_generated/api";
 import { DESKTOP_VNC_PORT } from "@kael/backend/convex/lib/sandboxRelayTicket";
 import { MULTIBOX_SERVER_SUBJECT } from "@kael/backend/convex/lib/serverIdentity";
-import type { RelayTarget } from "@kael/backend/convex/sandboxRelay";
+import type { PortRelayTarget, SailRelayTarget } from "@kael/backend/convex/sandboxRelay";
 import { fetchAction } from "convex/nextjs";
 import { Effect, Option, Redacted } from "effect";
 
@@ -31,6 +31,8 @@ const HANDSHAKE = "{".charCodeAt(0);
 const DEFAULT_SIZE = { cols: 80, rows: 24 };
 const STDIN_RETRY_MS = 50;
 const REASON_BYTES = 120;
+const PORT_ATTEMPTS = 10;
+const PORT_RETRY_MS = 500;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -92,7 +94,7 @@ const terminalSize = (json: string) => {
 export const terminalShell = (workDir: string) =>
   `cd -- ${shellQuote(workDir)} 2>/dev/null || cd ~; ${loadSandboxEnv}; exec bash -l`;
 
-export function relayTerminal(socket: RelaySocket, target: Pick<RelayTarget, "sailboxId" | "workDir">, client: SailClient) {
+export function relayTerminal(socket: RelaySocket, target: Pick<SailRelayTarget, "sailboxId" | "workDir">, client: SailClient) {
   const { sailboxId } = target;
   const abort = new AbortController();
   const pending: Uint8Array[] = [];
@@ -186,14 +188,15 @@ export function relayTerminal(socket: RelaySocket, target: Pick<RelayTarget, "sa
   socket.addEventListener("error", () => finish(1000));
 }
 
-export function pipeSockets(browser: RelaySocket, tunnel: RelaySocket) {
+export function pipeSockets(browser: RelaySocket, tunnel: RelaySocket, { text = false, lost = "Lost the connection to the desktop." } = {}) {
+  const payload = (data: unknown) => typeof data === "string" && !text ? undefined : bytesOf(data);
   receiveBytes(browser, tunnel);
   browser.addEventListener("message", ({ data }) => {
-    const bytes = typeof data === "string" ? undefined : bytesOf(data);
+    const bytes = payload(data);
     if (bytes && tunnel.readyState === OPEN) tunnel.send(bytes.slice());
   });
   tunnel.addEventListener("message", ({ data }) => {
-    const bytes = typeof data === "string" ? undefined : bytesOf(data);
+    const bytes = payload(data);
     if (bytes && browser.readyState === OPEN) browser.send(bytes.slice());
   });
   const closeBoth = (code = 1000, reason = "") => {
@@ -203,7 +206,7 @@ export function pipeSockets(browser: RelaySocket, tunnel: RelaySocket) {
   browser.addEventListener("close", () => closeBoth());
   browser.addEventListener("error", () => closeBoth());
   tunnel.addEventListener("close", ({ code, reason }) => closeBoth(code, reason));
-  tunnel.addEventListener("error", () => closeBoth(4000, "Lost the connection to the desktop."));
+  tunnel.addEventListener("error", () => closeBoth(4000, lost));
 }
 
 const redeem = (ticket: string) => Effect.runPromise(Effect.gen(function* () {
@@ -219,7 +222,7 @@ const failureMessage = (cause: unknown) => {
   return "This sandbox link expired. Reconnect to open it again.";
 };
 
-async function openTunnel(target: RelayTarget, port: number) {
+async function openTunnel(target: SailRelayTarget, port: number) {
   const response = await fetch(`${SAIL_SANDBOX_API}/sailboxes/${encodeURIComponent(target.sailboxId)}/tunnel?port=${port}`, {
     headers: { upgrade: "websocket", authorization: `Bearer ${target.apiKey}`, "user-agent": "Kael" },
   });
@@ -227,6 +230,28 @@ async function openTunnel(target: RelayTarget, port: number) {
   if (!socket) throw new Error(`Sail could not open the desktop (HTTP ${response.status}).`);
   socket.accept();
   return socket;
+}
+
+export function terminalPortUrl(url: string, workDir: string) {
+  const terminal = new URL(url);
+  terminal.pathname = "/ws";
+  terminal.searchParams.set("arg", workDir);
+  return terminal.toString();
+}
+
+async function openTerminalPort({ url, headers, workDir }: PortRelayTarget) {
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetch(terminalPortUrl(url, workDir), {
+      headers: { ...headers, upgrade: "websocket", "sec-websocket-protocol": "tty", "user-agent": "Kael" },
+    });
+    if (response.webSocket) {
+      response.webSocket.accept();
+      return response.webSocket;
+    }
+    await response.body?.cancel();
+    if (attempt === PORT_ATTEMPTS) throw new Error(`Could not reach the terminal on this machine (HTTP ${response.status}).`);
+    await new Promise((resolve) => setTimeout(resolve, PORT_RETRY_MS));
+  }
 }
 
 export async function relaySandbox(request: Request): Promise<Response> {
@@ -248,13 +273,14 @@ export async function relaySandbox(request: Request): Promise<Response> {
     return undefined;
   });
   if (!target) return upgraded;
-  trace("redeemed", { kind: target.kind });
-  if (target.kind === "terminal") {
+  trace("redeemed", { type: target.type });
+  if (target.type === "sail" && target.kind === "terminal") {
     relayTerminal(browser, target, makeSailClient({ apiKey: target.apiKey }));
     return upgraded;
   }
   try {
-    pipeSockets(browser, await openTunnel(target, DESKTOP_VNC_PORT));
+    if (target.type === "port") pipeSockets(browser, await openTerminalPort(target), { text: true, lost: "Lost the connection to the terminal." });
+    else pipeSockets(browser, await openTunnel(target, DESKTOP_VNC_PORT));
   } catch (cause) {
     trace("tunnel.failed", { error: errorText(cause) });
     closeSocket(browser, 4000, errorText(cause));

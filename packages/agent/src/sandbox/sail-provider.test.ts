@@ -12,7 +12,6 @@ import { SailApi, sailBackend } from "./sail";
 import { withSandboxApiKeys } from "./api-keys";
 import { Sandboxes } from "./sandboxes";
 import { BoxComputeApi } from "./boxcompute";
-import { BrunyApi } from "./bruny";
 
 const sailKey = (key: string) => withSandboxApiKeys((backend) => Effect.succeed(backend === "sail" ? Option.some(key) : Option.none()));
 
@@ -160,7 +159,7 @@ describe("choosing where a new machine runs", () => {
     "GET /v1/sailboxes/sb_new": () => Response.json(running),
     "POST /v1/sailboxes/sb_new/exec": () => ndjson([{ type: "started", exec_request_id: "ex" }, { type: "exit", status: "succeeded", return_code: 0 }]),
   });
-  const layer = Sandboxes.layerNoDeps.pipe(Layer.provide(Layer.mergeAll(boat, Layer.succeed(SailApi, SailApi.make(fetch)), BoxComputeApi.layer, BrunyApi.layer)));
+  const layer = Sandboxes.layerNoDeps.pipe(Layer.provide(Layer.mergeAll(boat, Layer.succeed(SailApi, SailApi.make(fetch)), BoxComputeApi.layer)));
 
   it.effect("creates the machine on the backend the thread chose, skipping a snapshot from another backend", () => Effect.gen(function* () {
     const sandboxes = yield* Sandboxes;

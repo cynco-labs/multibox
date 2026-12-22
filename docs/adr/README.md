@@ -20,3 +20,4 @@ Each ADR keeps only what the code cannot say: why a subsystem works the way it d
 | [0014](0014-rate-limits.md) | Rate limits |
 | [0015](0015-sail-sandboxes.md) | Sail sandboxes beside Boat |
 | [0016](0016-boxcompute-and-bruny-sandboxes.md) | BoxCompute and Bruny sandboxes, and choosing a backend |
+| [0017](0017-e2b-daytona-and-freestyle-sandboxes.md) | E2B, Daytona and Freestyle sandboxes on one shared backend |

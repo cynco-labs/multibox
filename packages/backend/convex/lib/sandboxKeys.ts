@@ -1,4 +1,4 @@
-import { SANDBOX_BACKEND_LABELS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
+import { API_KEY_PROVIDERS, type ApiKeyBackend } from "@kael/shared/sandbox-backends";
 import { Effect, Option, Schema } from "effect";
 
 import { internal } from "../_generated/api";
@@ -10,11 +10,11 @@ const VERIFY_TIMEOUT_MS = 15_000;
 
 const missingSecret = (backend: ApiKeyBackend) => new ClientError({
   code: "SANDBOX_KEY_SECRET_MISSING",
-  message: `${SANDBOX_BACKEND_LABELS[backend]} keys are unavailable: set MULTIBOX_ENV_SECRET on the Convex deployment.`,
+  message: `${API_KEY_PROVIDERS[backend].label} keys are unavailable: set MULTIBOX_ENV_SECRET on the Convex deployment.`,
 });
 const unreadable = (backend: ApiKeyBackend) => new ClientError({
   code: "SANDBOX_KEY_UNREADABLE",
-  message: `Could not read your saved ${SANDBOX_BACKEND_LABELS[backend]} API key. Add it again in Settings.`,
+  message: `Could not read your saved ${API_KEY_PROVIDERS[backend].label} API key. Add it again in Settings.`,
 });
 
 const sealingKey = (backend: ApiKeyBackend) => Effect.gen(function* () {
@@ -55,11 +55,10 @@ export const apiKeyFor = Effect.fn("SandboxKeys.forAuthor")(function* (
   return Option.some(yield* openApiKey(backend, sealed, authorId));
 }, (effect, authorId, backend) => Effect.annotateLogs(effect, { authorId, backend }));
 
-export const KEY_PATTERNS: Record<ApiKeyBackend, { pattern: RegExp; prefix: string }> = {
-  sail: { pattern: /^sk_[A-Za-z0-9_-]{8,500}$/, prefix: "sk_" },
-  boxcompute: { pattern: /^bc_live_[A-Za-z0-9_-]{8,500}$/, prefix: "bc_live_" },
-  bruny: { pattern: /^abx_[A-Za-z0-9_-]{8,500}$/, prefix: "abx_" },
-};
+const KEY_BODY = /^[A-Za-z0-9_.-]{8,500}$/;
+
+export const looksLikeApiKey = (backend: ApiKeyBackend, apiKey: string) =>
+  KEY_BODY.test(apiKey) && apiKey.startsWith(API_KEY_PROVIDERS[backend].keyPrefix ?? "");
 
 export type KeyIdentity =
   | { readonly ok: true; readonly account: string }
@@ -70,6 +69,8 @@ const BoxComputeMe = Schema.Struct({
   account: Schema.Struct({ email: Schema.NullOr(Schema.String), name: Schema.NullOr(Schema.String) }),
   apiKey: Schema.Struct({ scopes: Schema.Array(Schema.String) }),
 });
+const DaytonaKey = Schema.Struct({ name: Schema.String, permissions: Schema.Array(Schema.String) });
+const DAYTONA_PERMISSIONS = ["write:sandboxes", "delete:sandboxes", "write:snapshots", "delete:snapshots"];
 const BOXCOMPUTE_SCOPES = ["sandbox:read", "sandbox:create", "sandbox:execute", "sandbox:delete"];
 
 const verify = async (url: string, headers: Record<string, string>) => {
@@ -104,6 +105,28 @@ const identify: Record<ApiKeyBackend, (apiKey: string) => Promise<KeyIdentity>> 
   },
   bruny: async (apiKey) => {
     const result = await verify("https://app.bruny.dev/e2b-api/v2/sandboxes?limit=1", { "x-api-key": apiKey });
+    return "body" in result ? { ok: true, account: "" } : { ok: false, rejected: result.rejected };
+  },
+  e2b: async (apiKey) => {
+    const result = await verify("https://api.e2b.app/v2/sandboxes?limit=1", { "x-api-key": apiKey });
+    return "body" in result ? { ok: true, account: "" } : { ok: false, rejected: result.rejected };
+  },
+  daytona: async (apiKey) => {
+    const result = await verify("https://app.daytona.io/api/api-keys/current", { authorization: `Bearer ${apiKey}` });
+    if (!("body" in result)) return { ok: false, rejected: result.rejected };
+    return Option.match(Schema.decodeUnknownOption(DaytonaKey)(result.body), {
+      onNone: () => ({ ok: false, rejected: false }),
+      onSome: ({ name, permissions }) => {
+        const missing = DAYTONA_PERMISSIONS.filter((permission) => !permissions.includes(permission));
+        if (missing.length > 0) {
+          return { ok: false, rejected: true, message: `This Daytona key is missing ${missing.join(", ")}. Create a key with those permissions and try again.` };
+        }
+        return { ok: true, account: name };
+      },
+    });
+  },
+  freestyle: async (apiKey) => {
+    const result = await verify("https://api.freestyle.sh/v5/vms?limit=1", { authorization: `Bearer ${apiKey}` });
     return "body" in result ? { ok: true, account: "" } : { ok: false, rejected: result.rejected };
   },
 };

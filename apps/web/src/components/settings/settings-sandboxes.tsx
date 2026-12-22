@@ -1,11 +1,12 @@
 import type { api } from "@kael/backend/convex/_generated/api";
 import type { SandboxRetentionDays } from "@kael/backend/convex/lib/userPreferences";
 import {
+  API_KEY_PROVIDERS,
   type ApiKeyBackend,
   DEFAULT_SANDBOX_BACKEND,
   isApiKeyBackend,
-  SANDBOX_BACKEND_LABELS,
   SANDBOX_BACKENDS,
+  SANDBOX_PROVIDERS,
   type SandboxBackendName,
 } from "@kael/shared/sandbox-backends";
 import { Button } from "@kael/ui/components/button";
@@ -40,31 +41,6 @@ export function settingsErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-const PROVIDERS: Record<SandboxBackendName, { features: readonly string[]; keyUrl?: string; keyHint?: string; note: string }> = {
-  boat: {
-    features: ["Desktop", "Browser", "Terminal", "Previews", "Forks", "Snapshots"],
-    note: "Connect with your Boat account. Boat bills you directly.",
-  },
-  sail: {
-    features: ["Desktop", "Terminal", "Forks", "Snapshots"],
-    keyUrl: "https://app.sailresearch.com/",
-    keyHint: "In Sail, open API Keys.",
-    note: "A Sail key can manage everything on your Sail account. Sail bills you directly.",
-  },
-  boxcompute: {
-    features: ["Persistent disk", "Stops when idle"],
-    keyUrl: "https://app.boxcompute.ai/api-keys",
-    keyHint: "Give it sandbox read, create, execute and delete access.",
-    note: "Machines live in a BoxCompute workspace named Kael. A command runs for at most 15 minutes. BoxCompute bills you directly.",
-  },
-  bruny: {
-    features: ["Pauses when idle"],
-    keyUrl: "https://app.bruny.dev/api-keys",
-    keyHint: "Bruny needs a payment card on your account to start machines.",
-    note: "Kael pauses idle Bruny machines so Bruny keeps them. Bruny bills you directly.",
-  },
-};
-
 const actionClass =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60";
 
@@ -94,7 +70,7 @@ function ProviderMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={disabled}
-        render={<button type="button" aria-label={`${SANDBOX_BACKEND_LABELS[backend]} options`} className={cn(actionClass, "w-8 justify-center px-0")} />}
+        render={<button type="button" aria-label={`${SANDBOX_PROVIDERS[backend].label} options`} className={cn(actionClass, "w-8 justify-center px-0")} />}
       >
         {busy ? <KaelLoader /> : <MoreHorizontal className="size-4" aria-hidden="true" />}
       </DropdownMenuTrigger>
@@ -172,11 +148,11 @@ function ProviderRow({
         <SandboxProviderTile backend={backend} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="text-[13px] font-medium text-foreground">{SANDBOX_BACKEND_LABELS[backend]}</p>
+            <p className="text-[13px] font-medium text-foreground">{SANDBOX_PROVIDERS[backend].label}</p>
             {isDefault ? <DefaultBadge /> : null}
           </div>
           <p className="mt-0.5 truncate text-xs leading-5 text-muted-foreground">{status}</p>
-          <FeatureList features={PROVIDERS[backend].features} />
+          <FeatureList features={SANDBOX_PROVIDERS[backend].features} />
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
       </div>
@@ -200,8 +176,7 @@ function ApiKeyForm({
   onCancel: () => void;
 }) {
   const [value, setValue] = useState("");
-  const label = SANDBOX_BACKEND_LABELS[backend];
-  const { keyUrl, keyHint, note } = PROVIDERS[backend];
+  const { label, keyUrl, keyHint, note } = API_KEY_PROVIDERS[backend];
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const apiKey = value.trim();
@@ -232,11 +207,9 @@ function ApiKeyForm({
       </div>
       <p className="text-xs leading-5 text-muted-foreground">
         {keyHint}{" "}
-        {keyUrl ? (
-          <a className="inline-flex items-center gap-0.5 text-foreground/80 underline-offset-4 hover:underline" href={keyUrl} target="_blank" rel="noreferrer">
-            Get a key <ArrowUpRight className="size-3" aria-hidden />
-          </a>
-        ) : null}
+        <a className="inline-flex items-center gap-0.5 text-foreground/80 underline-offset-4 hover:underline" href={keyUrl} target="_blank" rel="noreferrer">
+          Get a key <ArrowUpRight className="size-3" aria-hidden />
+        </a>
         <br />
         {note} Kael stores the key encrypted and uses it only for your sandboxes.
       </p>
@@ -333,7 +306,7 @@ export function SandboxProviderSettings({
                 onMakeDefault={() => makeDefault(backend)}
                 onReplaceKey={() => setEditing(backend)}
                 removeLabel="Remove key"
-                onRemove={() => void run(backend, () => onRemoveKey(backend), `Could not remove the ${SANDBOX_BACKEND_LABELS[backend]} key.`)}
+                onRemove={() => void run(backend, () => onRemoveKey(backend), `Could not remove the ${SANDBOX_PROVIDERS[backend].label} key.`)}
               />
             ) : (
               <button type="button" className={actionClass} onClick={() => setEditing(backend)}>
@@ -348,7 +321,7 @@ export function SandboxProviderSettings({
                 replacing={hasKey}
                 busy={isBusy}
                 onCancel={() => setEditing(undefined)}
-                onSave={(apiKey) => void run(backend, () => onSaveKey(backend, apiKey), `Could not save the ${SANDBOX_BACKEND_LABELS[backend]} key.`)
+                onSave={(apiKey) => void run(backend, () => onSaveKey(backend, apiKey), `Could not save the ${SANDBOX_PROVIDERS[backend].label} key.`)
                   .then((saved) => saved && setEditing(undefined))}
               />
             ) : null}
