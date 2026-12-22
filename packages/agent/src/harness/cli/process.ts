@@ -1,3 +1,4 @@
+import { type CliHarness, HARNESS_LABELS } from "@kael/shared/agent-harnesses";
 import { Effect, Schema } from "effect";
 
 import type { SandboxSession } from "../../sandbox/handle";
@@ -5,7 +6,7 @@ import { SANDBOX_HOME } from "../../sandbox/repo-path";
 import { sdkCall } from "../../sandbox/sdk-attach";
 import { shellQuote } from "../../sandbox/shell";
 import { runGuestScript } from "../guest";
-import { INSTRUCTIONS_FILE, PROMPT_FILE, type CliDefinition, type CliLaunch } from "./definitions";
+import { CLI_DEFINITIONS, INSTRUCTIONS_FILE, PROMPT_FILE, type CliLaunch } from "./definitions";
 
 export const CLI_ROOT = `${SANDBOX_HOME}/.multibox/cli`;
 
@@ -45,16 +46,21 @@ export interface CliPaths {
   readonly session: string;
 }
 
-export function cliPaths(options: { readonly root: string; readonly name: string; readonly definition: CliDefinition; readonly threadId: string; readonly messageId: string }): CliPaths {
-  const { root, name, definition, threadId, messageId } = options;
-  const install = `${root}/${name}-${definition.version}`;
+export const cliRelease = (harness: CliHarness) => `${harness}-${CLI_DEFINITIONS[harness].version}`;
+
+function cliInstall(root: string, harness: CliHarness) {
+  const install = `${root}/${cliRelease(harness)}`;
+  return { install, bin: `${install}/node_modules/.bin/${CLI_DEFINITIONS[harness].bin}` };
+}
+
+export function cliPaths(options: { readonly root: string; readonly harness: CliHarness; readonly threadId: string; readonly messageId: string }): CliPaths {
+  const { root, harness, threadId, messageId } = options;
   const thread = `${root}/threads/${threadId}`;
   return {
-    install,
-    bin: `${install}/node_modules/.bin/${definition.bin}`,
+    ...cliInstall(root, harness),
     runs: `${thread}/runs`,
     run: `${thread}/runs/${messageId}`,
-    session: `${thread}/${name}.json`,
+    session: `${thread}/${harness}.json`,
   };
 }
 
@@ -72,15 +78,17 @@ export const inspectCli = Effect.fnUntraced(function* (session: SandboxSession, 
   return { ...inspected, session: decodeSession(inspected.session) };
 });
 
-export const installCli = Effect.fn("installCli")(function* (session: SandboxSession, label: string, definition: CliDefinition, paths: CliPaths) {
-  const packageSpec = `${definition.packageName}@${definition.version}`;
+export const installCli = Effect.fn("installCli")(function* (session: SandboxSession, harness: CliHarness, root = CLI_ROOT) {
+  const { packageName, version } = CLI_DEFINITIONS[harness];
+  const { install, bin } = cliInstall(root, harness);
   const command = [
+    `test ! -e ${shellQuote(bin)} || exit 0`,
     `command -v npm >/dev/null || { echo "npm is not installed on this machine" >&2; exit 127; }`,
-    `part=${shellQuote(paths.install)}.$$`,
+    `part=${shellQuote(install)}.$$`,
     `rm -rf "$part" && mkdir -p "$part" || exit 1`,
-    `npm install --prefix "$part" --no-audit --no-fund --no-save --include=optional --ignore-scripts=false --loglevel=error ${shellQuote(packageSpec)} || { rm -rf "$part"; exit 1; }`,
-    `if [ -e ${shellQuote(paths.install)} ]; then rm -rf "$part"; else mv "$part" ${shellQuote(paths.install)}; fi`,
-    `test -e ${shellQuote(paths.bin)}`,
+    `npm install --prefix "$part" --no-audit --no-fund --no-save --include=optional --ignore-scripts=false --loglevel=error ${shellQuote(`${packageName}@${version}`)} || { rm -rf "$part"; exit 1; }`,
+    `if [ -e ${shellQuote(install)} ]; then rm -rf "$part"; else mv "$part" ${shellQuote(install)}; fi`,
+    `test -e ${shellQuote(bin)}`,
   ].join("\n");
   const result = yield* sdkCall(session.sandbox.id, (signal) => session.sdk.run(command, {
     cwd: "/",
@@ -90,7 +98,7 @@ export const installCli = Effect.fn("installCli")(function* (session: SandboxSes
   }));
   if (result.exitCode === 0) return;
   const reason = result.timedOut ? "the download timed out" : (result.stderr || result.stdout).trim().slice(-1_000) || `npm exited with code ${result.exitCode}`;
-  return yield* new CliUnavailable({ message: `Could not install ${label} on this machine: ${reason}` });
+  return yield* new CliUnavailable({ message: `Could not install ${HARNESS_LABELS[harness]} on this machine: ${reason}` });
 });
 
 const RUN = `dir="$1"; shift; "$@" <"$dir/${PROMPT_FILE}" >"$dir/out" 2>"$dir/err"; echo $? >"$dir/exit.part"; mv "$dir/exit.part" "$dir/exit"`;

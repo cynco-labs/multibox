@@ -11,6 +11,7 @@ import {
   purgeAccountBatch,
 } from "./lib/accountDeletion";
 import type { ConvexFailure } from "./lib/errors";
+import { projectSnapshots } from "./lib/threadMachine";
 import {
   dbRead,
   dbWrite,
@@ -140,7 +141,7 @@ export const projectMachinesInternal = internalQuery({
     dbRead((db) => db.query("projects").withIndex("by_author", (q) => q.eq("authorId", authorId)).paginate({ cursor, numItems: MACHINE_PAGE })),
     (page) => ({
       sandboxIds: page.page.flatMap((project) => project.sandboxId ? [project.sandboxId] : []),
-      snapshots: page.page.flatMap((project) => project.setupSnapshot ? [project.setupSnapshot.snapshotId] : []),
+      snapshots: page.page.flatMap(projectSnapshots).map(({ snapshotId }) => snapshotId),
       cursor: page.continueCursor,
       isDone: page.isDone,
     }),

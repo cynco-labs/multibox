@@ -1,3 +1,4 @@
+import { sandboxBackendOf, type SandboxBackendName } from "@kael/shared/sandbox-backends";
 import { type Infer, v } from "convex/values";
 import { Effect } from "effect";
 
@@ -17,6 +18,7 @@ export const setupSnapshotValidator = v.object({
   snapshotId: v.string(),
   setupHash: v.string(),
   createdAt: v.number(),
+  agents: v.optional(v.array(v.string())),
 });
 
 export type SetupSnapshot = Infer<typeof setupSnapshotValidator>;
@@ -40,9 +42,22 @@ export function threadMachineTarget(thread: ThreadMachine) {
   return thread.sandboxId && !thread.sandboxDeletionClaim ? { sandboxId: thread.sandboxId } : undefined;
 }
 
-export function setupSnapshotStale(project: { setupSnapshot?: SetupSnapshot }, setupHash: string, now: number) {
-  const snapshot = project.setupSnapshot;
-  return !snapshot || snapshot.setupHash !== setupHash || now - snapshot.createdAt > SETUP_SNAPSHOT_MAX_AGE_MS;
+interface SnapshotOwner {
+  setupSnapshot?: SetupSnapshot;
+  setupSnapshots?: SetupSnapshot[];
+}
+
+export const projectSnapshots = ({ setupSnapshots, setupSnapshot }: SnapshotOwner): SetupSnapshot[] =>
+  setupSnapshots ?? (setupSnapshot ? [setupSnapshot] : []);
+
+export const snapshotOn = (project: SnapshotOwner, backend: SandboxBackendName) =>
+  projectSnapshots(project).find(({ snapshotId }) => sandboxBackendOf(snapshotId) === backend);
+
+export function setupSnapshotStale(snapshot: SetupSnapshot | undefined, wanted: { setupHash: string; agents: readonly string[] }, now: number) {
+  return !snapshot
+    || snapshot.setupHash !== wanted.setupHash
+    || now - snapshot.createdAt > SETUP_SNAPSHOT_MAX_AGE_MS
+    || wanted.agents.some((agent) => !snapshot.agents?.includes(agent));
 }
 
 export const THREAD_MACHINE_CONTEXT = "Machine: this thread has its own VM. The repository's main checkout is on this thread's feature branch.";

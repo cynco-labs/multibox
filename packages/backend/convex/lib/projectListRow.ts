@@ -1,4 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
+import { projectSnapshots } from "./threadMachine";
 
 export function projectListRow(project: Doc<"projects">) {
   return {
@@ -36,7 +37,7 @@ export function projectRecord(project: Doc<"projects">) {
     sandboxWorkDir: project.sandboxWorkDir,
     sandboxEnvironmentVariables: project.sandboxEnvironmentVariables,
     sandboxEnvironmentRevision: project.sandboxEnvironmentRevision,
-    setupSnapshot: project.setupSnapshot,
+    setupSnapshots: projectSnapshots(project),
     agentSettings: project.agentSettings,
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,

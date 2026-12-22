@@ -1,5 +1,6 @@
 import "@tanstack/react-start/server-only";
 
+import { cliRelease, installCli } from "@kael/agent";
 import {
   keepSandboxAwake,
   projectRepositoryPath,
@@ -12,6 +13,7 @@ import {
 } from "@kael/agent/sandbox";
 import { api } from "@kael/backend/convex/_generated/api";
 import { kaelSandboxLabels } from "@kael/backend/convex/lib/sandboxIdentity";
+import type { CliHarness } from "@kael/shared/agent-harnesses";
 import { DEFAULT_SANDBOX_BACKEND, type SandboxBackendName } from "@kael/shared/sandbox-backends";
 import { Clock, Effect } from "effect";
 
@@ -27,9 +29,11 @@ export interface SetupSnapshotRequest {
   readonly projectId: string;
   readonly baseBranch: string;
   readonly backend?: SandboxBackendName;
+  readonly agents?: readonly CliHarness[];
 }
 
 export const buildSetupSnapshot = Effect.fn("buildSetupSnapshot")(function* (request: SetupSnapshotRequest) {
+  const { agents = [] } = request;
   const convex = yield* ConvexServer;
   const sandboxes = yield* Sandboxes;
   const project = yield* convex.query(api.projects.get, { projectId: request.projectId });
@@ -64,9 +68,12 @@ export const buildSetupSnapshot = Effect.fn("buildSetupSnapshot")(function* (req
       yield* Effect.logWarning("Workspace setup failed on the builder machine; not taking a setup snapshot", setup);
       return undefined;
     }
+    yield* Effect.forEach(agents, (agent) => installCli(session, agent).pipe(
+      Effect.catch((error) => Effect.logWarning("The setup snapshot goes without an agent that could not be installed", error)),
+    ), { concurrency: "unbounded", discard: true });
     yield* writeSandboxEnvironment(session, {});
     const snapshotId = yield* sandboxes.snapshot(sandboxId, `multibox-${project.projectId}-${capturedAt.toString(36)}`);
-    return { snapshotId, setupHash, createdAt: capturedAt };
+    return { snapshotId, setupHash, createdAt: capturedAt, ...(agents.length > 0 ? { agents: agents.map(cliRelease) } : {}) };
   }));
   if (!built) return;
 

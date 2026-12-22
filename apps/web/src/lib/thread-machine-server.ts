@@ -1,11 +1,13 @@
 import "@tanstack/react-start/server-only";
 
+import { cliRelease } from "@kael/agent";
 import { keepSandboxAwake, Sandboxes, shellQuote } from "@kael/agent/sandbox";
 import { api } from "@kael/backend/convex/_generated/api";
 import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import type { ProjectRecord } from "@kael/backend/convex/lib/projectListRow";
 import { machineOwnerId } from "@kael/backend/convex/lib/subagent";
-import { setupSnapshotStale, THREAD_MACHINE_CONTEXT, threadMachineTarget } from "@kael/backend/convex/lib/threadMachine";
+import { projectSnapshots, setupSnapshotStale, snapshotOn, THREAD_MACHINE_CONTEXT, threadMachineTarget } from "@kael/backend/convex/lib/threadMachine";
+import { CLI_HARNESSES, selectAgentHarness } from "@kael/shared/agent-harnesses";
 import { sandboxBackendOf } from "@kael/shared/sandbox-backends";
 import { idempotencyKeys, tasks } from "@trigger.dev/sdk";
 import { Cause, Clock, Duration, Effect, Fiber } from "effect";
@@ -15,6 +17,7 @@ import { ConvexServer } from "#/lib/convex-server";
 import { projectRepositoryReadToken, safeErrorMessage } from "#/lib/github-oauth-server";
 import { openInspectedSandboxRepo, openSandboxRepo, SandboxGitCommandError } from "#/lib/sandbox-git-server";
 import { checkoutThreadBranch, renameCheckedOutBranch } from "#/lib/thread-checkout-server";
+import { needsKaelHarness } from "#/lib/thread-agent-settings";
 import { SETUP_SNAPSHOT_TASK_ID } from "#/lib/trigger-agent-contract";
 import { WorkOSSession } from "#/lib/workos-session";
 import type { setupSnapshotTask } from "#/trigger/setup-snapshot";
@@ -73,11 +76,16 @@ export const latestBaseNote = Effect.fn("latestBaseNote")(function* (params: { p
   );
 });
 
-const requestSetupSnapshot = Effect.fnUntraced(function* (project: ProjectRecord, setupHash: string, claim: Claim) {
+const requestSetupSnapshot = Effect.fnUntraced(function* (project: ProjectRecord, thread: Doc<"threads">, setupHash: string, claim: Claim) {
   if (claim.baseBranch !== project.defaultBranch) return;
   const backend = sandboxBackendOf(claim.sandboxId);
   if (!(yield* Sandboxes.use((sandboxes) => sandboxes.supports(backend, "snapshot")))) return;
-  if (!setupSnapshotStale(project, setupHash, yield* Clock.currentTimeMillis)) return;
+  const current = snapshotOn(project, backend);
+  const harness = needsKaelHarness(thread) ? "kael" : selectAgentHarness(thread.agentProvider, thread.agentHarness);
+  const known = projectSnapshots(project).flatMap(({ agents = [] }) => agents);
+  const agents = CLI_HARNESSES.filter((agent) => agent === harness || known.includes(cliRelease(agent)));
+  const wanted = { setupHash, agents: harness === "kael" ? [] : [cliRelease(harness)] };
+  if (!setupSnapshotStale(current, wanted, yield* Clock.currentTimeMillis)) return;
   const auth = yield* WorkOSSession.use((session) => session.requireAuth);
   yield* Effect.tryPromise(async () => tasks.trigger<typeof setupSnapshotTask>(SETUP_SNAPSHOT_TASK_ID, {
     authorId: auth.user.id,
@@ -85,9 +93,10 @@ const requestSetupSnapshot = Effect.fnUntraced(function* (project: ProjectRecord
     projectId: project.projectId,
     baseBranch: claim.baseBranch,
     backend,
+    agents,
   }, {
     idempotencyKey: await idempotencyKeys.create(
-      ["setup-snapshot", project.projectId, setupHash, project.setupSnapshot?.snapshotId ?? "none"],
+      ["setup-snapshot", project.projectId, backend, setupHash, agents.join("+") || "kael", current?.snapshotId ?? "none"],
       { scope: "global" },
     ),
     idempotencyKeyTTL: "1h",
@@ -148,7 +157,7 @@ const prepareOwnedMachine = Effect.fnUntraced(function* (project: ProjectRecord,
     orApiError({ status: 409, code: "THREAD_MACHINE_SETUP_FAILED", message: "Could not prepare this thread's machine. Try again." }),
   );
   const replaced = thread.headSha ? "This thread's previous machine was deleted, so a new one was created." : undefined;
-  yield* requestSetupSnapshot(project, checkedOut.setupHash, claim).pipe(
+  yield* requestSetupSnapshot(project, thread, checkedOut.setupHash, claim).pipe(
     Effect.catchCause((cause) => Effect.logWarning("Could not request a project setup snapshot", cause)),
   );
   return {

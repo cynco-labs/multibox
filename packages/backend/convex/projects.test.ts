@@ -180,13 +180,13 @@ describe("projects queries", () => {
         { envName: "OPENAI_API_KEY", updatedAt: 100 },
       ],
       sandboxEnvironmentRevision: 3,
-      setupSnapshot: {
+      setupSnapshots: [{
         snapshotId: "snap-1",
         setupHash: "abc123",
         createdAt: 200,
         baseBranch: "main",
         baseSha: "deadbeef",
-      },
+      }],
       agentSettings: {
         model: { provider: "anthropic", modelId: "claude-opus-5-5", reasoningEffort: "high" },
         subAgentsEnabled: true,

@@ -232,8 +232,8 @@ export const removeWithSandbox = action({
       yield* Sandboxes.use((sandboxes) => sandboxes.delete(sandboxId)).pipe(reportAs("SANDBOX_DELETE_FAILED", { all: true }));
     }
 
-    const snapshot = yield* runMutation(internal.projects.removeInternal, { authorId, projectId: args.projectId });
-    if (snapshot) {
+    const snapshots = yield* runMutation(internal.projects.removeInternal, { authorId, projectId: args.projectId });
+    for (const snapshot of snapshots) {
       yield* Sandboxes.use((sandboxes) => sandboxes.deleteSnapshot(snapshot)).pipe(
         Effect.catch((error) => Effect.logWarning("Could not delete the project setup snapshot", error)),
       );

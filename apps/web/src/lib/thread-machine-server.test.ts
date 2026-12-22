@@ -7,6 +7,7 @@ vi.mock("@trigger.dev/sdk", () => ({
 }));
 
 import { turnSnapshotCommand } from "@kael/agent";
+import { cliRelease } from "@kael/agent";
 import { Sandboxes, type SandboxHandle, type SdkSandboxHandle } from "@kael/agent/sandbox";
 import type { Doc } from "@kael/backend/convex/_generated/dataModel";
 import { describe, expect, it } from "@effect/vitest";
@@ -285,6 +286,28 @@ describe("prepareThreadMachine", () => {
       expect(readFileSync(join(repo.path, ".git/seen"), "utf8")).toContain("askpass=none");
       expect(vi.mocked(tasks.trigger).mock.calls[0]?.[2]?.idempotencyKey).toContain(git(repo.seed, "rev-parse HEAD:.multibox/setup.sh"));
     }).pipe(Effect.provide(ready.layer));
+  });
+
+  it.effect("asks for a snapshot that holds the thread's agent, unless the provider's own already does", () => {
+    const repo = remote();
+    const thread = { ...pending, agentProvider: "anthropic", agentHarness: "claude-code" } as Doc<"threads">;
+    const setupHash = git(repo.seed, "rev-parse HEAD:.multibox/setup.sh");
+    const snapshotWith = (snapshotId: string, agents: string[]) => ({ snapshotId, setupHash, createdAt: 0, agents });
+    const requested = (setupSnapshots: ReturnType<typeof snapshotWith>[]) => {
+      const ready = harness(repo.path);
+      vi.mocked(tasks.trigger).mockClear();
+      rmSync(repo.path, { recursive: true, force: true });
+      return prepareThreadMachine(project(repo.origin, { setupSnapshots }), thread).pipe(
+        Effect.map(() => vi.mocked(tasks.trigger).mock.calls[0]?.[1]),
+        Effect.provide(ready.layer),
+      );
+    };
+    return Effect.gen(function* () {
+      expect(yield* requested([])).toMatchObject({ backend: "boat", agents: ["claude-code"] });
+      expect(yield* requested([snapshotWith("mine", [cliRelease("codex")])])).toMatchObject({ agents: ["claude-code", "codex"] });
+      expect(yield* requested([snapshotWith("e2b:other", [cliRelease("claude-code")])])).toMatchObject({ backend: "boat" });
+      expect(yield* requested([snapshotWith("mine", [cliRelease("claude-code")])])).toBeUndefined();
+    });
   });
 
   it.effect("gives the machine no GitHub credentials once GitHub says the user lost access to the repository", () => {
