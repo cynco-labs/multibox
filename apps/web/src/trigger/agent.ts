@@ -16,6 +16,8 @@ import {
   resumableParts,
   startAgentLoop,
   startCliTurn,
+  type SteerMessage,
+  type Steering,
   subagentInstructions,
   type HarnessModel,
   type LoopUsage,
@@ -31,6 +33,7 @@ import { type CliHarness, HARNESS_LABELS, signsInFromSandbox } from "@kael/share
 import { getAssistantRunCost, getAssistantRunUsage } from "@kael/shared/assistant-message-metadata";
 import { deferMachineToolContent } from "@kael/shared/deferred-tool-content";
 import { searchableText } from "@kael/shared/message-text";
+import { r2KeyOf } from "@kael/shared/prompt-file-part";
 import { threadArtifactsDir } from "@kael/shared/workspace-artifacts";
 import { idempotencyKeys, runs, task, tasks } from "@trigger.dev/sdk";
 import type { FunctionReturnType } from "convex/server";
@@ -225,8 +228,7 @@ const writeAttachment = Effect.fnUntraced(function* (session: SandboxSession, pa
 
 const attachmentsDir = (threadId: string) => `${SANDBOX_HOME}/attachments/${threadId}`;
 
-const writeAttachments = Effect.fn("writeAttachments")(function* (session: SandboxSession, options: AgentTaskOptions, files: readonly AgentPromptFile[], resumed: boolean) {
-  const prefix = `${attachmentsDir(options.threadId)}/${options.startedAt}`;
+const writeAttachments = Effect.fn("writeAttachments")(function* (session: SandboxSession, prefix: string, files: readonly AgentPromptFile[], resumed: boolean) {
   return yield* Effect.forEach(files, (file, index): Effect.Effect<Attachment, AgentTurnFailed | SandboxError> => {
     const name = (file.filename ?? `attachment-${index + 1}`).replace(SAFE_FILE_NAME, "-").slice(-120) || `attachment-${index + 1}`;
     const path = `${prefix}-${index + 1}-${name}`;
@@ -237,6 +239,26 @@ const writeAttachments = Effect.fn("writeAttachments")(function* (session: Sandb
       )),
     );
   }, { concurrency: 4 });
+});
+
+const inlineImages = (attachments: readonly Attachment[]) =>
+  attachments.flatMap(({ image }) => image ? [{ type: "file" as const, mediaType: image.mediaType, data: image.data }] : []);
+
+const STEER_CHECK_TIMEOUT = Duration.seconds(10);
+
+const waitingSteers = Effect.fn("waitingSteers")(function* (session: SandboxSession, options: AgentTaskOptions) {
+  const steers = yield* AgentConvex.use((convex) => convex.action(api.promptQueue.waitingSteersFromAgent, grantArgs(options))).pipe(
+    Effect.timeout(STEER_CHECK_TIMEOUT),
+  );
+  return yield* Effect.forEach(steers, Effect.fnUntraced(function* ({ id, text, files: parts }) {
+    const files = parts.flatMap((part) => part.type === "file" && r2KeyOf(part) ? [part] : []);
+    const attachments = yield* writeAttachments(session, `${attachmentsDir(options.threadId)}/${id}`, files, false);
+    const prompt = requestText(text, attachments);
+    return {
+      data: { id, text, files, ...(prompt === text ? {} : { prompt }) },
+      files: inlineImages(attachments),
+    } satisfies SteerMessage;
+  }));
 });
 
 const GITHUB_TOKEN_SYNC = Duration.minutes(2);
@@ -334,7 +356,7 @@ const otherBranchNote = (session: SandboxSession, threadBranch: string | undefin
 
 interface PreparedTurn {
   readonly session: SandboxSession;
-  readonly start: (stopAt: number) => Effect.Effect<AgentTurn<LoopError | CliTurnError>, never, Scope.Scope>;
+  readonly start: (stopAt: number, claim: Steering["claim"]) => Effect.Effect<AgentTurn<LoopError | CliTurnError>, never, Scope.Scope>;
   readonly saveDrive: Effect.Effect<boolean>;
   readonly spent: Ref.Ref<number | undefined>;
   readonly partial: UIMessage["parts"];
@@ -363,7 +385,7 @@ const prepareWorkspace = Effect.fn("prepareWorkspace")(function* (payload: Agent
     ], { concurrency: "unbounded" });
     const [machine, attachments, checkoutNote] = yield* Effect.all([
       prepareTurnMachine(session, resumed ? "resumed" : { threadId: options.threadId, label: prompt.text }, drive.load),
-      writeAttachments(session, options, prompt.files, resumed),
+      writeAttachments(session, `${attachmentsDir(options.threadId)}/${options.startedAt}`, prompt.files, resumed),
       otherBranchNote(session, options.repoBranch),
       convex.action(api.threads.markSandboxAwakeFromAgent, grantArgs(options)).pipe(
         Effect.catch((error) => Effect.logWarning("Could not record that the sandbox is awake", error)),
@@ -457,15 +479,30 @@ const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTa
     request: {
       text: workspace.request,
       context,
-      files: attachments.flatMap(({ image }) => image ? [{ type: "file" as const, mediaType: image.mediaType, data: image.data }] : []),
+      files: inlineImages(attachments),
     },
     partial: stored.partial,
     historyOptions: model.historyOptions,
   });
   const instructions = harnessSystemPrompt({ toolNames: Object.keys(tools), family: model.family, rules: workspace.rules });
+  const services = yield* Effect.context<AgentConvex>();
+  const waiting = waitingSteers(session, options).pipe(
+    Effect.catch((error) => Effect.as(Effect.logWarning("Could not read the messages sent during the turn", error), [])),
+    Effect.provide(services),
+  );
   return {
     session,
-    start: (stopAt) => startAgentLoop({ model, instructions, conversation, context, tools, partial: stored.partial, stopAt, describeError: displayAgentError }),
+    start: (stopAt, claim) => startAgentLoop({
+      model,
+      instructions,
+      conversation,
+      context,
+      tools,
+      partial: stored.partial,
+      steering: { waiting, claim },
+      stopAt,
+      describeError: displayAgentError,
+    }),
     saveDrive,
     spent,
     partial: stored.partial,
@@ -577,13 +614,25 @@ const finishedRun = (options: AgentTaskOptions, completedAt: number) => ({
 const runTurn = Effect.fn("runAgentTurn")(function* (options: AgentTaskOptions, prepared: PreparedTurn, stopAt: number) {
   const convex = yield* AgentConvex;
   const stream = yield* AgentUIStream;
-  const turn = yield* prepared.start(stopAt);
+  const saveReply = replySaves();
+  const oneSave = yield* Semaphore.make(1);
+  const write = (
+    parts: UIMessage["parts"],
+    metadata: unknown,
+    extra: { metrics?: ReturnType<typeof turnRunMetrics>; text?: string; claims?: string[] } = {},
+  ) => saveReply(parts, (slice) => convex.action(api.messages.patchAssistantFromAgent, { ...grantArgs(options), ...slice, metadata, ...extra }));
+  const save = (...args: Parameters<typeof write>) => write(...args).pipe(oneSave.withPermits(1), Effect.uninterruptible);
+  const claimSteers: Steering["claim"] = ({ ids, parts, usage, record }) => tokenTotals(prepared, usage).pipe(
+    Effect.flatMap((usage) => write(parts, { usage, run: { startedAt: options.startedAt } }, { claims: [...ids] })),
+    Effect.map((result) => result.status === "saved"),
+    Effect.catchTag("PersistenceGrantInvalid", () => Effect.succeed(false)),
+    Effect.catch((error) => Effect.as(Effect.logWarning("Could not confirm that a message sent during the turn was saved", error), true)),
+    Effect.tap((claimed) => claimed ? record : Effect.void),
+    oneSave.withPermits(1),
+  );
+  const turn = yield* prepared.start(stopAt, claimSteers);
   const { recorder } = turn;
   const tokens = Effect.flatMap(turn.usage, (usage) => tokenTotals(prepared, usage));
-  const saveReply = replySaves();
-  const save = (parts: UIMessage["parts"], metadata: unknown, extra: { metrics?: ReturnType<typeof turnRunMetrics>; text?: string } = {}) =>
-    saveReply(parts, (slice) => convex.action(api.messages.patchAssistantFromAgent, { ...grantArgs(options), ...slice, metadata, ...extra }))
-      .pipe(Effect.uninterruptible);
 
   let saved: string | undefined;
   const saveProgress = Effect.gen(function* () {

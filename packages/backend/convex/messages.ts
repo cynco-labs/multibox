@@ -8,6 +8,7 @@ import { COMPACTION_PART, stripClientProviderMetadata } from "@kael/shared/assis
 import { deferMachineToolContent, machineToolContent } from "@kael/shared/deferred-tool-content";
 import { modelCostTotals } from "@kael/shared/assistant-message-metadata";
 import { searchableText } from "@kael/shared/message-text";
+import { isSteerPart, STEER_PART, steerPrompt } from "@kael/shared/steer";
 import { firstUserMessageForTitle } from "@kael/shared/thread-title";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
@@ -43,7 +44,7 @@ import {
 } from "./lib/functions";
 import { isGitLeaseActive } from "./lib/gitWorkflow";
 import { indexedText, indexMessageText } from "./lib/messageTexts";
-import { queuedPromptById } from "./lib/promptQueue";
+import { canClaimSteers, queuedPromptById, takeDeliveredSteers } from "./lib/promptQueue";
 import { partsSharedWithForks } from "./lib/threadFork";
 import { requireThreadMachineAvailable } from "./lib/threadMachine";
 import { findAutopilot, resetAutomaticTurns, saveAutopilot } from "./lib/threadPullRequests";
@@ -128,7 +129,7 @@ export const getOwnedR2UrlsInternal = internalQuery({
 function collectR2FilePartKeys(partsList: ReadonlyArray<UIMessage["parts"]>) {
   const keys = new Set<string>();
   for (const parts of partsList) {
-    for (const part of parts) {
+    for (const part of parts.flatMap((part): UIMessage["parts"] => isSteerPart(part) ? [...part.data.files] : [part])) {
       if (part.type !== "file") continue;
       const key = uploadedImageKey(part);
       if (key) keys.add(key);
@@ -138,12 +139,12 @@ function collectR2FilePartKeys(partsList: ReadonlyArray<UIMessage["parts"]>) {
 }
 
 function applyR2FilePartUrls(parts: UIMessage["parts"], urls: ReadonlyMap<string, string>): UIMessage["parts"] {
-  return parts.map((part) => {
-    if (part.type !== "file") return part;
-    const key = uploadedImageKey(part);
+  const signed = <P extends UIMessage["parts"][number]>(part: P): P => {
+    const key = part.type === "file" ? uploadedImageKey(part) : null;
     const url = key ? urls.get(key) : undefined;
     return url ? { ...part, url } : part;
-  });
+  };
+  return parts.map((part) => isSteerPart(part) ? { ...part, data: { ...part.data, files: part.data.files.map(signed) } } : signed(part));
 }
 
 const refreshR2FilePartUrls = (authorId: string, parts: UIMessage["parts"]) =>
@@ -166,7 +167,10 @@ const loadOwnedR2Urls = Effect.fnUntraced(function* (authorId: string, partsList
   return new Map(urls.map(({ key, url }) => [key, url]));
 });
 
-const refreshR2FilePartUrlsFromAction = Effect.fnUntraced(function* (authorId: string, parts: UIMessage["parts"]) {
+export const refreshR2FilePartUrlsFromAction = Effect.fnUntraced(function* (
+  authorId: string,
+  parts: UIMessage["parts"],
+): Effect.fn.Return<UIMessage["parts"], ConvexFailure, ActionContext> {
   return applyR2FilePartUrls(parts, yield* loadOwnedR2Urls(authorId, [parts]));
 });
 
@@ -402,12 +406,13 @@ export const listThreadForAgentInternal = internalQuery({
 function spokenParts(parts: UIMessage["parts"]): UIMessage["parts"] {
   return parts.flatMap((part): UIMessage["parts"] => {
     if (part.type === "text" || part.type === "file") return [stripClientProviderMetadata(part)];
+    if (isSteerPart(part)) return [{ type: "text", text: `[The user sent this while the agent was working] ${steerPrompt(part.data)}` }];
     return isToolUIPart(part) ? [{ type: part.type, toolCallId: part.toolCallId, state: part.state } as UIMessage["parts"][number]] : [];
   });
 }
 
 function replayParts(parts: UIMessage["parts"]): UIMessage["parts"] {
-  return parts.filter((part) => part.type === "text" || part.type === "file" || part.type === "step-start" || part.type === COMPACTION_PART);
+  return parts.filter((part) => part.type === "text" || part.type === "file" || part.type === "step-start" || part.type === COMPACTION_PART || part.type === STEER_PART);
 }
 
 const MAX_REPLAYED_CHARS = 4_000_000;
@@ -793,6 +798,8 @@ export const patchAssistantInternal = internalMutation({
     metadata: v.optional(v.any()),
     metrics: v.optional(v.array(agentRunMetricValidator)),
     text: v.optional(v.string()),
+    delivered: v.optional(v.array(v.string())),
+    claims: v.optional(v.array(v.string())),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = args.agentPersistenceTokenHash
@@ -818,6 +825,10 @@ export const patchAssistantInternal = internalMutation({
     if (args.base.length > 0 && (assistant.partsPieces ?? []).join() !== args.base.join()) {
       return { status: "conflict" as const };
     }
+    if (args.claims && !(yield* canClaimSteers(thread, args.assistantMessageId, args.claims))) {
+      return { status: "withdrawn" as const };
+    }
+    if (args.delivered) yield* takeDeliveredSteers(thread, args.delivered);
 
     const pieces = args.piece ? [...args.base, args.piece] : args.base;
     const stored = {
@@ -859,12 +870,14 @@ type PatchAssistantPartsArgs = {
   metadata?: unknown;
   metrics?: AgentRunMetric[];
   text?: string;
+  claims?: string[];
   agentPersistenceTokenHash?: string;
 };
 
 type PatchAssistantResult =
   | { status: "saved"; pieces: string[]; removedKeys: string[] }
-  | { status: "conflict" };
+  | { status: "conflict" }
+  | { status: "withdrawn" };
 
 const deleteAssistantPartsBlobBestEffort = (key: string) =>
   R2Storage.use((storage) => storage.delete(key)).pipe(
@@ -887,7 +900,9 @@ const persistAssistantParts = Effect.fn("persistAssistantParts")(function* (
   args: PatchAssistantPartsArgs,
 ): Effect.fn.Return<AssistantSaveResult, R2Error | ConvexFailure, R2Storage | ActionContext> {
   const owner = { authorId, threadId: args.threadId, messageId: args.assistantMessageId };
-  const plan = planAssistantSave(args.parts as UIMessage["parts"], args.pieces.length > 0);
+  const parts = args.parts as UIMessage["parts"];
+  const plan = planAssistantSave(parts, args.pieces.length > 0);
+  const delivered = parts.flatMap((part) => isSteerPart(part) ? [part.data.id] : []);
   const stored = yield* Effect.all({
     piece: plan.piece ? storeAssistantPiece(owner, plan.piece) : Effect.succeed(undefined),
     open: plan.open ? storeAssistantPiece(owner, plan.open) : Effect.succeed(undefined),
@@ -909,9 +924,11 @@ const persistAssistantParts = Effect.fn("persistAssistantParts")(function* (
     agentPersistenceTokenHash: args.agentPersistenceTokenHash,
     metrics: args.metrics,
     text: args.text,
+    claims: args.claims,
+    ...(delivered.length > 0 ? { delivered } : {}),
   }).pipe(Effect.tapError(() => discardFresh));
 
-  if (result.status === "conflict") {
+  if (result.status !== "saved") {
     yield* discardFresh;
     return result;
   }
@@ -929,6 +946,7 @@ export const patchAssistantFromAgent = action({
     metadata: v.optional(v.any()),
     metrics: v.optional(v.array(agentRunMetricValidator)),
     text: v.optional(v.string()),
+    claims: v.optional(v.array(v.string())),
   },
   handler: (ctx, args): Promise<AssistantSaveResult> => runDefaultAction(ctx, Effect.gen(function* () {
     const tokenHash = yield* hashAgentPersistenceToken(args.persistenceToken);

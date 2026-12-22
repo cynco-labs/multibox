@@ -1,6 +1,7 @@
 import { mergePersistedAssistantParts } from "@kael/shared/assistant-parts";
 import { isRetryableStatus } from "@kael/shared/retryable-status";
 import type { RunStreamError } from "@kael/shared/run-stream";
+import { isSteerPart, splitAtSteers } from "@kael/shared/steer";
 import type { UIMessage } from "ai";
 
 export type ThreadDisplayMessage = {
@@ -59,6 +60,13 @@ export function reconcileThreadMessages({
   };
 
   return next;
+}
+
+export function withSteersInPlace(messages: ThreadDisplayMessage[]): ThreadDisplayMessage[] {
+  return messages.flatMap((message): ThreadDisplayMessage[] => message.role === "assistant" && message.parts.some(isSteerPart)
+    ? splitAtSteers(message.messageId, message.parts).map(({ id, role, parts }) =>
+        id === message.messageId ? { ...message, parts } : { messageId: id, role, parts })
+    : [message]);
 }
 
 export function shouldReconnectAfterStreamError(error: RunStreamError) {

@@ -1,7 +1,7 @@
 import { api } from "@kael/backend/convex/_generated/api";
 import { queuedPromptPreview } from "@kael/shared/queued-prompt";
 import type { FunctionReturnType } from "convex/server";
-import { ArrowUp, ListEnd, Pencil, X, type LucideIcon } from "lucide-react-native";
+import { ArrowUp, CornerDownRight, ListEnd, Pencil, X, type LucideIcon } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useAppTheme } from "../../hooks/useAppTheme";
@@ -31,8 +31,14 @@ function QueueButton({ label, icon: Icon, disabled, onPress }: {
   );
 }
 
-export function QueuedMessages({ prompts, held, handingOff, disabled, onSendNow, onEdit, onDiscard }: {
+function waitingLabel({ steer }: QueuedPrompt, running: boolean) {
+  if (!steer || !running) return "Queued";
+  return steer === "next_step" ? "At the next step" : "When the turn ends";
+}
+
+export function QueuedMessages({ prompts, running, held, handingOff, disabled, onSendNow, onEdit, onDiscard }: {
   prompts: QueuedPrompt[];
+  running: boolean;
   held: boolean;
   handingOff: boolean;
   disabled: boolean;
@@ -53,20 +59,23 @@ export function QueuedMessages({ prompts, held, handingOff, disabled, onSendNow,
     >
       {notice ? <Text style={[styles.notice, { color: theme.danger }]}>{notice}</Text> : null}
       <ScrollView keyboardShouldPersistTaps="always" style={styles.list}>
-        {prompts.map((prompt) => (
-          <View key={prompt.promptId} style={styles.row}>
-            <ListEnd color={theme.faint} size={15} />
-            <Text numberOfLines={1} style={[styles.preview, { color: theme.ink }]}>{queuedPromptPreview(prompt)}</Text>
-            <Text style={[styles.status, { color: prompt.error ? theme.danger : theme.muted }]}>
-              {prompt.error ? "Couldn't send" : prompt.promptId === nextId ? "Sending…" : "Queued"}
-            </Text>
-            <View style={styles.actions}>
-              <QueueButton disabled={disabled} icon={ArrowUp} label="Send queued message now" onPress={() => onSendNow(prompt)} />
-              <QueueButton disabled={disabled} icon={Pencil} label="Edit queued message" onPress={() => onEdit(prompt)} />
-              <QueueButton disabled={disabled} icon={X} label="Discard queued message" onPress={() => onDiscard(prompt)} />
+        {prompts.map((prompt) => {
+          const Icon = prompt.steer === "next_step" && running ? CornerDownRight : ListEnd;
+          return (
+            <View key={prompt.promptId} style={styles.row}>
+              <Icon color={theme.faint} size={15} />
+              <Text numberOfLines={1} style={[styles.preview, { color: theme.ink }]}>{queuedPromptPreview(prompt)}</Text>
+              <Text style={[styles.status, { color: prompt.error ? theme.danger : theme.muted }]}>
+                {prompt.error ? "Couldn't send" : prompt.promptId === nextId ? "Sending…" : waitingLabel(prompt, running)}
+              </Text>
+              <View style={styles.actions}>
+                <QueueButton disabled={disabled} icon={ArrowUp} label="Send queued message now" onPress={() => onSendNow(prompt)} />
+                <QueueButton disabled={disabled} icon={Pencil} label="Edit queued message" onPress={() => onEdit(prompt)} />
+                <QueueButton disabled={disabled} icon={X} label="Discard queued message" onPress={() => onDiscard(prompt)} />
+              </View>
             </View>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
     </View>
   );

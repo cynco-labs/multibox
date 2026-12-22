@@ -18,6 +18,7 @@ export function composerEnterAction(
 }
 
 const ENTER_LEADS = {
+  steer: "Steer the agent",
   queue: "Queue a follow-up",
   interrupt: "Interrupt with a follow-up",
   newline: "Write a follow-up",

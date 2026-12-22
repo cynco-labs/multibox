@@ -1,7 +1,7 @@
 export { buildConversation, replayChunks, resumableParts, type Conversation, type TurnRequest } from "./harness/conversation";
 export { contextLimit, historyTranscript } from "./harness/compaction";
 export type { HarnessModel, LoopUsage, ProviderOptions, ReasoningLevel } from "./harness/model";
-export { startAgentLoop, type AgentTurn, type LoopEnd, type LoopError } from "./harness/loop";
+export { startAgentLoop, type AgentTurn, type LoopEnd, type LoopError, type SteerMessage, type Steering } from "./harness/loop";
 export { startCliTurn, type CliTurnError, type CliTurnOptions } from "./harness/cli/turn";
 export type { ModelEndpoint } from "./harness/cli/definitions";
 export { cliRelease, installCli } from "./harness/cli/process";

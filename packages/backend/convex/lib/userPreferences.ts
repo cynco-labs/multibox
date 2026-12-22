@@ -4,8 +4,8 @@ import { v, type Infer } from "convex/values";
 import { sandboxBackendValidator } from "./sandboxBackends";
 
 const sidebarPageValidator = v.union(v.literal("pulls"), v.literal("drive"));
-const enterBehaviorValidator = v.union(v.literal("queue"), v.literal("interrupt"), v.literal("newline"));
-const sendBehaviorValidator = v.union(v.literal("queue"), v.literal("interrupt"));
+const enterBehaviorValidator = v.union(v.literal("steer"), v.literal("queue"), v.literal("interrupt"), v.literal("newline"));
+const sendBehaviorValidator = v.union(v.literal("steer"), v.literal("queue"), v.literal("interrupt"));
 const sandboxRetentionDaysValidator = v.union(v.literal(7), v.literal(14), v.literal(30));
 const commitStyleValidator = v.union(v.literal("repository"), v.literal("conventional"), v.literal("custom"));
 const branchNamingValidator = v.union(v.literal("static"), v.literal("semantic"), v.literal("custom"));
@@ -59,7 +59,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   sidebarPages: ["pulls"],
   sidebarPagesAtTop: false,
   scrollMessagesToTop: true,
-  enterBehavior: "queue",
+  enterBehavior: "steer",
   modEnterBehavior: "interrupt",
   altEnterBehavior: "queue",
   sandboxRetentionDays: 30,

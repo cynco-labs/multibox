@@ -1,13 +1,13 @@
 import { it } from "@effect/vitest";
 import { APICallError, jsonSchema, readUIMessageStream, tool, type UIMessage, type UIMessageChunk } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
-import { Deferred, Duration, Effect, Stream } from "effect";
+import { Deferred, Duration, Effect, Fiber, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, vi } from "vite-plus/test";
 
 import { memorySession, promptText, scriptedModel } from "../test/model";
-import { buildConversation, type Compaction } from "./conversation";
-import { startAgentLoop, type AgentLoopOptions, type AgentTurn } from "./loop";
+import { buildConversation, conversationMessages, type Compaction } from "./conversation";
+import { startAgentLoop, type AgentLoopOptions, type AgentTurn, type SteerClaim, type SteerMessage } from "./loop";
 import { FirstRetryDelay } from "./model-error";
 import { machineTools } from "./tools";
 
@@ -225,6 +225,120 @@ describe("startAgentLoop", () => {
 
     expect(aborted).toBe(true);
     expect(turn.recorder.parts.at(-1)).toMatchObject({ type: "tool-slow", state: "input-available" });
+  }));
+});
+
+describe("steering", () => {
+  const message = (id: string, text: string): SteerMessage => ({ data: { id, text, files: [] } });
+
+  function inbox(...arrivals: SteerMessage[][]) {
+    const claims: SteerClaim[] = [];
+    const waiting = new Map<string, SteerMessage>();
+    let boundary = 0;
+    return {
+      claims,
+      waiting,
+      steering: {
+        waiting: Effect.sync(() => {
+          for (const arrived of arrivals[boundary] ?? []) waiting.set(arrived.data.id, arrived);
+          boundary += 1;
+          return [...waiting.values()];
+        }),
+        claim: (claim: SteerClaim) => Effect.suspend(() => {
+          claims.push(claim);
+          return claim.ids.every((id) => waiting.delete(id)) ? Effect.as(claim.record, true) : Effect.succeed(false);
+        }),
+      },
+    };
+  }
+
+  it.live("delivers a message at the next step without stopping the turn, and only adds to what it already sent", () => Effect.gen(function* () {
+    const box = inbox([], [message("s1", "Use tabs instead")], [], []);
+    const model = scriptedModel(echo("call-1", "one"), echo("call-2", "two"), { text: "Done with tabs." });
+    const turn = yield* start({ model: { model }, tools: yield* tools, steering: box.steering });
+
+    expect(yield* turn.end).toEqual({ status: "finished", reply: "Done with tabs." });
+    expect(types(turn)).toEqual(["step-start", "tool-bash", "data-steer", "step-start", "tool-bash", "step-start", "text"]);
+    expect(promptText(model, 0)).not.toContain("Use tabs instead");
+    expect(promptText(model, 2)!.split("Use tabs instead")).toHaveLength(2);
+    const prompts = model.doStreamCalls.map((call) => JSON.stringify(call.prompt));
+    expect(model.doStreamCalls[1]!.prompt.at(-1)).toMatchObject({ role: "user", content: [{ type: "text", text: "Use tabs instead" }] });
+    prompts.slice(1).forEach((prompt, index) => expect(prompt.startsWith(prompts[index]!.slice(0, -1))).toBe(true));
+    expect(box.claims).toHaveLength(1);
+    expect(box.claims[0]).toMatchObject({ ids: ["s1"], usage: { modelCalls: 1 } });
+    expect(box.claims[0]!.parts.map((part) => part.type)).toEqual(["step-start", "tool-bash", "data-steer"]);
+  }));
+
+  it.live("goes on when a message arrives as the model ends its turn, and replies to that message", () => Effect.gen(function* () {
+    const box = inbox([], [message("s1", "Also add a test")]);
+    const model = scriptedModel({ text: "Fixed." }, { text: "Added the test." });
+    const turn = yield* start({ model: { model }, steering: box.steering });
+
+    expect(yield* turn.end).toEqual({ status: "finished", reply: "Added the test." });
+    expect(types(turn)).toEqual(["step-start", "text", "data-steer", "step-start", "text"]);
+    expect(model.doStreamCalls[1]!.prompt.slice(-2).map(({ role }) => role)).toEqual(["assistant", "user"]);
+  }));
+
+  it.live("shows the model a message that arrived before its first step, with its image", () => Effect.gen(function* () {
+    const image = { type: "file" as const, mediaType: "image/png", data: new Uint8Array(8) };
+    const box = inbox([{ ...message("s1", "Match this"), files: [image] }]);
+    const model = scriptedModel({ text: "Done." });
+    yield* (yield* start({ model: { model }, steering: box.steering })).end;
+    expect(promptText(model, 0)).toContain("Match this");
+    expect(promptText(model, 0)).toContain("image/png");
+  }));
+
+  it.live("leaves out a message the user took back before the claim, and one it already has", () => Effect.gen(function* () {
+    const partial = [{ type: "step-start" as const }, { type: "data-steer" as const, data: message("old", "Old").data }];
+    const model = scriptedModel({ text: "Done." });
+    const claimed: string[][] = [];
+    const turn = yield* start({
+      model: { model },
+      partial,
+      conversation: buildConversation({ history: [], request: { text: "Go" }, partial }),
+      steering: {
+        waiting: Effect.succeed([message("old", "Old"), message("gone", "Taken back")]),
+        claim: ({ ids }) => Effect.sync(() => void claimed.push([...ids])).pipe(Effect.as(false)),
+      },
+    });
+
+    expect(yield* turn.end).toEqual({ status: "finished", reply: "Done." });
+    expect(claimed).toEqual([["gone"], ["gone"]]);
+    expect(promptText(model, 0)).not.toContain("Taken back");
+    expect(promptText(model, 0)!.split("Old")).toHaveLength(2);
+  }));
+
+  it.live("records a claimed message even when the turn is stopped during the claim", () => Effect.gen(function* () {
+    const claiming = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const turn = yield* start({
+      model: { model: scriptedModel({ text: "never asked" }) },
+      steering: {
+        waiting: Effect.succeed([message("s1", "Use tabs")]),
+        claim: ({ record }) => Deferred.succeed(claiming, undefined).pipe(Effect.andThen(Deferred.await(release)), Effect.andThen(record), Effect.as(true)),
+      },
+    });
+    yield* Deferred.await(claiming);
+    const stopping = yield* Effect.forkChild(turn.stop);
+    yield* Effect.sleep(10);
+    yield* Deferred.succeed(release, undefined);
+    yield* Fiber.join(stopping);
+    expect(types(turn)).toEqual(["data-steer"]);
+  }));
+
+  it.live("keeps the message and the steps after it through a summary the next worker rebuilds from", () => Effect.gen(function* () {
+    const big = "x".repeat(90_000);
+    const box = inbox([], [], [message("s1", "Use tabs instead")]);
+    const model = scriptedModel(echo("call-1", big), echo("call-2", "two", 190_000), { text: "The summary." }, { text: "Done." });
+    const turn = yield* start({ model: { model }, tools: yield* tools, steering: box.steering });
+    yield* turn.end;
+
+    expect(promptText(model, 3)).toContain("Use tabs instead");
+    const parts = turn.recorder.parts;
+    const atSummary = parts.slice(0, parts.findIndex((part) => part.type === "data-compaction") + 1);
+    const rebuilt = conversationMessages(buildConversation({ history: [], request: { text: "Go" }, partial: atSummary }));
+    expect(rebuilt.map((sent) => sent.role)).toEqual([...model.doStreamCalls[3]!.prompt.slice(1).map(({ role }) => role), "user"]);
+    expect(JSON.stringify(rebuilt).split("Use tabs instead")).toHaveLength(2);
   }));
 });
 

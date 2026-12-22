@@ -24,6 +24,8 @@ export function replySaves() {
     Effect.tap((result) => Effect.sync(() => {
       if (result.status === "saved") {
         stored = { pieces: result.pieces, prefix: encoded.slice(0, base.prefix.length + result.flushed) };
+      } else if (result.status === "withdrawn") {
+        stored = base;
       }
     })),
   );

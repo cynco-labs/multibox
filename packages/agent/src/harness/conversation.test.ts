@@ -1,7 +1,7 @@
 import type { UIMessage, UIMessageChunk } from "ai";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildConversation, conversationMessages, INTERRUPTED_TOOL_CALL, replayChunks, RESUME_NOTE, resumableParts, type Part } from "./conversation";
+import { buildConversation, conversationMessages, INTERRUPTED_TOOL_CALL, replayChunks, replaySuffix, RESUME_NOTE, resumableParts, type Part } from "./conversation";
 import { TurnRecorder } from "./record";
 
 const said = (id: string, role: "user" | "assistant", ...parts: Part[]): UIMessage => ({ id, role, parts });
@@ -10,6 +10,8 @@ const bash = (id: string, command: string, output: object = { ok: true, text: `o
   ({ type: "tool-bash", toolCallId: id, state: "output-available", input: { command }, output }) as Part;
 const step = (...parts: Part[]): Part[] => [{ type: "step-start" }, ...parts];
 const summary = (data: object): Part => ({ type: "data-compaction", data: { summary: "Fixed sum().", readFiles: [], modifiedFiles: ["sum.js"], tokensBefore: 1, kept: 0, ...data } }) as Part;
+
+const steer = (id: string, value: string, prompt?: string) => ({ type: "data-steer", data: { id, text: value, files: [], ...(prompt ? { prompt } : {}) } }) as Part;
 
 const messages = (history: UIMessage[], partial: Part[] = [], context?: string) =>
   conversationMessages(buildConversation({ preamble: "The workspace.", history, request: { text: "Now add a test", context }, partial }));
@@ -95,6 +97,25 @@ describe("buildConversation", () => {
     expect(messages([], [...step(bash("c1", "ls")), summary({ kept: 1 })], "Today is Monday.")[1]!.content).toContain("Today is Monday.");
   });
 
+  it("puts a steer message between the steps it arrived between, worded as the model first got it", () => {
+    const reply = said("a1", "assistant", ...step(bash("c1", "ls")), steer("s1", "Match this", "Match this\n\nAttached files: /tmp/a.png"), ...step(text("Matched.")));
+    const sent = messages([said("u1", "user", text("Fix the bug")), reply]);
+    expect(sent.map(({ role }) => role)).toEqual(["user", "user", "assistant", "tool", "user", "assistant", "user"]);
+    expect(sent[4]).toEqual({ role: "user", content: "Match this\n\nAttached files: /tmp/a.png" });
+  });
+
+  it("counts a steer message as one of the entries a summary kept", () => {
+    const reply = [...step(bash("c1", "ls")), ...step(bash("c2", "pwd")), steer("s1", "Use tabs"), ...step(bash("c3", "id")), summary({ kept: 2 }), ...step(text("Done."))];
+    const sent = JSON.stringify(messages([said("a1", "assistant", ...reply)]));
+    expect(sent).toContain("Use tabs");
+    expect(sent).toContain("c3");
+    expect(sent).not.toContain("c2");
+    const suffix = replaySuffix(Infinity, "assistant", reply);
+    expect(suffix.needed).toBe(0);
+    expect(suffix.parts[0]).toEqual(steer("s1", "Use tabs"));
+    expect(messages([said("a1", "assistant", ...suffix.parts)])).toEqual(messages([said("a1", "assistant", ...reply)]));
+  });
+
   it("ignores a summary in a shape it does not know", () => {
     const sent = JSON.stringify(messages([said("a1", "assistant", text("Before."), { type: "data-compaction", data: { summary: "old" } } as Part, text("After."))]));
     expect(sent).toContain("Before.");
@@ -126,6 +147,13 @@ describe("resuming a turn on a new worker", () => {
     ];
     expect(record(replayChunks(saved))).toEqual(saved);
     expect(replayChunks([])).toEqual([]);
+  });
+
+  it("gives the new worker a steer message where the old one received it, and replays it to the stream", () => {
+    const saved = [...step(bash("c1", "ls")), steer("s1", "Use tabs")];
+    const parts = resumableParts(saved);
+    expect(record(replayChunks(parts))).toEqual(saved);
+    expect(messages([], parts).slice(-2)).toEqual([{ role: "user", content: "Use tabs" }, { role: "user", content: RESUME_NOTE }]);
   });
 
   it("replays a call whose input the model got wrong as the same failed call", () => {

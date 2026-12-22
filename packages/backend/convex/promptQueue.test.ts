@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vite-plus/test";
 vi.mock("./lib/rateLimits", () => import("./lib/rateLimits.test-helper"));
 
 import { fakeDb, handlerOf } from "./lib/fakeDb.test-helper";
-import { createTurn } from "./messages";
-import { enqueue, list, markFailed, moveToFront, next, remove, wakeTarget } from "./promptQueue";
+import { createTurn, patchAssistantInternal, replayWithinBudget } from "./messages";
+import { enqueue, list, markFailed, moveToFront, next, remove, waitingSteersInternal, wakeTarget } from "./promptQueue";
 import { markRunFinished, markRunStarted, recordAgentRunIssue, removeInternal, stopActiveTurn } from "./threads";
 
 const running = { status: "running", runId: "run-1", assistantMessageId: "assistant-1", startedAt: 1 };
@@ -24,7 +24,7 @@ function context(fields: Record<string, unknown> = {}, seed: Record<string, Arra
   return { ctx, rows, scheduled, thread: () => rows("threads")[0]! };
 }
 
-const prompt = (promptId: string, extra: { first?: boolean } = {}) =>
+const prompt = (promptId: string, extra: { first?: boolean; steer?: boolean } = {}) =>
   ({ threadId: "t1", promptId, text: `Do ${promptId}`, files: [], contexts: [], ...extra });
 
 const queuedIds = async (ctx: unknown) =>
@@ -148,5 +148,95 @@ describe("prompt queue", () => {
     await finish(ctx);
     await handlerOf(removeInternal)(ctx, { authorId: "owner", threadId: "t1" } as never);
     expect(rows("queuedPrompts")).toEqual([]);
+  });
+});
+
+describe("steering a running turn", () => {
+  const grant = { threadId: "t1", assistantMessageId: "assistant-1" };
+  const reply = { ...grant, messageId: "assistant-1", projectId: "p1", authorId: "owner", role: "assistant", parts: [], agentPersistenceTokenHash: "hash", createdAt: 1, updatedAt: 1 };
+  const during = (fields: Record<string, unknown> = {}) => context(fields, { messages: [reply] });
+  const part = (id: string) => ({ type: "data-steer", data: { id, text: `Do ${id}`, files: [] } });
+  const waiting = async (ctx: unknown) =>
+    (await handlerOf(waitingSteersInternal)(ctx, { ...grant, tokenHash: "hash" }) as { steers: Array<{ promptId: string }> }).steers.map((row) => row.promptId);
+  const save = (ctx: unknown, ids: string[], claims?: string[]) => handlerOf(patchAssistantInternal)(ctx, {
+    ...grant, authorId: "owner", agentPersistenceTokenHash: "hash", base: [], parts: ids.map(part),
+    ...(ids.length > 0 ? { delivered: ids } : {}), ...(claims ? { claims } : {}),
+  });
+
+  it("gives a claimed message to the reply and takes it off the queue in one step, once", async () => {
+    const { ctx, rows } = during();
+    await handlerOf(enqueue)(ctx, prompt("later"));
+    await handlerOf(enqueue)(ctx, prompt("s1", { steer: true }));
+    expect(await waiting(ctx)).toEqual(["s1"]);
+
+    expect(await save(ctx, ["s1"], ["s1"])).toMatchObject({ status: "saved" });
+    expect(rows("messages")[0]).toMatchObject({ parts: [part("s1")] });
+    expect(await queuedIds(ctx)).toEqual(["later"]);
+    expect(rows("messageTexts")).toMatchObject([{ messageId: "s1", text: "Do s1" }]);
+
+    expect(await save(ctx, ["s1"], ["s1"])).toEqual({ status: "withdrawn" });
+    expect(await save(ctx, ["s1"])).toMatchObject({ status: "saved" });
+    expect(await handlerOf(enqueue)(ctx, prompt("s1", { steer: true }))).toBe(true);
+    expect(await queuedIds(ctx)).toEqual(["later"]);
+    await finish(ctx);
+    await expect(turn(ctx, "s1", { fromQueue: true })).rejects.toThrow(/QUEUED_PROMPT_GONE/);
+  });
+
+  it("claims nothing when one of the messages was taken back", async () => {
+    const { ctx, rows } = during();
+    for (const id of ["s1", "s2"]) await handlerOf(enqueue)(ctx, prompt(id, { steer: true }));
+    await handlerOf(remove)(ctx, { threadId: "t1", promptId: "s1" });
+    expect(await save(ctx, ["s1", "s2"], ["s1", "s2"])).toEqual({ status: "withdrawn" });
+    expect(rows("messages")[0]).toMatchObject({ parts: [] });
+    expect(await queuedIds(ctx)).toEqual(["s2"]);
+  });
+
+  it("sends a message the agent did not pick up as the next turn", async () => {
+    const { ctx } = during();
+    await handlerOf(enqueue)(ctx, prompt("s1", { steer: true }));
+    await finish(ctx);
+    expect(await waiting(ctx)).toEqual([]);
+    expect(await save(ctx, ["s1"], ["s1"])).toEqual({ status: "withdrawn" });
+    expect(await handlerOf(next)(ctx, { threadId: "t1" })).toMatchObject({ promptId: "s1" });
+    expect(await turn(ctx, "s1", { fromQueue: true })).toBe("reply-s1");
+  });
+
+  it("gives nothing to a turn the user stopped", async () => {
+    const { ctx } = during({ run: { ...running, stopped: true } });
+    await handlerOf(enqueue)(ctx, prompt("s1", { steer: true }));
+    expect(await waiting(ctx)).toEqual([]);
+    expect(await save(ctx, ["s1"], ["s1"])).toEqual({ status: "withdrawn" });
+  });
+
+  it("refuses a worker without the turn's grant", async () => {
+    const { ctx } = during();
+    await expect(handlerOf(waitingSteersInternal)(ctx, { ...grant, tokenHash: "forged" })).rejects.toThrow();
+  });
+
+  it("says that a command-line agent gets the message only when the turn ends", async () => {
+    const reaches = async (fields: Record<string, unknown>) => {
+      const { ctx } = during(fields);
+      await handlerOf(enqueue)(ctx, prompt("s1", { steer: true }));
+      return (await handlerOf(list)(ctx, { threadId: "t1" }) as Array<{ steer?: string }>)[0]?.steer;
+    };
+    expect(await reaches({})).toBe("next_step");
+    expect(await reaches({ agentProvider: "anthropic", agentHarness: "claude-code" })).toBe("turn_end");
+    expect(await reaches({ agentProvider: "amp" })).toBe("turn_end");
+    expect(await reaches({ agentProvider: "anthropic", agentHarness: "claude-code", parentThreadId: "main" })).toBe("next_step");
+  });
+
+  it("counts as hearing from the user, so automatic turns start over", async () => {
+    const spent = { enabled: true, automaticTurns: 4, needsUser: "limit", handledWakeKeys: [] };
+    const { ctx, rows, thread } = during({ autopilot: spent, subagentReportTurns: 3, morePullRequests: { number: 8, total: 1, open: 1, needsUser: true } });
+    await ctx.db.insert("threadPullRequests", { threadId: "t1", authorId: "owner", pullRequestKey: "acme/app#8", number: 8, state: "open", autopilot: spent });
+    await handlerOf(enqueue)(ctx, prompt("s1", { steer: true }));
+    await save(ctx, ["s1"], ["s1"]);
+    expect(rows("threadPullRequests")[0]).toMatchObject({ autopilot: { automaticTurns: 0, needsUser: undefined } });
+    expect(thread()).toMatchObject({ autopilot: { automaticTurns: 0, needsUser: undefined }, subagentReportTurns: 0 });
+  });
+
+  it("stays in the history when a long reply is cut down to what was said", () => {
+    const parts = [part("s1"), { type: "dynamic-tool", toolName: "bash", toolCallId: "c", state: "output-available", input: {}, output: "x".repeat(500) }] as Parameters<typeof replayWithinBudget>[1];
+    expect(replayWithinBudget(100, parts)[1]).toEqual([part("s1")]);
   });
 });

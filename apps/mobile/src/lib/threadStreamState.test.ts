@@ -5,6 +5,7 @@ import {
   reconcileThreadMessages,
   shouldReconnectAfterStreamError,
   type ThreadDisplayMessage,
+  withSteersInPlace,
 } from "./threadStreamState";
 
 const user = (messageId: string): ThreadDisplayMessage => ({
@@ -60,6 +61,19 @@ describe("reconcileThreadMessages", () => {
     });
 
     expect(result[0]?.parts).toBe(persistedAssistant.parts);
+  });
+});
+
+describe("withSteersInPlace", () => {
+  it("shows a message sent during the turn between the two parts of the reply", () => {
+    const text = (value: string) => ({ type: "text" as const, text: value });
+    const reply = { ...assistant([text("Looking."), { type: "data-steer", data: { id: "s1", text: "Use tabs", files: [] } }, text("Done.")]), metadata: { saved: true } };
+    const shown = withSteersInPlace([user("user-1"), reply]);
+    expect(shown.map(({ role, parts }) => [role, parts])).toEqual([
+      ["user", user("user-1").parts], ["assistant", [text("Looking.")]], ["user", [text("Use tabs")]], ["assistant", [text("Done.")]],
+    ]);
+    expect(shown.at(-1)).toMatchObject({ messageId: reply.messageId, metadata: { saved: true } });
+    expect(new Set(shown.map(({ messageId }) => messageId)).size).toBe(4);
   });
 });
 

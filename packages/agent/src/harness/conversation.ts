@@ -1,6 +1,7 @@
 import { COMPACTION_PART, hasFinalToolState } from "@kael/shared/assistant-parts";
 import { isMachineToolOutput } from "@kael/shared/deferred-tool-content";
 import { PATCH_TOOL } from "@kael/shared/patch";
+import { isSteerPart, STEER_PART, steerPrompt, type SteerData } from "@kael/shared/steer";
 import { getToolName, isToolUIPart, type JSONValue, type ModelMessage, type UIMessage, type UIMessageChunk } from "ai";
 import { Option, Predicate, Schema } from "effect";
 
@@ -11,7 +12,7 @@ type ToolPart = Extract<Part, { toolCallId: string }>;
 type AssistantContent = Exclude<Extract<ModelMessage, { role: "assistant" }>["content"], string>;
 type ToolContent = Extract<ModelMessage, { role: "tool" }>["content"];
 type ToolOutput = Extract<ToolContent[number], { type: "tool-result" }>["output"];
-type UserContent = Exclude<Extract<ModelMessage, { role: "user" }>["content"], string>;
+export type UserContent = Exclude<Extract<ModelMessage, { role: "user" }>["content"], string>;
 
 export type Entry =
   | { readonly kind: "user"; readonly text: string; readonly messages: readonly ModelMessage[] }
@@ -111,6 +112,11 @@ function userEntry(parts: Part[]): Entry[] {
   return text ? [{ kind: "user", text, messages: [{ role: "user", content: text }] }] : [];
 }
 
+export function steerEntry(steer: SteerData, files: UserContent = []): Entry {
+  const text = steerPrompt(steer);
+  return { kind: "user", text, messages: [{ role: "user", content: files.length > 0 ? [{ type: "text", text }, ...files] : text }] };
+}
+
 export function replaySuffix(needed: number, role: UIMessage["role"], parts: Part[]) {
   if (role === "user" && Number.isFinite(needed)) return { needed: needed - userEntry(parts).length, parts };
   if (role !== "assistant") return { needed, parts };
@@ -119,8 +125,10 @@ export function replaySuffix(needed: number, role: UIMessage["role"], parts: Par
   for (let i = end - 1; i >= -1; i--) {
     const part = parts[i];
     const summary = part?.type === COMPACTION_PART ? compactionOf(part) : undefined;
-    if (part && part.type !== "step-start" && !summary) continue;
+    const steer = part !== undefined && isSteerPart(part);
+    if (part && part.type !== "step-start" && !summary && !steer) continue;
     if (Number.isFinite(needed) && stepMessages(parts.slice(i + 1, end)).length > 0) needed--;
+    if (Number.isFinite(needed) && steer && needed > 0) needed--;
     if (summary) needed = Math.min(needed, summary.kept);
     if (needed === 0) return { needed, parts: parts.slice(Math.max(i, 0)) };
     end = i;
@@ -159,10 +167,13 @@ export function buildConversation(options: {
     };
     for (const part of parts) {
       const compacted = compactionOf(part);
-      if (part.type === "step-start" || compacted) close();
+      const steer = isSteerPart(part) ? part.data : undefined;
+      if (part.type === "step-start" || compacted || steer) close();
       if (compacted) {
         compaction = compacted;
         entries = lastEntries(entries, compacted.kept);
+      } else if (steer) {
+        entries.push(steerEntry(steer));
       } else {
         step.push(part);
       }
@@ -253,8 +264,12 @@ export function replayChunks(parts: readonly Part[]): UIMessageChunk[] {
         { type: `${part.type}-delta`, id, delta: part.text },
         { type: `${part.type}-end`, id, ...metadata },
       );
-    } else if (part.type === COMPACTION_PART) {
-      chunks.push({ type: COMPACTION_PART, data: (part as { data: unknown }).data });
+    } else if (part.type === COMPACTION_PART || part.type === STEER_PART) {
+      if (stepOpen && part.type === STEER_PART) {
+        chunks.push({ type: "finish-step" });
+        stepOpen = false;
+      }
+      chunks.push({ type: part.type, data: (part as { data: unknown }).data });
     } else if (isToolUIPart(part) && hasFinalToolState(part)) {
       const dynamic = part.type === "dynamic-tool";
       const call = { toolCallId: part.toolCallId, ...(dynamic ? { dynamic } : {}) };
