@@ -16,7 +16,7 @@ export const checkAgentTurn = query({
 });
 
 export const consumeRoute = mutation({
-  args: { name: v.union(v.literal("githubApi"), v.literal("harnessConnect")) },
+  args: { name: v.union(v.literal("githubApi"), v.literal("harnessConnect"), v.literal("mcpServer")) },
   returns: v.null(),
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     yield* consumeRateLimit(args.name, yield* currentUserId);

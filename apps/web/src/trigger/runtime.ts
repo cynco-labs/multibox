@@ -4,6 +4,7 @@ import { Layer, Logger, ManagedRuntime } from "effect";
 
 import { appMemoMap, ServiceClientsLayer } from "#/lib/runtime-layers";
 import { AgentConvex } from "#/trigger/convex";
+import { WorkerMcpHttpLayer } from "#/trigger/mcp-http";
 import { AgentUIStream } from "#/trigger/streams";
 
 function triggerLog(level: string, text: string, attributes: Record<string, unknown>) {
@@ -31,7 +32,7 @@ const TriggerLogger = Logger.layer([
   }),
 ]);
 
-export const WorkerLayer = Layer.mergeAll(AgentLayer, AgentConvex.layer, AgentUIStream.layer, TriggerLogger).pipe(
+export const WorkerLayer = Layer.mergeAll(AgentLayer, AgentConvex.layer, AgentUIStream.layer, WorkerMcpHttpLayer, TriggerLogger).pipe(
   Layer.provideMerge(ServiceClientsLayer),
 );
 

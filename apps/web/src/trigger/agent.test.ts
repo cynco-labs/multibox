@@ -77,7 +77,10 @@ vi.mock("#/lib/sandbox-github-signin-server", async () => {
 import { Sandboxes, type SandboxSession } from "@kael/agent/sandbox";
 import { memorySession, promptText, scriptedModel } from "@kael/agent/testing";
 
-import { fakeWorkOSLayer } from "#/lib/workos-vault-store.fake";
+import { McpHttp } from "#/lib/mcp-http-server";
+import { fakeMcpServer, fakeNetwork } from "#/lib/mcp-network.fake";
+import { addMcpServer } from "#/lib/mcp-store-server";
+import { fakeWorkOSLayer, resetFakeVault } from "#/lib/workos-vault-store.fake";
 import { AgentConvex, AgentConvexError, PersistenceGrantInvalid, withAgentSandboxes } from "#/trigger/convex";
 import { AgentStreamError, AgentUIStream } from "#/trigger/streams";
 
@@ -273,7 +276,7 @@ interface Steers {
 const saved: AssistantSaveResult = { status: "saved", pieces: [], flushed: 0 };
 const noSteers: Steers = { waiting: () => [], save: () => saved };
 
-function turnServices(session: SandboxSession, rows: unknown[], overrides: Record<string, unknown> = {}, steers: Steers = noSteers) {
+function turnServices(session: SandboxSession, rows: unknown[], overrides: Record<string, unknown> = {}, steers: Steers = noSteers, network = fakeNetwork({})) {
   const services = runServices((name, args) => {
     if (name === "drive:agentMount") return Effect.fail(new AgentConvexError({ message: "no Drive in this test" }));
     if (name === "messages:listThreadFromAgent") return Effect.succeed(name in overrides ? overrides[name] : { supportsLiveToolContent: true, threadId: "thread-1", title: "Widget", older: false, messages: rows });
@@ -282,7 +285,7 @@ function turnServices(session: SandboxSession, rows: unknown[], overrides: Recor
     if (name === "messages:patchAssistantFromAgent") return Effect.sync(() => steers.save(args));
     return name in overrides ? Effect.succeed(overrides[name]) : settled()(name, {});
   });
-  const layer = Layer.mergeAll(services.layer, Layer.mock(Sandboxes)({ session: () => Effect.succeed(session) }), fakeWorkOSLayer);
+  const layer = Layer.mergeAll(services.layer, Layer.mock(Sandboxes)({ session: () => Effect.succeed(session) }), McpHttp.layerFrom(network.send), fakeWorkOSLayer);
   const saves = () => services.convexCalls.filter((call) => call.name === "messages:patchAssistantFromAgent").map((call) => call.args);
   const savedParts = () => (saves().at(-1)?.parts ?? []) as Array<{ type: string; state?: string }>;
   return { ...services, chunks: () => services.sent.map((chunk) => chunk.type), layer, saves, savedParts };
@@ -318,6 +321,7 @@ const earlier = [
 
 beforeEach(() => {
   triggered.length = 0;
+  resetFakeVault();
 });
 
 describe("streamAgentTurn", () => {
@@ -747,5 +751,48 @@ describe("streamAgentTurn", () => {
     const savedBash = services.savedParts().find((part) => part.type === "tool-bash") as { output?: { ok: boolean; text: string } } | undefined;
     expect(savedBash?.output).toEqual({ ok: true, text: longOutput });
     expect(promptText(model, 0)).toContain(JSON.stringify(longOutput).slice(1, -1));
+  }));
+
+  const addSearchServers = Effect.forEach(["Search", "Down"], (name) => addMcpServer("owner", {
+    name, url: `https://${name.toLowerCase()}.example.com/mcp`, auth: { kind: "none" },
+  })).pipe(Effect.provide(fakeWorkOSLayer));
+  const searchNetwork = () => fakeNetwork({
+    "search.example.com": fakeMcpServer({
+      tools: [{ name: "bash", description: "Search the wiki." }],
+      call: (name, input) => ({ content: [{ type: "text", text: `wiki answer to ${name} ${JSON.stringify(input)}` }] }),
+    }),
+  });
+
+  it.live("adds the user's MCP tools after the built-in ones and carries on without a server that is down", () => Effect.gen(function* () {
+    yield* addSearchServers;
+    const session = yield* Effect.promise(() => machine());
+    const model = scriptedModel({ tool: "mcp__search__bash", id: "call-1", input: { q: "release" } }, { text: "Found it." });
+    scripted.model = model;
+    const services = turnServices(session, earlier, {}, noSteers, searchNetwork());
+
+    yield* settleAgentRun(payload().options, run, streamAgentTurn(payload(), "run-1")).pipe(Effect.provide(services.layer));
+
+    const names = model.doStreamCalls[0]?.tools?.map((tool) => tool.name) ?? [];
+    expect(names).toContain("bash");
+    expect(names.at(-1)).toBe("mcp__search__bash");
+    expect(promptText(model, 0)).toContain("Down: Kael could not reach it.");
+    expect(promptText(model, 0)).toContain("run on outside servers the user connected");
+    expect(promptText(model, 1)).toContain("wiki answer to bash");
+    expect(services.convexCalls.at(-1)).toMatchObject({ args: { outcome: "succeeded" } });
+  }));
+
+  it.live("gives a subagent that shares its parent's machine no MCP tools", () => Effect.gen(function* () {
+    yield* addSearchServers;
+    const session = yield* Effect.promise(() => machine());
+    const model = scriptedModel({ text: "Read it." });
+    scripted.model = model;
+    const network = searchNetwork();
+    const turn = payload();
+    const shared = { ...turn, options: { ...turn.options, subagent: { path: "1", placement: "shared" as const } } };
+
+    yield* settleAgentRun(shared.options, run, streamAgentTurn(shared, "run-1")).pipe(Effect.provide(turnServices(session, earlier, {}, noSteers, network).layer));
+
+    expect(model.doStreamCalls[0]?.tools?.filter((tool) => tool.name.startsWith("mcp__"))).toEqual([]);
+    expect(network.requests).toEqual([]);
   }));
 });

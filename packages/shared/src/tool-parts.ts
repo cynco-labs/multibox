@@ -60,10 +60,17 @@ const TOOL_LABELS: Record<string, string> = {
   subagent_open_pr: "Open subagent pull request",
 } satisfies Partial<Record<AgentToolName, string>> & Record<CrewToolName | SubagentToolName, string>;
 
+export const MCP_TOOL_PREFIX = "mcp__";
+
+function mcpToolLabel(slug: string): string | undefined {
+  const [, server, ...tool] = slug.startsWith(MCP_TOOL_PREFIX) ? slug.split("__") : [];
+  return server && tool.length > 0 ? `${server}: ${tool.join("__")}` : undefined;
+}
+
 export function displayToolLabel(slug: string): string {
   if (slug === "thread_read") return "Read thread";
   if (!slug) return "Tool";
-  const label = TOOL_LABELS[slug];
+  const label = TOOL_LABELS[slug] ?? mcpToolLabel(slug);
   if (label) return label;
   return slug.charAt(0).toUpperCase() + slug.slice(1);
 }

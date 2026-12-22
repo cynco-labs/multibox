@@ -9,6 +9,7 @@ import { disconnectChatGPT, forgetChatGPTSignIn } from "#/lib/chatgpt-server";
 import { ConvexServer } from "#/lib/convex-server";
 import { disconnectGithubAppUser, forgetGithubAppUser } from "#/lib/github-app-user-server";
 import { forgetHarnessKeys } from "#/lib/harness-keys-server";
+import { forgetMcpServers } from "#/lib/mcp-store-server";
 import { projectRunTag } from "#/lib/trigger-agent-contract";
 import { TriggerRuns } from "#/lib/trigger-agent-run-server";
 import { WorkOSClient } from "#/lib/workos-client";
@@ -45,6 +46,7 @@ const forgetSecrets = (auth: WorkOSAuth) => Effect.all([
   forgetHarnessKeys(auth.user.id),
   forgetChatGPTSignIn(auth),
   forgetChatGPTDevice(auth),
+  forgetMcpServers(auth.user.id),
 ], { concurrency: "unbounded", discard: true });
 
 export const deleteAccount = Effect.fn("deleteAccount")(function* (auth: WorkOSAuth) {

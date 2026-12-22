@@ -19,6 +19,14 @@ describe("tool rows for the agent's own tools", () => {
   });
 });
 
+describe("tool rows for MCP tools", () => {
+  it("name the server and the tool", () => {
+    expect(displayToolLabel("mcp__linear__create_issue")).toBe("linear: create_issue");
+    expect(displayToolLabel("mcp__linear__a__b")).toBe("linear: a__b");
+    expect(displayToolLabel("mcp__")).toBe("Mcp__");
+  });
+});
+
 describe("tool output guards", () => {
   it("accepts a diff with a patch or new content and rejects malformed fields", () => {
     expect(isToolDiffPayload({ renderer: "pierre", patch: "", oldContent: null, status: "added" })).toBe(true);

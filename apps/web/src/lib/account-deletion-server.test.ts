@@ -14,6 +14,7 @@ import { ConvexCallError, ConvexServer } from "./convex-server";
 import { GithubApi, GithubConnectionError } from "./github-api";
 import { completeGithubAppUserAuthorization, GithubAppUserOAuth, startGithubAppUserAuthorization } from "./github-app-user-server";
 import { saveHarnessKey } from "./harness-keys-server";
+import { addMcpServer } from "./mcp-store-server";
 import { TriggerError, TriggerRuns } from "./trigger-agent-run-server";
 import { WorkOSClient } from "./workos-client";
 import { type WorkOSAuth, WorkOSSession } from "./workos-session";
@@ -98,6 +99,7 @@ const seedSecrets = Effect.gen(function* () {
   yield* completeGithubAppUserAuthorization(user, { code: "code-1", state, redirectUri: "https://multibox.test/cb" });
   yield* saveHarnessKey(user.id, "anthropic", "sk-ant-owner");
   yield* saveHarnessKey(otherUser, "anthropic", "sk-ant-other");
+  yield* addMcpServer(user.id, { name: "Linear", url: "https://mcp.linear.app/mcp", auth: { kind: "token", token: "lin-owner" } });
   yield* Effect.promise(async () => {
     for (const [scope, key] of [
       ["chatgpt-sign-in", transactionKey(auth)],
@@ -138,6 +140,7 @@ describe("deleting an account from the web server", () => {
         "workos deleteUser user-1",
       ]);
       assert.deepStrictEqual(ownerObjects(), []);
+      assert.isFalse([...vaultObjectsByName.values()].some(({ value }) => value.includes("lin-owner") || value.includes("mcp.linear.app")));
       assert.isTrue(vaultObjectsByName.has(vaultObjectName("harness-keys", otherUser)));
     }).pipe(Effect.provide(layer));
   });

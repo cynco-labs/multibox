@@ -15,6 +15,7 @@ export const RATE_LIMITS = {
   driveUpload: { kind: "token bucket", rate: 1_000, period: HOUR, capacity: 1_000 },
   githubApi: { kind: "token bucket", rate: 1_200, period: HOUR, capacity: 120 },
   harnessConnect: { kind: "token bucket", rate: 60, period: HOUR, capacity: 20 },
+  mcpServer: { kind: "token bucket", rate: 120, period: HOUR, capacity: 40 },
   githubWebhook: { kind: "token bucket", rate: 3_600, period: HOUR, capacity: 600 },
 } satisfies Record<string, RateLimitConfig>;
 
@@ -29,6 +30,7 @@ const ACTIVITIES: Record<RateLimitName, string> = {
   driveUpload: "Drive uploads",
   githubApi: "GitHub requests",
   harnessConnect: "model connection changes",
+  mcpServer: "MCP server changes and tests",
   githubWebhook: "GitHub webhook deliveries",
 };
 

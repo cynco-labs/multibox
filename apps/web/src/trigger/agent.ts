@@ -53,6 +53,7 @@ import { sanitizeStoppedAssistantParts, toUIMessage } from "#/lib/chat-messages"
 import { readHarnessKeys, requireHarnessKey } from "#/lib/harness-keys-server";
 import { turnRunMetrics } from "#/lib/harness-metrics";
 import { requestText, turnContext, workspacePreamble } from "#/lib/harness-prompt";
+import { type TurnMcpTools, turnMcpTools } from "#/lib/mcp-client-server";
 import { modelListing, type ModelPrice, stepCost } from "#/lib/model-price-server";
 import { signModelGrant } from "#/lib/model-proxy-grant";
 import { pilotBaseNote } from "#/lib/pilot-server";
@@ -454,7 +455,7 @@ const workspaceText = (options: AgentTaskOptions, machine: Parameters<typeof wor
 const addStepCost = (spent: Ref.Ref<number | undefined>, price: ModelPrice): NonNullable<HarnessModel["onUsage"]> => (usage) =>
   Ref.update(spent, (cost) => cost === undefined ? undefined : cost + stepCost(price, usage));
 
-const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTaskPayload, sandboxId: string, workspace: Workspace, selected: ResolvedModel) {
+const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTaskPayload, sandboxId: string, workspace: Workspace, selected: ResolvedModel, mcp: TurnMcpTools) {
   const { options } = payload;
   const { session, machine, stored, attachments, saveDrive } = workspace;
   const { price } = selected;
@@ -477,10 +478,11 @@ const prepareKaelTurn = Effect.fn("prepareKaelTurn")(function* (payload: AgentTa
       pilot: options.pilot?.role === "pilot" ? options.pilot : undefined,
       saveDrive,
     })),
+    ...mcp.tools,
   };
   const context = turnContext({
     sideThread: options.sideThread,
-    notes: workspace.notes,
+    notes: [...workspace.notes, mcp.note],
     machine,
     olderMessages: stored.older,
     today: workspace.today,
@@ -587,7 +589,7 @@ const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskP
   if (harness !== "kael") return yield* prepareCliTurn(options, harness, yield* workspace);
   const { provider } = options.model;
   if (!isModelProvider(provider)) return yield* new AgentTurnFailed({ message: "Kael's own agent cannot run this model. Choose another model." });
-  const [ready, selected] = yield* Effect.all([
+  const [ready, selected, mcp] = yield* Effect.all([
     workspace,
     userModel(options.userId, {
       provider,
@@ -596,8 +598,9 @@ const prepareTurn = Effect.fn("prepareAgentTurn")(function* (payload: AgentTaskP
       reasoningEffort: options.model.reasoningEffort,
       cacheKey: options.threadId,
     }),
+    options.subagent?.placement === "shared" ? Effect.succeed<TurnMcpTools>({ tools: {} }) : turnMcpTools(options.userId, options.projectId),
   ], { concurrency: "unbounded" });
-  return yield* prepareKaelTurn(payload, sandboxId, ready, selected);
+  return yield* prepareKaelTurn(payload, sandboxId, ready, selected, mcp);
 });
 
 const tokenTotals = Effect.fnUntraced(function* (prepared: PreparedTurn, usage: LoopUsage) {
