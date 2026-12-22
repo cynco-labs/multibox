@@ -6,6 +6,11 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      web_only:
+        description: Deploy only the web app. Use when nothing in Convex or the Trigger.dev tasks changed since their last deploy.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,11 +39,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Deploy Convex
+        if: ${{ !inputs.web_only }}
         run: pnpm --filter @kael/backend exec convex deploy --yes
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
 
       - name: Deploy Trigger.dev tasks
+        if: ${{ !inputs.web_only }}
         shell: bash
         run: |
           log="$RUNNER_TEMP/trigger-deploy.log"
@@ -50,7 +57,7 @@ jobs:
               sleep 900
             fi
           done
-          echo "::error::Trigger.dev's deploy limit did not clear. Rerun this job later: Convex is deployed, the tasks and the web app are not."
+          echo "::error::Trigger.dev's deploy limit did not clear. Convex is deployed, the tasks and the web app are not. Rerun this job later, or run the workflow with web_only if the tasks did not change."
           exit 1
         env:
           TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
