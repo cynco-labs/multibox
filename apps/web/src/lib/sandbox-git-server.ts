@@ -458,6 +458,28 @@ export const readPullRequestContext = Effect.fn("readPullRequestContext")(functi
   };
 });
 
+export const switchBranch = Effect.fn("switchBranch")(function* (repo: SandboxRepo, options: {
+  branch: string;
+  githubToken: Redacted.Redacted<string>;
+}) {
+  const { branch } = options;
+  const inspected = yield* inspectRepo(repo);
+  if (inspected.branch === branch) return;
+  if (inspected.hasChanges) {
+    return yield* new SandboxGitConflictError({ message: `Could not switch to ${branch}: ${inspected.branch || "the checkout"} has uncommitted changes.` });
+  }
+  const remote = `refs/remotes/origin/${branch}`;
+  yield* repo.withGitAuth(options.githubToken, (env) => repo.git(
+    `fetch --no-tags origin ${shellQuote(`+refs/heads/${branch}:${remote}`)}`,
+    { env },
+  ));
+  const local = yield* repo.git(`show-ref --verify --quiet ${shellQuote(`refs/heads/${branch}`)}`, { allowFailure: true });
+  yield* repo.git(local.exitCode === 0
+    ? `switch -q ${shellQuote(branch)}`
+    : `switch -q --track -c ${shellQuote(branch)} ${shellQuote(`origin/${branch}`)}`);
+  yield* repo.git(`merge -q --ff-only ${shellQuote(remote)}`, { allowFailure: true });
+});
+
 export const pullBranch = Effect.fn("pullBranch")(function* (repo: SandboxRepo, options: {
   branch: string;
   githubToken: Redacted.Redacted<string>;

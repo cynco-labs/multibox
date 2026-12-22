@@ -72,6 +72,7 @@ function ThreadSummary({
   onOpenPullRequest: () => void;
 }) {
   const details = useQuery(api.threads.get, { threadId: thread.threadId });
+  const more = useQuery(api.threadPullRequests.list, thread.morePullRequests ? { threadId: thread.threadId } : "skip");
   const { data: status } = useHarnessStatus(true);
   const provider = storedAgentProvider(thread.agentProvider);
   const modelId = details?.agentModel;
@@ -113,6 +114,15 @@ function ThreadSummary({
           onOpen={onOpenPullRequest}
         />
       ) : null}
+      {(more ?? []).map((pullRequest) => (
+        <ThreadPullRequest
+          key={pullRequest.number}
+          projectId={thread.projectId}
+          number={pullRequest.number}
+          known={{ title: pullRequest.title ?? pullRequest.branch, state: pullRequest.state, draft: false }}
+          onOpen={onOpenPullRequest}
+        />
+      ))}
     </>
   );
 }

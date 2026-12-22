@@ -72,7 +72,7 @@ describe("idle thread machine cleanup", () => {
 describe("merged thread machine cleanup", () => {
   const merged = {
     threadId: "thread-1", sandboxId: "machine-1", authorId: "owner-1", projectId: "project-1",
-    headSha: "abc", mergedAt: 1, retryUntil: 24 * 60 * 60_000,
+    headSha: "abc", mergedShas: ["abc", "older"], mergedAt: 1, retryUntil: 24 * 60 * 60_000,
   };
   const busy = new ClientError({ code: "THREAD_MACHINE_UNAVAILABLE" });
 
@@ -88,7 +88,7 @@ describe("merged thread machine cleanup", () => {
   it.effect("deletes the machine the pull request was merged from", () => Effect.gen(function* () {
     const { deleteMerged, retries } = yield* run({});
     expect(deleteMerged).toHaveBeenCalledExactlyOnceWith(
-      { authorId: "owner-1", projectId: "project-1", threadId: "thread-1" }, { sandboxId: "machine-1", headSha: "abc" });
+      { authorId: "owner-1", projectId: "project-1", threadId: "thread-1" }, { sandboxId: "machine-1", headShas: ["abc", "older"] });
     expect(retries).toBe(0);
   }));
 

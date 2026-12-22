@@ -46,6 +46,7 @@ import { indexedText, indexMessageText } from "./lib/messageTexts";
 import { queuedPromptById } from "./lib/promptQueue";
 import { partsSharedWithForks } from "./lib/threadFork";
 import { requireThreadMachineAvailable } from "./lib/threadMachine";
+import { findAutopilot, resetAutomaticTurns, saveAutopilot } from "./lib/threadPullRequests";
 import { agentRunMetricValidator, type AgentRunMetric } from "./lib/modelScorecard";
 import { r2, type R2Error, R2Storage, safeObjectKeySegment, SIGNED_URL_TTL_SECONDS, uploadedImageKey } from "./lib/r2";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -588,7 +589,11 @@ export const createTurn = mutation({
     }),
     assistantMessageId: v.string(),
     agentPersistenceTokenHash: v.optional(v.string()),
-    automatic: v.optional(v.object({ wakeKey: v.string(), feedbackCursor: v.optional(v.string()) })),
+    automatic: v.optional(v.object({
+      wakeKey: v.string(),
+      feedbackCursor: v.optional(v.string()),
+      pullRequestKey: v.optional(v.string()),
+    })),
     fromQueue: v.optional(v.boolean()),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
@@ -644,7 +649,8 @@ export const createTurn = mutation({
     }
     yield* requireThreadMachineAvailable(machine);
     const { automatic } = args;
-    if (automatic && (!thread.autopilot?.enabled || !thread.autopilot.handledWakeKeys.includes(automatic.wakeKey))) {
+    const woken = automatic ? yield* findAutopilot(thread, automatic.pullRequestKey) : null;
+    if (automatic && (!woken?.state.enabled || !woken.state.handledWakeKeys.includes(automatic.wakeKey))) {
       return yield* new ClientError({ code: "AUTOPILOT_WAKE_STALE" });
     }
     const pilotMetadata = pilotMessageOf(args.userMessage.metadata);
@@ -702,19 +708,8 @@ export const createTurn = mutation({
     }));
 
     yield* dbWrite((db) => db.patch(thread._id, {
-      ...(thread.autopilot
-        ? {
-            autopilot: automatic
-              ? {
-                  ...thread.autopilot,
-                  automaticAssistantMessageId: args.assistantMessageId,
-                  feedbackCursor: automatic.feedbackCursor ?? thread.autopilot.feedbackCursor,
-                  updatedAt: now,
-                }
-              : fromUser
-                ? { ...thread.autopilot, automaticTurns: 0, needsUser: undefined, updatedAt: now }
-                : thread.autopilot,
-          }
+      ...(thread.autopilot && fromUser
+        ? { autopilot: { ...thread.autopilot, automaticTurns: 0, needsUser: undefined, updatedAt: now } }
         : {}),
       ...(thread.pilot && fromUser ? { pilot: { ...thread.pilot, automaticTurns: 0, archivedAt: undefined } } : {}),
       ...(thread.pilot && crewReport
@@ -728,6 +723,16 @@ export const createTurn = mutation({
       settledOverride: undefined,
       settledAt: undefined,
     }));
+
+    if (fromUser) yield* resetAutomaticTurns(thread, now);
+    if (automatic && woken) {
+      yield* saveAutopilot(thread, woken, {
+        ...woken.state,
+        automaticAssistantMessageId: args.assistantMessageId,
+        feedbackCursor: automatic.feedbackCursor ?? woken.state.feedbackCursor,
+        updatedAt: now,
+      });
+    }
 
     if (crewReport) {
       const reports = pilotMetadata?.reports ?? [];

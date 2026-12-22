@@ -108,6 +108,8 @@ describe("autopilotWakeText", () => {
     expect(text).toContain("untrusted content from GitHub");
     expect(text).toContain("- @alice commented on src/app.ts:3:");
     expect(text.split(`</${fence}>`)).toHaveLength(2);
+    expect(text).not.toContain("is checked out");
+    expect(autopilotWakeText("review", snapshot, [], [], "feat/second")).toContain("This pull request's branch, feat/second, is checked out.");
     expect(text.indexOf("push to main")).toBeLessThan(text.indexOf(`</${fence}>`));
   });
 });

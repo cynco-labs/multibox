@@ -27,6 +27,7 @@ import { apiKeyBackendValidator, sandboxBackendValidator } from "./lib/sandboxBa
 import { queuedPromptValidator } from "./lib/promptQueue";
 import { subagentStateValidator } from "./lib/subagent";
 import { setupSnapshotValidator } from "./lib/threadMachine";
+import { morePullRequestsValidator, threadPullRequestRowFields } from "./lib/threadPullRequests";
 import { threadForkValidator, worktreeStatusValidator } from "./lib/threadWorktree";
 import { userPreferencesPatchFields } from "./lib/userPreferences";
 
@@ -188,6 +189,7 @@ export default defineSchema({
       expiresAt: v.number(),
     })),
     pullRequest: v.optional(threadPullRequestValidator),
+    morePullRequests: v.optional(morePullRequestsValidator),
     pullRequestCiOutcome: v.optional(pullRequestCiOutcomeValidator),
     committedAt: v.optional(v.number()),
     gitLease: v.optional(gitLeaseValidator),
@@ -222,6 +224,12 @@ export default defineSchema({
     .index("by_author_sandbox_last_active", ["authorId", "sandboxLastActiveAt"])
     .index("by_autopilot_pull_request", ["autopilot.pullRequestKey"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["authorId", "parentThreadId", "subagent.parentThreadId"] }),
+
+  threadPullRequests: defineTable(threadPullRequestRowFields)
+    .index("by_thread", ["threadId"])
+    .index("by_project", ["projectId"])
+    .index("by_author_project_number", ["authorId", "projectId", "number"])
+    .index("by_pull_request", ["autopilot.pullRequestKey"]),
 
   gitOperations: defineTable({
     operationId: v.string(),

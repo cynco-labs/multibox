@@ -14,13 +14,15 @@ export const authorizeAutopilotPullRequest = Effect.fn("autopilot.authorizePullR
   project: ProjectRecord,
   thread: Doc<"threads">,
   key: string,
+  branch?: string,
 ) {
-  const baseRepository = thread.pullRequest?.imported?.baseRepository ?? project.repoFullName;
+  const own = branch === undefined ? thread.pullRequest : undefined;
+  const baseRepository = own?.imported?.baseRepository ?? project.repoFullName;
   const { repository, number } = parsePullRequestKey(key);
   const [owner, repo, ...rest] = repository.split("/");
   const invalidBinding = () => new GithubConnectionError({ message: "The pull request does not match this thread's branch." });
   if (!owner || !repo || rest.length > 0 || !Number.isSafeInteger(number) || number < 1
-    || number !== thread.pullRequest?.number || key !== pullRequestKey(baseRepository, number)) {
+    || (branch === undefined && number !== own?.number) || key !== pullRequestKey(baseRepository, number)) {
     return yield* invalidBinding();
   }
 
@@ -31,8 +33,8 @@ export const authorizeAutopilotPullRequest = Effect.fn("autopilot.authorizePullR
   yield* github.requireWriteAccess(token, owner, repo, username);
 
   const detail = yield* github.pullRequestDetail(token, owner, repo, number);
-  const expectedRepository = thread.pullRequest.imported?.headRepository ?? project.repoFullName;
-  const expectedRef = thread.pullRequest.imported?.headBranch ?? thread.featureBranch
+  const expectedRepository = own?.imported?.headRepository ?? project.repoFullName;
+  const expectedRef = branch ?? own?.imported?.headBranch ?? thread.featureBranch
     ?? (yield* resolveThreadWorkspace(thread)).featureBranch;
   if (detail.headRef !== expectedRef || detail.headRepository?.toLowerCase() !== expectedRepository.toLowerCase()) {
     return yield* invalidBinding();

@@ -21,6 +21,7 @@ function seededContext() {
     ],
     uploadedImages: [{ authorId: "author-1", key: "image-1" }, { authorId: "author-1", key: "image-unrelated" }],
     recordingArtifacts: [{ ...owner, threadId: "thread-1", recordingId: "recording-1", r2Key: "video-1", status: "uploaded" }],
+    threadPullRequests: [{ ...owner, threadId: "thread-1", number: 8 }, { ...owner, threadId: "thread-2", number: 9 }],
     gitOperations: [
       { ...owner, threadId: "thread-1", operationId: "operation-1" },
       { ...owner, threadId: "thread-2", operationId: "operation-2" },
@@ -40,6 +41,7 @@ describe("removing a thread", () => {
     expect(rows("threads").map((thread) => thread.threadId)).toEqual(["thread-2"]);
     expect(rows("messages").map((message) => message.messageId)).toEqual(["user-2"]);
     expect(rows("gitOperations").map((operation) => operation.operationId)).toEqual(["operation-2"]);
+    expect(rows("threadPullRequests").map((pullRequest) => pullRequest.number)).toEqual([9]);
     expect(rows("recordingArtifacts")).toEqual([]);
     expect(rows("uploadedImages").map((image) => image.key)).toEqual(["image-1", "image-unrelated"]);
     expect(deletedObjects()).toEqual([
@@ -63,7 +65,7 @@ describe("removing a project", () => {
 
     await handlerOf(removeProject)(ctx, owner);
 
-    for (const table of ["projects", "threads", "messages", "gitOperations", "recordingArtifacts"]) {
+    for (const table of ["projects", "threads", "messages", "gitOperations", "recordingArtifacts", "threadPullRequests"]) {
       expect(rows(table)).toEqual([]);
     }
     expect(rows("uploadedImages").map((image) => image.key)).toEqual(["image-1", "image-unrelated"]);

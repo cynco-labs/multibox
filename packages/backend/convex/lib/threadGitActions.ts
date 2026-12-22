@@ -57,7 +57,10 @@ export function resolveThreadGitActions(status?: ThreadGitStatus | null): Thread
   }
 
   const pullRequest = status.pullRequest;
-  const hasPullRequest = Boolean(pullRequest?.url);
+  const finished = pullRequest?.state === "merged" || pullRequest?.state === "closed";
+  const workSincePullRequest = status.hasWorkingTreeChanges
+    || (pullRequest?.headSha !== undefined && status.localHeadSha !== undefined && pullRequest.headSha !== status.localHeadSha);
+  const hasPullRequest = Boolean(pullRequest?.url) && !(finished && workSincePullRequest);
   const ahead = status.aheadCount ?? 0;
   const behind = status.behindCount ?? 0;
   const aheadOfBase = status.aheadOfBaseCount ?? 0;
@@ -72,7 +75,7 @@ export function resolveThreadGitActions(status?: ThreadGitStatus | null): Thread
     : status.remoteError?.message || "The Git remote is currently unavailable.";
   const actions = allDisabled("This action is not available for the current Git state.");
 
-  actions.view_pr = hasPullRequest
+  actions.view_pr = pullRequest?.url
     ? enabled()
     : disabled("No pull request exists for this branch yet.");
 

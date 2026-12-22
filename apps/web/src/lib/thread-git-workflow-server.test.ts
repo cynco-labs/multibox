@@ -114,7 +114,8 @@ const workflowLayer = (convex: Layer.Layer<ConvexServer>, user: Option.Option<{ 
     Layer.mock(GithubAccount)({}),
   );
 
-const runAction = (action: "commit" | "create_pr") => runThreadGitWorkflow({
+const runAction = (action: "commit" | "create_pr", branch?: string) => runThreadGitWorkflow({
+  branch,
   request: new Request("http://multibox.test/api/project/project-1/thread/thread-1", { method: "POST" }),
   project,
   thread,
@@ -155,6 +156,29 @@ describe("runThreadGitWorkflow", () => {
       ]);
     }).pipe(Effect.provide(workflowLayer(convex.layer, Option.some({ email: "ada@example.com" }), sandboxOnBranch("main"))));
   });
+
+  const commitOn = (checkedOut: string, branch?: string) => {
+    const convex = fakeConvex({
+      "threads:beginGitOperation": () => ({ acquired: true, operation: { ...operation, phaseResults: [{ phase: "validate", status: "succeeded", startedAt: 1 }] } }),
+      "threads:startGitOperationPhase": () => null,
+      "threads:completeGitOperationPhase": () => null,
+      "threads:failGitOperation": () => null,
+      "threads:markChangesCommitted": () => null,
+      "threads:completeGitOperation": () => null,
+      "threads:releaseGitOperationLease": () => null,
+      "threads:getGitOperation": () => operation,
+    });
+    return Effect.gen(function* () {
+      yield* runAction("commit", branch);
+      return convex.calls.find(({ name }) => name === "threads:markChangesCommitted")?.args.branch;
+    }).pipe(Effect.provide(workflowLayer(convex.layer, Option.some({ email: "ada@example.com" }), sandboxOnBranch(checkedOut))));
+  };
+
+  it.effect("works on the branch that is checked out, and refuses when autopilot expects a different one", () => Effect.gen(function* () {
+    assert.strictEqual(yield* commitOn("feat/second"), "feat/second");
+    assert.strictEqual(yield* commitOn("feat/second", "feat/second"), "feat/second");
+    assert.strictEqual(yield* commitOn("feat/second", "multibox/fix-widget"), undefined);
+  }));
 
   it.effect("refuses to open a pull request for a user who cannot push, before any write token exists", () => {
     const convex = fakeConvex({

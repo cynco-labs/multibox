@@ -86,7 +86,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
   resolve(thread: ThreadKey): Effect.Effect<ThreadWorkspaceResult, WorkspaceError, ActionContext>;
   terminalDirectory(thread: ThreadKey): Effect.Effect<string, WorkspaceError, ActionContext>;
   cleanup(thread: ThreadKey): Effect.Effect<{ removed: boolean; branchPreserved: boolean }, WorkspaceError, ActionContext>;
-  deleteMerged(thread: ThreadKey, merged: { sandboxId: string; headSha: string }): Effect.Effect<void, WorkspaceError, ActionContext>;
+  deleteMerged(thread: ThreadKey, merged: { sandboxId: string; headShas: readonly string[] }): Effect.Effect<void, WorkspaceError, ActionContext>;
 }>()("@kael/backend/ThreadWorkspaces") {
   static readonly layer: Layer.Layer<ThreadWorkspaces, never, Sandboxes | SandboxEnvironmentUpdates> =
     Layer.effect(ThreadWorkspaces, Effect.gen(function* () {
@@ -229,7 +229,7 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
     const deleteMachine = Effect.fnUntraced(function* (
       key: ThreadKey,
       { project, thread }: { project: Doc<"projects">; thread: Doc<"threads"> },
-      mergedSha?: string,
+      mergedShas?: readonly string[],
     ) {
       const target = thread.sandboxId ? { sandboxId: thread.sandboxId } : undefined;
       const claim = { threadId: key.threadId, sandboxId: thread.sandboxId, attemptId: crypto.randomUUID() };
@@ -245,8 +245,8 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
             const session = yield* connect(target);
             const status = sandboxCommandText(yield* runGit(session, `git -C ${repository} status --porcelain`));
             if (!assessWorktreeCleanup(status).canRemoveWorktree) return true;
-            const commits = mergedSha
-              ? `HEAD --branches --glob='refs/stas[h]' --not --remotes --ignore-missing ${shellQuote(mergedSha)}`
+            const commits = mergedShas
+              ? `HEAD --branches --glob='refs/stas[h]' --not --remotes --ignore-missing ${mergedShas.map(shellQuote).join(" ")}`
               : "HEAD --not --remotes";
             const unpushed = yield* runGit(session, `git -C ${repository} rev-list --count ${commits}`);
             return sandboxCommandText(unpushed) !== "0";
@@ -273,12 +273,12 @@ export class ThreadWorkspaces extends Context.Service<ThreadWorkspaces, {
 
     const deleteMerged = Effect.fn("ThreadWorkspaces.deleteMerged")(function* (
       key: ThreadKey,
-      { sandboxId, headSha }: { sandboxId: string; headSha: string },
+      { sandboxId, headShas }: { sandboxId: string; headShas: readonly string[] },
     ) {
       const context = yield* worktreeContext(key);
       const { thread } = context;
       if (!hasOwnMachine(thread) || thread.sandboxId !== sandboxId || thread.worktreeStatus !== "ready") return;
-      const attemptId = yield* deleteMachine(key, context, headSha);
+      const attemptId = yield* deleteMachine(key, context, headShas);
       yield* runMutation(internal.threads.markThreadMachineDeletedInternal, { threadId: key.threadId, sandboxId, attemptId });
     });
 

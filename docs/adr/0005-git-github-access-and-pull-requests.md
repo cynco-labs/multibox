@@ -21,3 +21,7 @@
 - Autopilot wakes only on feedback from the PR author or accounts GitHub marks `OWNER`, `MEMBER`, or `COLLABORATOR`, and never from bots, so strangers cannot start paid turns (`apps/web/src/lib/autopilot-wake.ts`).
 - Autopilot caps automatic turns per PR in addition to the per-head cap, because every published turn moves the head (`packages/backend/convex/lib/autopilot.ts`).
 - The review agent posts `COMMENT` reviews only and never approves or requests changes on behalf of a human.
+- `thread.pullRequest` and `thread.autopilot` describe the PR on the thread's own branch. PRs on its other branches live in `threadPullRequests`, each with its own autopilot state, so existing data and older mobile clients keep working (`packages/backend/convex/lib/threadPullRequests.ts`).
+- PRs opened with `gh` are found after each turn from the machine's push reflog, so checking out someone else's branch never claims its PR (`apps/web/src/lib/pushed-pull-requests-server.ts`).
+- Before autopilot wakes a thread that has several PRs, it checks out the woken PR's branch. Uncommitted work on another branch stops the wake, so it never lands in the wrong PR.
+- A merged PR deletes the thread machine only when none of the thread's other PRs is open.

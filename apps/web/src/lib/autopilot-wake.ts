@@ -89,10 +89,14 @@ export function autopilotWakeText(
   snapshot: PullRequestSnapshot,
   feedback: readonly FeedbackItem[],
   reviewFindings: readonly ReviewFinding[] = [],
+  branch?: string,
 ) {
   const { number, headSha, baseRef } = snapshot.detail;
   const head = headSha.slice(0, 7);
-  const footer = "Kael commits and pushes your changes when this turn ends.";
+  const footer = [
+    ...(branch ? [`This pull request's branch, ${branch}, is checked out. Stay on it: this thread has other pull requests on other branches.`] : []),
+    "Kael commits and pushes your changes when this turn ends.",
+  ].join(" ");
   if (kind === "conflict") {
     return [
       `Kael autopilot: PR #${number} has merge conflicts with ${baseRef} (head ${head}).`,

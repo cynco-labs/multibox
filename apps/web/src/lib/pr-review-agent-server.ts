@@ -105,12 +105,14 @@ const reviewOnce = Effect.fn("pullRequestReview.run")(function* (request: PullRe
   const convex = yield* ConvexServer;
   const github = yield* GithubApi;
   const thread = yield* convex.query(api.threads.get, { threadId: request.threadId });
-  if (thread?.autopilot?.pullRequestKey !== request.pullRequestKey || !isCurrentReviewClaim(thread.autopilot, request)) return undefined;
+  const { threadId, pullRequestKey } = request;
+  const claimed = yield* convex.query(api.threadPullRequests.get, { threadId, pullRequestKey });
+  if (!thread || !claimed || !isCurrentReviewClaim(claimed.autopilot, request)) return undefined;
   const project = yield* convex.query(api.projects.get, { projectId: thread.projectId });
   if (!project) return "failed" as const;
 
   const target = parsePullRequestKey(request.pullRequestKey);
-  const { detail, owner, repo, token } = yield* authorizeAutopilotPullRequest(project, thread, request.pullRequestKey);
+  const { detail, owner, repo, token } = yield* authorizeAutopilotPullRequest(project, thread, pullRequestKey, claimed.branch);
   if (detail.state !== "open" || detail.headSha !== request.headSha) return undefined;
   const files = yield* github.pullRequestFiles(token, owner, repo, target.number, request.headSha);
   const diff = buildPullRequestDiff(files, detail.changedFiles);
@@ -131,13 +133,15 @@ const reviewOnce = Effect.fn("pullRequestReview.run")(function* (request: PullRe
   if (Option.isNone(parsed)) return "failed" as const;
   const outcome = pullRequestReviewOutcome(parsed.value, files, request.headSha);
   const latest = yield* convex.query(api.threads.get, { threadId: thread.threadId });
-  if (latest?.autopilot?.pullRequestKey !== request.pullRequestKey || !isCurrentReviewClaim(latest.autopilot, request)) return undefined;
-  const verified = yield* authorizeAutopilotPullRequest(project, latest, request.pullRequestKey);
+  const stillClaimed = yield* convex.query(api.threadPullRequests.get, { threadId, pullRequestKey });
+  if (!latest || !stillClaimed || !isCurrentReviewClaim(stillClaimed.autopilot, request)) return undefined;
+  const verified = yield* authorizeAutopilotPullRequest(project, latest, pullRequestKey, stillClaimed.branch);
   if (verified.detail.state !== "open" || verified.detail.headSha !== request.headSha) return undefined;
   const reviewToken = yield* GithubApp.use((app) => app.pullRequestReviewToken(target.repository));
   yield* postPullRequestReview(reviewToken, owner, repo, target.number, outcome);
   const recorded = yield* convex.mutation(api.autopilot.recordReview, {
-    threadId: thread.threadId,
+    threadId,
+    pullRequestKey,
     headSha: request.headSha,
     claimedAt: request.claimedAt,
     status: outcome.status,
@@ -155,6 +159,7 @@ export const runPullRequestReview = Effect.fn("runPullRequestReview")(function* 
   if (result === "failed") {
     const recorded = yield* ConvexServer.use((convex) => convex.mutation(api.autopilot.recordReview, {
       threadId: request.threadId,
+      pullRequestKey: request.pullRequestKey,
       headSha: request.headSha,
       claimedAt: request.claimedAt,
       status: "failed",

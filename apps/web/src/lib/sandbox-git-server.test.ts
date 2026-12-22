@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { vi } from "vite-plus/test";
 
@@ -16,7 +18,7 @@ import {
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted } from "effect";
 
-import { commitStagedChanges, openSandboxRepo, pushBranchIfNeeded, renameBranch } from "./sandbox-git-server";
+import { commitStagedChanges, openSandboxRepo, pushBranchIfNeeded, renameBranch, switchBranch } from "./sandbox-git-server";
 
 const worktree = "/home/.multibox/worktrees/multibox/thread-1";
 
@@ -130,6 +132,60 @@ describe("branch naming", () => {
       assert.deepStrictEqual(yield* rename(["multibox/Align-UI-With-Theme"]), { branch: "multibox/align-ui-with-theme-2" });
     }).pipe(Effect.provide(sandbox.layer()));
   });
+});
+
+describe("switching branches", () => {
+  const withClone = <A, E>(use: (git: (...args: string[]) => string, root: string) => Effect.Effect<A, E, Sandboxes>) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => mkdtempSync(join(tmpdir(), "switch-branch-"))),
+      (root) => {
+        const work = join(root, "work");
+        const run = (cwd: string, args: string[]) => {
+          const result = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+          if (result.status !== 0) throw new Error(result.stderr);
+          return result.stdout.trim();
+        };
+        const seed = join(root, "seed");
+        run(root, ["init", "-q", "--bare", "-b", "main", "origin.git"]);
+        run(root, ["clone", "-q", "origin.git", "seed"]);
+        run(seed, ["commit", "-q", "--allow-empty", "-m", "base"]);
+        run(seed, ["push", "-q", "origin", "HEAD:main", "HEAD:refs/heads/first"]);
+        run(root, ["clone", "-q", "origin.git", "work"]);
+        run(work, ["switch", "-q", "first"]);
+        run(seed, ["commit", "-q", "--allow-empty", "-m", "second"]);
+        run(seed, ["push", "-q", "origin", "HEAD:refs/heads/feat/second"]);
+        const sandbox = fakeSandbox((command) => {
+          if (!command.startsWith("git ")) return {};
+          const result = spawnSync("bash", ["-c", command], { cwd: work, encoding: "utf8" });
+          return { exitCode: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+        });
+        return use((...args) => run(work, args), root).pipe(Effect.provide(sandbox.layer()));
+      },
+      (root) => Effect.sync(() => rmSync(root, { recursive: true, force: true })),
+    );
+  const switchTo = (branch: string) =>
+    Effect.flatMap(openWorktree, (repo) => switchBranch(repo, { branch, githubToken: Redacted.make("token") }));
+
+  it.effect("fetches a branch it has never seen, goes back, and fast-forwards a stale local copy", () => withClone((git, root) => Effect.gen(function* () {
+    yield* switchTo("feat/second");
+    assert.strictEqual(git("branch", "--show-current"), "feat/second");
+    assert.strictEqual(git("log", "-1", "--format=%s"), "second");
+    yield* switchTo("first");
+    assert.strictEqual(git("branch", "--show-current"), "first");
+    const seed = join(root, "seed");
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "third"], { cwd: seed });
+    spawnSync("git", ["push", "-q", "origin", "HEAD:refs/heads/feat/second"], { cwd: seed });
+    yield* switchTo("feat/second");
+    assert.strictEqual(git("log", "-1", "--format=%s"), "third");
+  })));
+
+  it.effect("leaves the checkout alone when it holds uncommitted work", () => withClone((git, root) => Effect.gen(function* () {
+    writeFileSync(join(root, "work", "draft.txt"), "draft");
+    const error = yield* Effect.flip(switchTo("feat/second"));
+    assert.include(error.message, "first has uncommitted changes");
+    assert.strictEqual(git("branch", "--show-current"), "first");
+    assert.include(git("status", "--porcelain"), "draft.txt");
+  })));
 });
 
 describe("push", () => {

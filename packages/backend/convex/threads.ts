@@ -37,6 +37,14 @@ import { forkSourceMachine, forkThread } from "./lib/threadFork";
 import { threadListRow } from "./lib/threadListRow";
 import { pilotDrive, deleteDriveData } from "./lib/drive";
 import { boundedError, ClientError } from "./lib/errors";
+import {
+  hasOpenPullRequest,
+  isOwnBranch,
+  linkPullRequest,
+  markPullRequestMerged,
+  morePullRequestsOf,
+  otherAutopilots,
+} from "./lib/threadPullRequests";
 import { currentIdentity, currentUserId, dbRead, dbWrite, runMutationHandler, runQueryHandler, withMutationCtx } from "./lib/functions";
 import { matchingMessages } from "./lib/messageTexts";
 import { insertNewThread } from "./lib/newThread";
@@ -115,8 +123,17 @@ export const create = mutation({
   })),
 });
 
+const threadsWithMorePullRequest = Effect.fnUntraced(function* (authorId: string, projectId: string, number: number) {
+  const rows = yield* dbRead((db) => db
+    .query("threadPullRequests")
+    .withIndex("by_author_project_number", (q) => q.eq("authorId", authorId).eq("projectId", projectId).eq("number", number))
+    .collect());
+  const threads = yield* Effect.forEach(rows, ({ threadId }) => findOwnedThread(threadId, authorId), { concurrency: "unbounded" });
+  return threads.filter((thread) => thread !== null);
+});
+
 const threadsOnPullRequest = Effect.fnUntraced(function* (authorId: string, projectId: string, number: number) {
-  const [directMatches, discoveredMatches] = yield* Effect.all([
+  const [directMatches, discoveredMatches, moreMatches] = yield* Effect.all([
     dbRead((db) => db
       .query("threads")
       .withIndex("by_author_project_pull_request", (q) =>
@@ -129,11 +146,13 @@ const threadsOnPullRequest = Effect.fnUntraced(function* (authorId: string, proj
         q.eq("authorId", authorId).eq("projectId", projectId).eq("gitStatus.pullRequest.number", number),
       )
       .collect()),
+    threadsWithMorePullRequest(authorId, projectId, number),
   ], { concurrency: "unbounded" });
   return [
     ...directMatches,
     ...discoveredMatches.filter((thread) => thread.pullRequest === undefined),
-  ];
+    ...moreMatches,
+  ].filter((thread, index, all) => all.findIndex(({ _id }) => _id === thread._id) === index);
 });
 
 const hasMessages = Effect.fnUntraced(function* (threadId: string) {
@@ -283,7 +302,8 @@ export const createFromGithubPullRequest = mutation({
       .withIndex("by_author_project_pull_request", (q) =>
         q.eq("authorId", authorId).eq("projectId", args.projectId).eq("pullRequest.number", args.pullRequest.number),
       )
-      .first());
+      .first())
+      ?? (yield* threadsWithMorePullRequest(authorId, args.projectId, args.pullRequest.number))[0];
     if (existing) return { threadId: existing.threadId, reused: true };
     yield* consumeRateLimit("threadCreate", authorId);
 
@@ -695,10 +715,15 @@ export const deleteMergedPullRequestMachines = mutation({
     const threads = (yield* Effect.forEach(projects, (project) =>
       threadsOnPullRequest(project.authorId, project.projectId, number), { concurrency: "unbounded" })).flat();
     const retryUntil = (yield* Clock.currentTimeMillis) + MERGED_MACHINE_RETRY_MS;
-    for (const { authorId, projectId, threadId, sandboxId, ...thread } of threads) {
-      if (!sandboxId || !hasOwnMachine(thread)) continue;
+    for (const matched of threads) {
+      yield* markPullRequestMerged(matched, number, headSha);
+      const latest = yield* dbRead((db) => db.get(matched._id));
+      if (!latest || hasOpenPullRequest(latest)) continue;
+      const { authorId, projectId, threadId, sandboxId } = latest;
+      if (!sandboxId || !hasOwnMachine(latest)) continue;
+      const mergedShas = [latest.pullRequest, ...yield* morePullRequestsOf(latest)].flatMap((merged) => merged?.mergedSha ?? []);
       yield* withMutationCtx((ctx): Promise<unknown> => ctx.scheduler.runAfter(0, internal.threadMachineActions.deleteMergedThreadMachine, {
-        authorId, projectId, threadId, sandboxId, headSha, mergedAt, retryUntil,
+        authorId, projectId, threadId, sandboxId, headSha, mergedShas, mergedAt, retryUntil,
       }));
     }
     return null;
@@ -710,7 +735,7 @@ export const isMergedMachineUnusedInternal = internalQuery({
   returns: v.boolean(),
   handler: (ctx, args) => runQueryHandler(ctx, Effect.gen(function* () {
     const thread = yield* machineThreadRow(args.threadId);
-    if (thread?.sandboxId !== args.sandboxId) return false;
+    if (thread?.sandboxId !== args.sandboxId || hasOpenPullRequest(thread)) return false;
     const laterMessage = yield* dbRead((db) => db
       .query("messages")
       .withIndex("by_thread_role_created", (q) => q.eq("threadId", args.threadId).eq("role", "user").gt("createdAt", args.mergedAt))
@@ -1344,7 +1369,7 @@ const applyRunIssue = Effect.fnUntraced(function* (
     assistantMessageId,
     outcome: "failed",
   });
-  return autopilotFollowUp(thread, { runId: issue.runId, outcome: "failed", canPublish: false });
+  return autopilotFollowUp(thread, { runId: issue.runId, outcome: "failed", canPublish: false }, yield* otherAutopilots(thread));
 });
 
 export const recordAgentRunIssue = mutation({
@@ -1429,7 +1454,7 @@ const applyRunFinished = Effect.fnUntraced(function* (
   const now = yield* Clock.currentTimeMillis;
   const outcome = run?.outcome ?? "failed";
   const followUp = run
-    ? autopilotFollowUp(thread, { ...run, outcome, canPublish: !isGitLeaseActive(thread, now) })
+    ? autopilotFollowUp(thread, { ...run, outcome, canPublish: !isGitLeaseActive(thread, now) }, yield* otherAutopilots(thread))
     : null;
   yield* endRun(thread, { ...run, outcome }, followUp?.automatic
     ? { gitLease: { operationId: autopilotPublishOperationId(followUp.runId), action: "commit_push", startedAt: now } }
@@ -1529,11 +1554,15 @@ export const beginGitMutation = mutation({
     threadId: v.string(),
     mutationId: v.string(),
     action: gitMutationActionValidator,
+    requireIdle: v.optional(v.boolean()),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = yield* requireOwnedThread(args.threadId);
     yield* requireThreadMachineAvailable(thread);
     const now = yield* Clock.currentTimeMillis;
+    if (args.requireIdle && [thread, ...yield* listOwnedSideThreads(thread)].some((candidate) => isThreadBusy(candidate, now))) {
+      return { acquired: false as const, activeAction: undefined };
+    }
     if (isGitLeaseActive(thread, now)) {
       return {
         acquired: false as const,
@@ -1848,27 +1877,18 @@ export const markPullRequestCreated = mutation({
     branch: v.string(),
     url: v.string(),
     number: v.number(),
+    title: v.optional(v.string()),
   },
   handler: (ctx, args) => runMutationHandler(ctx, Effect.gen(function* () {
     const thread = yield* requireOwnedThread(args.threadId);
     const project = yield* requireOwnedProject(thread.projectId, thread.authorId);
-    const now = yield* Clock.currentTimeMillis;
-    const autopilot = initialAutopilotState({
-      enabled: true,
-      repository: thread.pullRequest?.imported?.baseRepository ?? project.repoFullName,
-      pullRequestNumber: args.number,
-      organizationId: yield* identityOrganizationId,
-      now,
-    });
-
-    yield* dbWrite((db) => db.patch(thread._id, {
-      autopilot: thread.autopilot?.pullRequestKey === autopilot.pullRequestKey ? thread.autopilot : autopilot,
-      pullRequest: { ...thread.pullRequest, number: args.number, url: args.url, branch: args.branch },
-      gitStatusInvalidatedAt: now,
-      gitStatusInvalidationReason: "pull_request",
-      updatedAt: now,
-    }));
-
+    const { branch, url, number, title } = args;
+    yield* linkPullRequest(
+      thread,
+      project,
+      { branch, url, number, title, pushedAt: yield* Clock.currentTimeMillis },
+      yield* identityOrganizationId,
+    );
     return null;
   })),
 });
@@ -1885,8 +1905,12 @@ export const markChangesCommitted = mutation({
     const now = yield* Clock.currentTimeMillis;
 
     yield* dbWrite((db) => db.patch(thread._id, {
-      headSha: args.commitSha,
-      upstreamBranch: args.status === "pushed" ? `origin/${args.branch}` : thread.upstreamBranch,
+      ...(isOwnBranch(thread, args.branch)
+        ? {
+            headSha: args.commitSha,
+            upstreamBranch: args.status === "pushed" ? `origin/${args.branch}` : thread.upstreamBranch,
+          }
+        : {}),
       committedAt: now,
       gitStatusInvalidatedAt: now,
       gitStatusInvalidationReason: args.status === "pushed" ? "push" : "commit",

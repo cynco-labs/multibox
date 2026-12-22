@@ -71,14 +71,14 @@ export async function triggerAutopilotAfterRun(finished: AutopilotRunFinished) {
 export async function triggerPullRequestReview(request: PullRequestReviewRequest & AutopilotThread) {
   await triggerAutopilotForThread(request, "timeout");
   return await tasks.trigger<typeof pullRequestReviewTask>(PR_REVIEW_TASK_ID, request, {
-    idempotencyKey: await idempotencyKeys.create(["pr-review", request.threadId, request.headSha, String(request.claimedAt)], { scope: "global" }),
+    idempotencyKey: await idempotencyKeys.create(["pr-review", request.threadId, request.pullRequestKey, request.headSha, String(request.claimedAt)], { scope: "global" }),
   });
 }
 
 export async function triggerAutopilotForThread(thread: AutopilotThread & PullRequestReviewRequest, reason: "completed" | "timeout") {
   return await tasks.trigger<typeof autopilotTask>(AUTOPILOT_TASK_ID, { type: "thread", ...thread }, {
     idempotencyKey: await idempotencyKeys.create([
-      "autopilot-review", thread.threadId, thread.headSha, String(thread.claimedAt), reason,
+      "autopilot-review", thread.threadId, thread.pullRequestKey, thread.headSha, String(thread.claimedAt), reason,
     ], { scope: "global" }),
     concurrencyKey: thread.pullRequestKey,
     delay: reason === "timeout" ? new Date(thread.claimedAt + AUTOPILOT_REVIEW_TIMEOUT_MS) : undefined,

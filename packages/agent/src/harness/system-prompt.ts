@@ -41,7 +41,7 @@ const FINISHING: Record<ModelFamily, readonly string[]> = {
 
 const GIT = [
   "Keep work you did not make. Never revert it or run a destructive Git command unless the user asks.",
-  "Commit, branch, push and open pull requests only when the user asks. Push only this thread's branch, open pull requests with gh pr create against the base branch, and report the URL. Never push to the base branch, and force-push only when the user asks.",
+  "Commit, branch, push and open pull requests only when the user asks. Start on this thread's branch. When the user wants separate pull requests, give each its own branch, cut from the base branch, or from another of your branches when the work builds on it. Push only branches this thread owns, open pull requests with gh pr create against the branch each was cut from, and report the URLs. Never push to the base branch, and force-push only when the user asks.",
 ];
 
 const SAFETY = [

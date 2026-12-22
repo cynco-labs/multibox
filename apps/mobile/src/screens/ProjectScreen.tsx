@@ -67,11 +67,12 @@ const QUICK_ACTIONS = [
   "Create a task for…",
 ] as const;
 
-function PullRequestPill({ number, autopilot }: { number: number; autopilot?: ThreadListRow["autopilot"] }) {
+function PullRequestPill({ number, more, autopilot }: { number: number; more?: number; autopilot?: ThreadListRow["autopilot"] }) {
+  const name = `PR #${number}${more ? ` +${more}` : ""}`;
   const status = autopilot?.enabled ? autopilotStatus(autopilot) : undefined;
   return status
-    ? <StatusPill label={`PR #${number} · ${status.label}`} tone={status.tone} />
-    : <StatusPill label={`PR #${number}`} tone="accent" />;
+    ? <StatusPill label={`${name} · ${status.label}`} tone={status.tone} />
+    : <StatusPill label={name} tone="accent" />;
 }
 
 const PromptImageItem = memo(function PromptImageItem({
@@ -709,7 +710,9 @@ function ThreadRow({
         </Text>
       </View>
       {thread.pullRequest ? (
-        <PullRequestPill autopilot={thread.autopilot} number={thread.pullRequest.number} />
+        <PullRequestPill autopilot={thread.autopilot} more={thread.morePullRequests?.total} number={thread.pullRequest.number} />
+      ) : thread.morePullRequests ? (
+        <PullRequestPill more={thread.morePullRequests.total - 1} number={thread.morePullRequests.number} />
       ) : activeRun(thread) ? (
         <StatusPill label="Agent working" tone="success" />
       ) : null}

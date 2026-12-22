@@ -4,12 +4,16 @@ import { createHoverCardHandle, HoverCardTrigger } from "@kael/ui/components/hov
 import type { ThreadListRow } from "@kael/backend/convex/lib/threadListRow";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { getFunctionName, type FunctionReference } from "convex/server";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const mocks = vi.hoisted(() => ({ thread: undefined as unknown }));
+const mocks = vi.hoisted(() => ({ thread: undefined as unknown, more: undefined as unknown }));
 
-vi.mock("convex/react", () => ({ useQuery: () => mocks.thread }));
+vi.mock("convex/react", () => ({
+  useQuery: (query: FunctionReference<"query">, args: unknown) =>
+    args === "skip" ? undefined : getFunctionName(query) === "threadPullRequests:list" ? mocks.more : mocks.thread,
+}));
 vi.mock("@workos/authkit-tanstack-react-start/client", () => ({
   useAuth: () => ({ user: { id: "user-1", firstName: "Ada" } }),
 }));
@@ -43,17 +47,17 @@ function respond(pullRequest: () => Response) {
     String(url).includes("/pulls") ? pullRequest() : Response.json({ keys: {}, catalog })));
 }
 
-async function hoverRow(menu?: ReactNode) {
+async function hoverRow(menu?: ReactNode, row: ThreadListRow = thread) {
   const handle = createHoverCardHandle<string>();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <HoverCardTrigger handle={handle} payload="thread-1" render={<div />}>row{menu}</HoverCardTrigger>
-      <ThreadHoverCard handle={handle} disabled={false} threads={[thread]} shortcutThreads={[thread]} repoNameOf={() => "widget"} />
+      <ThreadHoverCard handle={handle} disabled={false} threads={[row]} shortcutThreads={[row]} repoNameOf={() => "widget"} />
     </QueryClientProvider>,
   );
-  const row = screen.getByText("row");
-  fireEvent.pointerEnter(row, { pointerType: "mouse" });
-  fireEvent.mouseEnter(row);
+  const trigger = screen.getByText("row");
+  fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+  fireEvent.mouseEnter(trigger);
   await act(() => vi.advanceTimersByTimeAsync(1_000));
 }
 
@@ -105,6 +109,16 @@ describe("ThreadHoverCard", () => {
     expect(screen.getByText("Known title")).toBeTruthy();
     expect(screen.getByText("Open")).toBeTruthy();
     expect(screen.queryByText(/^\+/)).toBeNull();
+  });
+
+  it("lists every pull request of the thread", async () => {
+    respond(() => Response.json({ error: "No access" }, { status: 403 }));
+    mocks.more = [{ number: 124, title: "Second change", branch: "feat/second", state: "merged" }];
+    await hoverRow(undefined, { ...thread, morePullRequests: { number: 124, total: 1, open: 0 } });
+    expect(screen.getByText("Known title")).toBeTruthy();
+    expect(screen.getByText("#124")).toBeTruthy();
+    expect(screen.getByText("Second change")).toBeTruthy();
+    expect(screen.getByText("Merged")).toBeTruthy();
   });
 
   it("stays closed while the row's menu is open", async () => {

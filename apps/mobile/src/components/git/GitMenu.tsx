@@ -120,6 +120,7 @@ function GitMenuBody({
   const insets = useSafeAreaInsets();
   const git = useThreadGit(projectId, threadId);
   const thread = useQuery(api.threads.get, { threadId });
+  const more = useQuery(api.threadPullRequests.list, thread?.morePullRequests ? { threadId } : "skip");
   const runtime = useAppRuntime();
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -206,6 +207,21 @@ function GitMenuBody({
               title={thread.autopilot?.enabled ? "Autopilot on" : "Turn on autopilot"}
             />
           ) : null}
+
+          {(more ?? []).map((pullRequest) => (
+            <MenuRow
+              icon={CircleArrowOutUpRight}
+              key={pullRequest.number}
+              onPress={() => {
+                onClose();
+                void openExternalUrl(pullRequest.url);
+              }}
+              subtitle={pullRequest.state === "open"
+                ? autopilotStatus(pullRequest.autopilot)?.label ?? pullRequest.branch
+                : pullRequest.state === "merged" ? "Merged" : "Closed"}
+              title={`#${pullRequest.number} ${pullRequest.title ?? pullRequest.branch}`}
+            />
+          ))}
 
           <MenuRow
             icon={MessageSquareText}

@@ -29,6 +29,7 @@ describe("pullRequestSignal", () => {
     expect(pullRequestSignal(openPullRequest(checks({ passed: 2, truncated: true })))).toBeUndefined();
     expect(pullRequestSignal({ ...openPullRequest(checks({ failed: 1 })), pullRequest: { number: 1, url: "", branch: "", imported: { state: "merged" } } } as SignalInput)).toBeUndefined();
     expect(pullRequestSignal({ ...openPullRequest(checks({ passed: 3 })), gitStatusInvalidatedAt: 200 })).toBeUndefined();
+    expect(pullRequestSignal({ ...openPullRequest(checks({ failed: 1 })), pullRequest: { number: 99, url: "", branch: "" } })).toBeUndefined();
     expect(pullRequestSignal({})).toBeUndefined();
   });
 });
@@ -42,6 +43,7 @@ describe("threadActivity", () => {
     expect(threadActivity({ autopilot: { enabled: true, needsUser: true } } as ActivityInput)).toBe("needs_you");
     expect(threadActivity({ autopilot: { enabled: true, readiness: { status: "waiting", reason: "checks" } } } as ActivityInput)).toBe("waiting");
     expect(threadActivity({ autopilot: { enabled: false, needsUser: true } } as ActivityInput)).toBe("idle");
+    expect(threadActivity({ morePullRequests: { number: 8, total: 2, open: 1, needsUser: true } })).toBe("needs_you");
   });
 });
 
@@ -70,7 +72,7 @@ const fullThread = {
     imported: { title: "Fix login", state: "open", draft: false, headRepository: "acme/app", headCloneUrl: "", headBranch: "", headSha: "", headCanPush: true, baseRepository: "acme/app", isFork: false },
   },
   autopilot: { enabled: true, pullRequestKey: "k", handledWakeKeys: ["a", "b"], feedbackCursor: "c", turns: 1, automaticTurns: 0, updatedAt: 1, needsUser: true },
-  gitStatus: { checkedAt: 5, changedFiles: [{ path: "a.ts" }], pullRequest: { state: "open", draft: false, checks: { total: 1, passed: 0, failed: 1, pending: 0, truncated: false } } },
+  gitStatus: { checkedAt: 5, changedFiles: [{ path: "a.ts" }], pullRequest: { number: 7, state: "open", draft: false, checks: { total: 1, passed: 0, failed: 1, pending: 0, truncated: false } } },
   pilotThreadId: "pilot-1",
 } as unknown as Doc<"threads">;
 
