@@ -4,7 +4,6 @@ import { Path, Svg } from "react-native-svg";
 
 import { useAppTheme } from "../hooks/useAppTheme";
 
-// The pixel mascot: hooded in dark mode, white-haired in light mode.
 const MASCOT_DARK = require("../../assets/brand/mascot-dark.png");
 const MASCOT_LIGHT = require("../../assets/brand/mascot-light.png");
 

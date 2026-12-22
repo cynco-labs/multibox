@@ -1,8 +1,5 @@
 import type { SVGProps } from "react";
 
-// The Kael mascot face: hooded in dark mode, white-haired in light mode. Both
-// images are in the page and CSS shows one (styles.css and landing.css). The
-// sprites are 16 px pixel art, so render them at whole multiples of 16 px.
 export function KaelIcon({ className }: { className?: string }) {
   return (
     <span className={className ? `kael-mark ${className}` : "kael-mark"} aria-hidden="true">

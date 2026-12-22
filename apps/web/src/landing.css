@@ -140,7 +140,6 @@ body:has(.lp) {
   height: 32px;
 }
 
-/* The landing page is light, so it shows the light-mode mascot only. */
 .lp-wordmark-icon img {
   width: 100%;
   height: 100%;

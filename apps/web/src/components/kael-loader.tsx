@@ -1,13 +1,5 @@
-// Kael's loading indicators, drawn as pixel art from the brand kit.
-// - "inline": three cubes bobbing, 24 × 10 px, for buttons, rows and overlays.
-// - "mascot": the loading mascot, 64 px, for a whole page or panel. Hooded in
-//   dark mode and white-haired in light mode; CSS in styles.css shows one.
-// Both fall back to a still image when the user prefers reduced motion.
-
 type KaelLoaderProps = {
   variant?: "inline" | "mascot";
-  // Announce the loader to assistive technology. Leave it out when nearby text
-  // already says what is loading.
   label?: string;
   className?: string;
 };
