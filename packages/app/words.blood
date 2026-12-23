@@ -1,0 +1,11 @@
+/// How words compare.
+namespace app.words
+
+/// The same text with A to Z in lower case.
+pub fn lower(s: str) -> str {
+    let out = ""
+    for c in s.chars() { out.push_scalar(if c >= 65 && c <= 90 { c + 32 } else { c }) }
+    out
+}
+
+test "only A to Z change" { assert lower("GitHub ÉZ [9]") == "github Éz [9]" }

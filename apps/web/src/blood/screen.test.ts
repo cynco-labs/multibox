@@ -137,6 +137,20 @@ describe("BloodScreenHost", () => {
     expect(mutation).toHaveBeenLastCalledWith("userSettings:setPreferences", { commitStyle: "custom" });
   });
 
+  it("leaves the keys pressed in a screen inside it alone", () => {
+    result = SAVED;
+    open("settings.window", { tab: "general" });
+    root = document.createElement("div");
+    onParts.mock.lastCall?.[0].get("panel")?.append(root);
+    open("settings.general");
+    const button = root.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+    if (!button) throw new Error("No menu");
+    const clicked = vi.fn();
+    button.addEventListener("click", clicked);
+    button.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(clicked).toHaveBeenCalledOnce();
+  });
+
   it("empties the page and stops listening when it closes", () => {
     const host = open();
     publish(SAVED);

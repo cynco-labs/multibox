@@ -14,6 +14,7 @@ pub enum Screen {
     Projects(app.projects.State)
     Sandboxes(app.sandboxes.State)
     Github(app.github.State)
+    Window(app.window.State)
 }
 
 /// Everything a screen can be told. These stay on this side: the page only knows which element or
@@ -29,6 +30,7 @@ pub enum Msg {
     Project(app.project.Msg)
     Projects(app.projects.Msg)
     Sandboxes(app.sandboxes.Msg)
+    Window(app.window.Msg)
 }
 
 pub struct Page {
@@ -50,6 +52,7 @@ pub fn Page.open(name: str) -> Page {
     if name == "settings.projects" { p.screen = .Projects(app.projects.State.open(mut p.out)) }
     if name == "settings.sandboxes" { p.screen = .Sandboxes(app.sandboxes.State.open(mut p.out)) }
     if name == "settings.models" { p.screen = .Models(app.models.State.open(mut p.out)) }
+    if name == "settings.window" { p.screen = .Window(app.window.State.open(mut p.out)) }
     p.show()
     p
 }
@@ -68,6 +71,7 @@ priv fn Page.show(mut p: Page) {
         .Projects(s) => s.show(mut v)
         .Sandboxes(s) => s.show(mut v)
         .Github(s) => s.show(mut v)
+        .Window(s) => s.show(mut v)
     }
     view.patch(p.shown, mut v, mut p.last, mut p.out)
     p.shown = move v
@@ -126,6 +130,11 @@ priv fn Page.tell(mut p: Page, msg: Msg, said: view.Said) {
             let next = move s
             if msg is .Sandboxes(m) { next.on(m, said, mut p.out) }
             p.screen = .Sandboxes(move next)
+        }
+        .Window(s) => {
+            let next = move s
+            if msg is .Window(m) { next.on(m, said, mut p.out) }
+            p.screen = .Window(move next)
         }
     }
     p.show()
