@@ -93,16 +93,3 @@ export function mergeSkills(...groups: ReadonlyArray<ReadonlyArray<Skill>>): Ski
   }
   return [...byName.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
-
-export function formatSkillFile(skill: { name: string; description?: string; instructions: string }) {
-  const description = skill.description?.replace(/\s+/g, " ").trim();
-  return [
-    "---",
-    `name: ${skill.name}`,
-    ...(description ? [`description: ${JSON.stringify(description)}`] : []),
-    "---",
-    "",
-    skill.instructions.trim(),
-    "",
-  ].join("\n");
-}

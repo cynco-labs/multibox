@@ -1,0 +1,166 @@
+namespace app
+
+const DRIVES: str = "{\"usedBytes\":1536,\"quotaBytes\":52428800,\"uploadLimitBytes\":1,\"drives\":[{\"drive\":\"personal\",\"label\":\"Personal\",\"description\":\"Your threads in every project.\"},{\"drive\":\"project:p1\",\"label\":\"ada/engine\",\"description\":\"Your threads in this project.\"}]}"
+const HELD: str = "[{\"path\":\"b.txt\",\"sizeBytes\":10,\"updatedAt\":1766000000000},{\"path\":\"Alpha.md\",\"sizeBytes\":2048,\"updatedAt\":1766000000000},{\"path\":\"skills/ship/SKILL.md\",\"sizeBytes\":1024,\"updatedAt\":1766000000000,\"skillName\":\"ship\"},{\"path\":\"skills/ship/notes.md\",\"sizeBytes\":1024,\"updatedAt\":1766000000000}]"
+
+priv fn drive(asked: str) -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.drive")
+    p.give(.Drive(.Now), "1766000000000")?
+    p.give(.Drive(.Asked), "\"$asked\"")?
+    p
+}
+
+priv fn stocked() -> Page fails { std.json.Bad } {
+    let p = drive("")?
+    p.give(.Drive(.Overview), DRIVES)?
+    p.give(.Drive(.Files { drive: "personal" }), HELD)?
+    p
+}
+
+/// What the screen says, in order.
+fn says(p: Page) -> str {
+    let all = ""
+    for n in p.shown.nodes { if n.text.len() > 0 { all = "$all|${n.text}" } }
+    all
+}
+
+/// Whether the text being edited is `text`.
+fn keeps(p: Page, text: str) -> bool {
+    for n in p.shown.nodes { if n.tag == "textarea" { for a in n.attrs { if a.name == "value" && a.value == text { return true } } } }
+    false
+}
+
+test "a drive asked for by name is read once it is known to be there" {
+    let p = drive("project:p1")?
+    assert !p.out.json.contains("\"drive:files\"")
+    p.give(.Drive(.Overview), DRIVES)?
+    assert p.out.json.contains("[\"watch\",\"drive:files\",{\"drive\":\"project:p1\"}")
+    assert says(p).contains("Your threads in this project.")
+}
+
+test "a drive that is gone gives way to the personal one" {
+    let p = drive("project:gone")?
+    p.give(.Drive(.Overview), DRIVES)?
+    assert p.out.json.contains("[\"watch\",\"drive:files\",{\"drive\":\"personal\"}")
+    assert !p.out.json.contains("project:gone\"}")
+}
+
+test "folders come first, then files, without regard to case" {
+    let p = stocked()?
+    let all = says(p)
+    assert all.contains("|skills|2 files · 2.0 KB|")
+    assert all.contains("|Alpha.md|2.0 KB · just now|")
+    assert all.find("|skills|")? < all.find("|Alpha.md|")?
+    assert all.find("|Alpha.md|")? < all.find("|b.txt|")?
+    assert !all.contains("notes.md")
+}
+
+test "a folder shows only what is inside it" {
+    let p = stocked()?
+    p.say(.Drive(.Enter { folder: "skills/ship" }), "")
+    let all = says(p)
+    assert all.contains("|Drive|skills|ship|Upload|")
+    assert all.contains("|SKILL.md|1.0 KB · just now · skill ship|")
+    assert !all.contains("Alpha.md")
+    p.out.json = ""
+    p.say(.Drive(.Upload), "")
+    assert p.out.json.contains("[\"call\",\"uploadToDrive\",\"personal/skills/ship\"")
+}
+
+test "sizes read as they do elsewhere" {
+    assert app.drive.size(0.0) == "0 B"
+    assert app.drive.size(1023.0) == "1023 B"
+    assert app.drive.size(1536.0) == "1.5 KB"
+    assert app.drive.size(10240.0) == "10 KB"
+    assert app.drive.size(1572864.0) == "1.5 MB"
+    assert app.drive.size(52428800.0) == "50.0 MB"
+}
+
+test "a file is read, changed and saved" {
+    let p = stocked()?
+    p.out.json = ""
+    p.say(.Drive(.Edit { path: "b.txt" }), "")
+    assert p.out.json.contains("[\"run\",\"action\",\"drive:readText\",{\"drive\":\"personal\",\"path\":\"b.txt\"}")
+    p.say(.Drive(.Save), "")
+    assert !p.out.json.contains("drive:saveText")
+    p.give(.Drive(.Text { turn: 1 }), "{\"text\":\"one\"}")?
+    p.say(.Drive(.Type), "two")
+    p.say(.Drive(.Save), "")
+    p.say(.Drive(.Save), "")
+    assert p.out.json.split("drive:saveText").len() == 2
+    assert p.out.json.contains("\"content\":\"two\"")
+    p.give(.Drive(.SaveFailed { turn: 1 }), "{\"message\":\"Drive is full.\"}")?
+    assert says(p).contains("|Drive is full.")
+    assert keeps(p, "two")
+    p.give(.Drive(.Saved { turn: 1 }), "null")?
+    assert says(p).contains("|Alpha.md|")
+}
+
+test "an answer for a file that has closed is dropped" {
+    let p = stocked()?
+    p.say(.Drive(.Edit { path: "b.txt" }), "")
+    p.say(.Drive(.Close), "")
+    p.say(.Drive(.Edit { path: "Alpha.md" }), "")
+    p.give(.Drive(.Text { turn: 1 }), "{\"text\":\"of b\"}")?
+    assert !says(p).contains("of b")
+    p.give(.Drive(.Unreadable { turn: 3 }), "{\"message\":\"This file is not text.\"}")?
+    assert says(p).contains("This file is not text.")
+}
+
+test "missing instructions start empty without being read" {
+    let p = stocked()?
+    p.out.json = ""
+    p.say(.Drive(.Instructions), "")
+    assert !p.out.json.contains("drive:readText")
+    assert p.out.json.contains("Contents of AGENTS.md")
+}
+
+test "a skill needs a good name of its own and instructions" {
+    let p = stocked()?
+    p.say(.Drive(.NewSkill), "")
+    p.say(.Drive(.Steps), " 1. Ship it ")
+    for bad in ["Ship", "ship-", "-ship", "a--b", "a b"] {
+        p.say(.Drive(.Name), bad)
+        assert says(p).contains("Use lowercase letters, digits, and hyphens.")
+    }
+    p.say(.Drive(.Name), "ship")
+    assert says(p).contains("A skill with this name already exists in this drive.")
+    p.out.json = ""
+    p.say(.Drive(.Create), "")
+    assert !p.out.json.contains("drive:saveText")
+    p.say(.Drive(.Name), " ship-2 ")
+    p.say(.Drive(.About), "Use when \"shipping\"\n  to prod")
+    p.say(.Drive(.Create), "")
+    assert p.out.json.contains("\"path\":\"skills/ship-2/SKILL.md\"")
+    let file = "---\nname: ship-2\ndescription: \"Use when \\\"shipping\\\" to prod\"\n---\n\n1. Ship it\n"
+    assert p.out.json.contains(std.json.encode(file))
+}
+
+test "deleting waits for a yes" {
+    let p = stocked()?
+    p.out.json = ""
+    p.say(.Drive(.Remove { path: "skills", folder: true }), "")
+    assert p.out.json.contains("[\"call\",\"confirm\",\"Delete the folder skills and everything in it?\"")
+    assert !p.out.json.contains("drive:remove")
+    p.say(.Drive(.Confirmed { path: "skills", folder: true }), "")
+    assert p.out.json.contains("[\"run\",\"mutation\",\"drive:remove\",{\"drive\":\"personal\",\"path\":\"skills\",\"folder\":true}")
+}
+
+test "history says who changed what, and restores one version at a time" {
+    let p = stocked()?
+    p.say(.Drive(.History), "")
+    p.say(.Drive(.History), "")
+    p.say(.Drive(.History), "")
+    assert p.out.json.split("\"drive:history\"").len() == 2
+    p.give(.Drive(.Versions { drive: "personal" }), "[{\"versionId\":\"v1\",\"path\":\"b.txt\",\"action\":\"updated\",\"sizeBytes\":10,\"createdAt\":1765996400000,\"thread\":{\"threadId\":\"t1\",\"projectId\":\"p1\",\"title\":\"Fix it\"}},{\"versionId\":\"v2\",\"path\":\"c.txt\",\"action\":\"deleted\",\"sizeBytes\":10,\"createdAt\":1766000000000},{\"versionId\":\"v3\",\"path\":\"d.txt\",\"action\":\"created\",\"sizeBytes\":10,\"createdAt\":1766000000000}]")?
+    let all = says(p)
+    assert all.contains("|Updated 1h ago · 10 B| · |Fix it|")
+    assert all.contains("|Deleted just now · 10 B|Restore|")
+    assert all.contains("|Created just now · 10 B| · from the Drive page|")
+    assert p.out.json.contains("\"/project/p1/thread/t1\"")
+    p.say(.Drive(.Restore { id: "v2" }), "")
+    assert says(p).contains("Restoring…")
+    p.give(.Drive(.RestoreFailed), "{\"message\":\"\"}")?
+    assert says(p).contains("Something went wrong.")
+    assert !says(p).contains("Restoring…")
+}

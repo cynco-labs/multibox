@@ -1,0 +1,692 @@
+/// Settings, Drive: the instructions, skills and files that threads share outside Git.
+namespace app.drive
+
+pub struct File {
+    path: str
+    bytes: f64
+    updated_at: f64
+    /// Empty unless the file is a skill.
+    skill: str
+}
+
+/// A version of a file that history still keeps.
+pub struct Version {
+    id: str
+    path: str
+    action: str
+    bytes: f64
+    at: f64
+    /// Where the thread that made it is, and its title. Both are empty when no thread did.
+    thread: str = ""
+    title: str = ""
+}
+
+/// Whose threads a drive is for, and what it holds as far as that has arrived.
+pub struct Shelf {
+    drive: str
+    files: Option<Vec<File>> = .None
+    history: Option<Vec<Version>> = .None
+    asked_history: bool = false
+}
+
+pub struct Scope {
+    drive: str
+    label: str
+    about: str
+}
+
+pub struct Overview {
+    used: f64
+    quota: f64
+    scopes: Vec<Scope>
+}
+
+/// A file being edited. Its text is missing until it arrives, or for good when it cannot be read.
+pub struct Editor {
+    path: str
+    text: Option<str> = .None
+    unreadable: str = ""
+    saving: bool = false
+    error: str = ""
+}
+
+pub struct Skill {
+    name: str = ""
+    about: str = ""
+    steps: str = ""
+    saving: bool = false
+    error: str = ""
+}
+
+pub enum Mode {
+    Browse
+    Edit(Editor)
+    Skill(Skill)
+    History
+}
+
+/// `turn` tells the answers for what is open now from those for what has closed since.
+pub enum Msg {
+    Now
+    Asked
+    Overview
+    Files { drive: str }
+    Versions { drive: str }
+    Progress
+    Scope
+    Enter { folder: str }
+    Edit { path: str }
+    Instructions
+    NewSkill
+    History
+    Close
+    Text { turn: u64 }
+    Unreadable { turn: u64 }
+    Type
+    Save
+    Name
+    About
+    Steps
+    Create
+    Saved { turn: u64 }
+    SaveFailed { turn: u64 }
+    Upload
+    Download { path: str }
+    Address
+    Remove { path: str, folder: bool }
+    Confirmed { path: str, folder: bool }
+    Restore { id: str }
+    Restored
+    RestoreFailed
+    Visit { path: str }
+    Done
+    Failed
+}
+
+pub struct State {
+    now: f64 = 0.0
+    overview: Option<Overview> = .None
+    chosen: str = PERSONAL
+    /// Whether the page has said which drive to open.
+    asked: bool = false
+    /// Every drive opened since the screen did, so that none is followed twice.
+    shelves: Vec<Shelf> = []
+    folder: str = ""
+    mode: Mode = .Browse
+    turn: u64 = 0
+    uploading: str = ""
+    restoring: str = ""
+    error: str = ""
+}
+
+const PERSONAL: str = "personal"
+const INSTRUCTIONS: str = "AGENTS.md"
+
+pub fn State.open(mut out: view.Edits) -> State {
+    let s = State {}
+    out.follow("now", .Drive(.Now))
+    out.follow("drive", .Drive(.Asked))
+    out.follow("upload", .Drive(.Progress))
+    out.watch("drive:overview", view.args(), .Drive(.Overview))
+    s
+}
+
+/// The drive to show: the one chosen, or the person's own when that one is gone.
+priv fn State.drive(s: State) -> str {
+    if s.overview is .Some(o) {
+        for x in o.scopes { if x.drive == s.chosen { return s.chosen.clone() } }
+        return PERSONAL
+    }
+    s.chosen.clone()
+}
+
+priv fn State.shelf(s: State) -> Shelf {
+    let drive = s.drive()
+    for x in s.shelves { if x.drive == drive { return x.clone() } }
+    Shelf { drive: move drive }
+}
+
+/// Follows the files of the drive on screen. One that was asked for by name waits until it is known
+/// to be there.
+priv fn State.follow_files(mut s: State, mut out: view.Edits) {
+    let drive = s.drive()
+    if s.overview.is_none() && drive != PERSONAL { return }
+    for x in s.shelves { if x.drive == drive { return } }
+    s.shelves.push(Shelf { drive: drive.clone() })
+    out.watch("drive:files", view.args().text("drive", drive), .Drive(.Files { drive: drive.clone() }))
+}
+
+priv fn State.follow_history(mut s: State, mut out: view.Edits) {
+    let drive = s.drive()
+    for x in mut s.shelves {
+        if x.drive == drive && !x.asked_history {
+            x.asked_history = true
+            out.watch("drive:history", view.args().text("drive", drive), .Drive(.Versions { drive: drive.clone() }))
+        }
+    }
+}
+
+priv fn State.turn_to(mut s: State, move mode: Mode) {
+    s.turn += 1
+    s.mode = move mode
+}
+
+priv fn State.edit(mut s: State, path: str, mut out: view.Edits) {
+    s.turn_to(.Edit(Editor { path: path.clone() }))
+    out.run(.Action, "drive:readText", view.args().text("drive", s.drive()).text("path", path), "", .Drive(.Text { turn: s.turn }), .Drive(.Unreadable { turn: s.turn }))
+}
+
+priv fn reason(said: view.Said) -> str {
+    let why = said.why()
+    if why.len() > 0 { why } else { "Something went wrong." }
+}
+
+priv fn File.read(n: std.json.Value) -> File { File { path: view.text(n, "path"), bytes: view.number(n, "sizeBytes"), updated_at: view.number(n, "updatedAt"), skill: view.text(n, "skillName") } }
+
+priv fn Version.read(n: std.json.Value) -> Version {
+    let x = Version { id: view.text(n, "versionId"), path: view.text(n, "path"), action: view.text(n, "action"), bytes: view.number(n, "sizeBytes"), at: view.number(n, "createdAt") }
+    if n.get_view("thread") is .Some(thread) {
+        let id = view.text(thread, "threadId")
+        if id.len() > 0 {
+            x.thread = "/project/${view.text(thread, "projectId")}/thread/$id"
+            x.title = view.text(thread, "title")
+        }
+    }
+    x
+}
+
+priv fn Overview.read(n: std.json.Value) -> Overview {
+    let scopes: Vec<Scope> = []
+    if n.get_view("drives") is .Some(list) { view.each(list) { x => scopes.push(Scope { drive: view.text(x, "drive"), label: view.text(x, "label"), about: view.text(x, "description") }) } }
+    Overview { used: view.number(n, "usedBytes"), quota: view.number(n, "quotaBytes"), scopes: move scopes }
+}
+
+priv fn Overview.full(o: Overview) -> bool { o.used >= o.quota }
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Now => s.now = view.count(said.json)
+        .Asked => if !s.asked {
+            s.asked = true
+            let drive = view.word(said.json)
+            if drive.len() > 0 { s.chosen = move drive }
+            s.follow_files(mut out)
+        }
+        .Overview => {
+            s.overview = .Some(Overview.read(said.json))
+            s.follow_files(mut out)
+            if s.mode is .History { s.follow_history(mut out) }
+        }
+        .Files { drive } => {
+            let files: Vec<File> = []
+            view.each(said.json) { n => files.push(File.read(n)) }
+            for x in mut s.shelves { if x.drive == drive { x.files = .Some(files.clone()) } }
+        }
+        .Versions { drive } => {
+            let versions: Vec<Version> = []
+            view.each(said.json) { n => versions.push(Version.read(n)) }
+            for x in mut s.shelves { if x.drive == drive { x.history = .Some(versions.clone()) } }
+        }
+        .Progress => s.uploading = view.word(said.json)
+        .Scope => {
+            s.chosen = said.text.clone()
+            s.folder = ""
+            s.error = ""
+            s.turn_to(.Browse)
+            s.follow_files(mut out)
+        }
+        .Enter { folder } => s.folder = folder.clone()
+        .Edit { path } => s.edit(path, mut out)
+        .Instructions => {
+            let there = false
+            if s.shelf().files is .Some(files) { for f in files { if f.path == INSTRUCTIONS { there = true } } }
+            if there { s.edit(INSTRUCTIONS, mut out) } else { s.turn_to(.Edit(Editor { path: INSTRUCTIONS, text: .Some("") })) }
+        }
+        .NewSkill => s.turn_to(.Skill(Skill {}))
+        .History => if s.mode is .History { s.turn_to(.Browse) } else {
+            s.turn_to(.History)
+            s.follow_history(mut out)
+        }
+        .Close => s.turn_to(.Browse)
+        .Upload => {
+            s.error = ""
+            out.call("uploadToDrive", "${s.drive()}/${s.folder}", .Drive(.Done), .Drive(.Failed))
+        }
+        .Download { path } => out.run(.Action, "drive:downloadUrl", view.args().text("drive", s.drive()).text("path", path), "", .Drive(.Address), .Drive(.Failed))
+        .Address => out.ask("openFile", view.word(said.json))
+        .Remove { path, folder } => out.call("confirm", if folder { "Delete the folder $path and everything in it?" } else { "Delete $path?" }, .Drive(.Confirmed { path: path.clone(), folder }), .Drive(.Done))
+        .Confirmed { path, folder } => {
+            s.error = ""
+            out.run(.Mutation, "drive:remove", view.args().text("drive", s.drive()).text("path", path).flag("folder", folder), "", .Drive(.Done), .Drive(.Failed))
+        }
+        .Restore { id } => {
+            s.restoring = id.clone()
+            s.error = ""
+            out.run(.Mutation, "drive:restore", view.args().text("versionId", id), "", .Drive(.Restored), .Drive(.RestoreFailed))
+        }
+        .Restored => s.restoring = ""
+        .RestoreFailed => {
+            s.restoring = ""
+            s.error = reason(said)
+        }
+        .Visit { path } => out.ask("visit", path)
+        .Done => {}
+        .Failed => s.error = reason(said)
+        .Text { turn } => if turn == s.turn { s.write(msg, said, mut out) }
+        .Unreadable { turn } => if turn == s.turn { s.write(msg, said, mut out) }
+        .Saved { turn } => if turn == s.turn { s.turn_to(.Browse) }
+        .SaveFailed { turn } => if turn == s.turn { s.write(msg, said, mut out) }
+        _ => s.write(msg, said, mut out)
+    }
+}
+
+/// What happens inside the editor, or the form for a new skill.
+priv fn State.write(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match s.mode.clone() {
+        .Edit(e) => {
+            let next = e.clone()
+            match msg {
+                .Text { .. } => next.text = .Some(view.text(said.json, "text"))
+                .Unreadable { .. } => next.unreadable = reason(said)
+                .Type => next.text = .Some(said.text.clone())
+                .Save => if e.text is .Some(text) { if !e.saving {
+                    next.saving = true
+                    next.error = ""
+                    s.send(e.path, text, mut out)
+                } }
+                .SaveFailed { .. } => {
+                    next.saving = false
+                    next.error = reason(said)
+                }
+                _ => {}
+            }
+            s.mode = .Edit(move next)
+        }
+        .Skill(k) => {
+            let next = k.clone()
+            match msg {
+                .Name => next.name = said.text.trim()
+                .About => next.about = said.text.clone()
+                .Steps => next.steps = said.text.clone()
+                .Create => if s.ready(k) {
+                    next.saving = true
+                    next.error = ""
+                    s.send(k.path(), k.file(), mut out)
+                }
+                .SaveFailed { .. } => {
+                    next.saving = false
+                    next.error = reason(said)
+                }
+                _ => {}
+            }
+            s.mode = .Skill(move next)
+        }
+        _ => {}
+    }
+}
+
+priv fn State.send(s: State, path: str, text: str, mut out: view.Edits) { out.run(.Action, "drive:saveText", view.args().text("drive", s.drive()).text("path", path).text("content", text), "", .Drive(.Saved { turn: s.turn }), .Drive(.SaveFailed { turn: s.turn })) }
+
+priv fn Skill.path(k: Skill) -> str { "skills/${k.name}/SKILL.md" }
+
+/// The text on one line, with one space between its words.
+priv fn flat(text: str) -> str {
+    let line = ""
+    for part in text.replace("\n", " ").replace("\r", " ").replace("\t", " ").split(" ") { if part.len() > 0 { line = if line.len() > 0 { "$line $part" } else { part.clone() } } }
+    line
+}
+
+/// The skill as the file that Kael reads.
+priv fn Skill.file(k: Skill) -> str {
+    let about = flat(k.about)
+    "---\nname: ${k.name}\n${if about.len() > 0 { "description: ${std.json.encode(about)}\n" } else { "" }}---\n\n${k.steps.trim()}\n"
+}
+
+/// Whether a name is lowercase words and digits with single hyphens between them.
+priv fn named(name: str) -> bool {
+    for part in name.split("-") {
+        if part.len() == 0 { return false }
+        for i in 0..part.len() {
+            let b = part.byte(i)
+            if !((b >= 97 && b <= 122) || (b >= 48 && b <= 57)) { return false }
+        }
+    }
+    true
+}
+
+priv fn State.name_error(s: State, k: Skill) -> str {
+    if k.name.len() == 0 { return "" }
+    if !named(k.name) { return "Use lowercase letters, digits, and hyphens." }
+    if s.shelf().files is .Some(files) { for f in files { if f.path == k.path() { return "A skill with this name already exists in this drive." } } }
+    ""
+}
+
+priv fn State.ready(s: State, k: Skill) -> bool { !k.saving && k.name.len() > 0 && s.name_error(k).len() == 0 && k.steps.trim().len() > 0 }
+
+/// A number with one digit after its point.
+priv fn tenths(n: f64) -> str {
+    let t = std.f64.floor(n * 10.0 + 0.5).to_i64()
+    "${t / 10}.${t % 10}"
+}
+
+pub fn size(bytes: f64) -> str {
+    if bytes < 1024.0 { return "${bytes.to_i64()} B" }
+    let kilo = bytes / 1024.0
+    if kilo < 10.0 { return "${tenths(kilo)} KB" }
+    if kilo < 1024.0 { return "${std.f64.floor(kilo + 0.5).to_i64()} KB" }
+    "${tenths(kilo / 1024.0)} MB"
+}
+
+priv struct Folder {
+    name: str
+    count: u64
+    bytes: f64
+}
+
+priv struct Entries {
+    folders: Vec<Folder>
+    files: Vec<File>
+}
+
+priv fn lower(s: str) -> str {
+    let out = ""
+    for c in s.chars() { out.push_scalar(if c >= 65 && c <= 90 { c + 32 } else { c }) }
+    out
+}
+
+/// What is directly inside a folder, sorted by name.
+priv fn entries(all: [File], folder: str) -> Entries {
+    let prefix = if folder.len() > 0 { "$folder/" } else { "" }
+    let folders: Vec<Folder> = []
+    let files: Vec<File> = []
+    for f in all {
+        if !f.path.starts_with(prefix) { continue }
+        let rest: str = f.path[prefix.len()..f.path.len()].clone()
+        if !rest.contains("/") {
+            files.push(f.clone())
+            continue
+        }
+        let name = rest.split("/")[0].clone()
+        let found = false
+        for x in mut folders {
+            if x.name == name {
+                x.count += 1
+                x.bytes += f.bytes
+                found = true
+            }
+        }
+        if !found { folders.push(Folder { name: move name, count: 1, bytes: f.bytes }) }
+    }
+    folders.sort_by() { (a: Folder, b: Folder) -> Ordering => std.text.cmp(lower(a.name), lower(b.name)) }
+    files.sort_by() { (a: File, b: File) -> Ordering => std.text.cmp(lower(a.path), lower(b.path)) }
+    Entries { folders: move folders, files: move files }
+}
+
+const BUTTON: str = "inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+const STRONG: str = "inline-flex h-8 items-center gap-1.5 rounded-md bg-foreground px-3 text-xs font-medium text-background outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+const FIELD: str = "w-full rounded-md border border-border/80 bg-background/50 px-2.5 py-1.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-foreground/25"
+const CARD: str = "divide-y divide-border/60 overflow-hidden rounded-lg border border-border/70 bg-card/40"
+const EMPTY: str = "px-4 py-6 text-center text-xs leading-5 text-muted-foreground"
+const BOXED: str = "rounded-lg border border-border/70 px-4 py-6 text-center text-xs text-muted-foreground"
+
+priv fn press(mut v: view.View, class: str, msg: Msg, off: bool, body: (mut view.View) -> ()) {
+    v.el("button", class) { mut v =>
+        v.attr("type", "button")
+        v.flag("disabled", off)
+        v.on("click", .Drive(msg.clone()))
+        body(mut v)
+    }
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    let shelf = s.shelf()
+    v.el("div", "flex flex-col gap-5") { mut v =>
+        s.show_usage(mut v)
+        if s.overview is .Some(o) { if o.full() { show_full(mut v) } }
+        v.keyed("div", "bar", "flex flex-wrap items-center gap-2") { mut v =>
+            s.show_scopes(shelf.drive, mut v)
+            v.el("span", "min-w-0 flex-1") { mut _v => {} }
+            press(mut v, BUTTON, .NewSkill, false) { mut v =>
+                v.icon(.Book, "size-3.5")
+                v.text("New skill")
+            }
+            press(mut v, BUTTON, .Instructions, shelf.files.is_none()) { mut v =>
+                v.icon(.FileText, "size-3.5")
+                v.text("Instructions")
+            }
+            press(mut v, if s.mode is .History { "$BUTTON bg-foreground/[0.08]" } else { BUTTON }, .History, false) { mut v =>
+                v.icon(.History, "size-3.5")
+                v.text("History")
+            }
+        }
+        if s.overview is .Some(o) { for x in o.scopes { if x.drive == shelf.drive { v.label("p", "-mt-3 text-xs text-muted-foreground", x.about) } } }
+        if s.error.len() > 0 { v.keyed("div", "error", "rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive") { mut v =>
+            v.attr("role", "alert")
+            v.text(s.error)
+        } }
+        match s.mode {
+            .Browse => s.show_files(shelf, mut v)
+            .Edit(e) => e.show(s.turn, mut v)
+            .Skill(k) => s.show_skill(k, mut v)
+            .History => s.show_history(shelf, mut v)
+        }
+    }
+}
+
+priv fn State.show_scopes(s: State, drive: str, mut v: view.View) {
+    let all: Vec<app.settings.Choice> = []
+    if s.overview is .Some(o) { for x in o.scopes { all.push(app.settings.Choice { value: x.drive.clone(), label: x.label.clone() }) } } else { all.push(app.settings.Choice { value: PERSONAL, label: "Personal" }) }
+    app.settings.select(mut v, "Drive scope", if s.overview.is_some() { drive.clone() } else { PERSONAL }, all, false, "min-w-52 max-w-full", .Drive(.Scope))
+}
+
+priv fn State.show_usage(s: State, mut v: view.View) {
+    let used = if s.overview is .Some(o) { o.used } else { 0.0 }
+    let quota = if s.overview is .Some(o) { o.quota } else { 0.0 }
+    let ratio = if quota > 0.0 { if used < quota { used / quota } else { 1.0 } } else { 0.0 }
+    v.keyed("div", "usage", "flex flex-col gap-2 rounded-lg border border-border/70 bg-card/40 px-4 py-3") { mut v =>
+        v.el("div", "flex items-baseline justify-between gap-3 text-[13px]") { mut v =>
+            v.label("span", "font-medium text-foreground", "Storage")
+            v.label("span", "text-xs tabular-nums text-muted-foreground", if quota > 0.0 { "${size(used)} of ${size(quota)} used" } else { "…" })
+        }
+        v.el("div", "h-1.5 overflow-hidden rounded-full bg-foreground/[0.08]") { mut v =>
+            v.attr("role", "meter")
+            v.attr("aria-label", "Drive storage used")
+            v.attr("aria-valuemin", "0")
+            v.attr("aria-valuemax", "${quota.to_i64()}")
+            v.attr("aria-valuenow", "${used.to_i64()}")
+            v.el("div", if ratio >= 1.0 { "h-full rounded-full bg-destructive" } else if ratio >= 0.9 { "h-full rounded-full bg-[color:var(--cohere-coral)]" } else { "h-full rounded-full bg-foreground/60" }) { mut v => v.attr("style", "width:${ratio * 100.0}%") }
+        }
+        v.label("p", "text-xs leading-5 text-muted-foreground", "Drive keeps instructions, skills, and files outside Git for every thread in a scope. Only current files count; history keeps earlier versions for 24 hours, up to 50 MB.")
+    }
+}
+
+priv fn show_full(mut v: view.View) {
+    v.keyed("div", "full", "flex items-start gap-3 rounded-lg border border-destructive/25 bg-destructive/5 px-4 py-3 text-xs leading-5") { mut v =>
+        v.attr("role", "status")
+        v.el("div", "min-w-0 flex-1") { mut v =>
+            v.label("p", "text-[13px] font-medium text-destructive", "Drive is full")
+            v.label("p", "text-muted-foreground", "Kael can't save new Drive changes until you free space. Deleting files frees space immediately.")
+        }
+    }
+}
+
+priv fn State.show_files(s: State, shelf: Shelf, mut v: view.View) {
+    v.keyed("section", "files", "flex flex-col gap-2.5") { mut v =>
+        v.attr("aria-label", "Drive files")
+        v.el("div", "flex min-h-8 items-center gap-2") { mut v =>
+            v.el("nav", "flex min-w-0 flex-1 flex-wrap items-center gap-0.5 text-[13px]") { mut v =>
+                v.attr("aria-label", "Folder")
+                press(mut v, "rounded px-1 font-medium text-foreground hover:bg-foreground/[0.05]", .Enter { folder: "" }, false) { mut v => v.text("Drive") }
+                if s.folder.len() > 0 {
+                    let path = ""
+                    for crumb in s.folder.split("/") {
+                        path = if path.len() > 0 { "$path/$crumb" } else { crumb.clone() }
+                        v.keyed("span", path, "flex items-center gap-0.5") { mut v =>
+                            v.icon(.ChevronRight, "size-3.5 text-muted-foreground")
+                            press(mut v, "rounded px-1 text-foreground/85 hover:bg-foreground/[0.05]", .Enter { folder: path.clone() }, false) { mut v => v.text(crumb) }
+                        }
+                    }
+                }
+            }
+            press(mut v, BUTTON, .Upload, s.uploading.len() > 0) { mut v =>
+                v.icon(.Upload, "size-3.5")
+                v.text(if s.uploading.len() > 0 { "Uploading ${s.uploading}…" } else { "Upload" })
+            }
+        }
+        v.el("div", CARD) { mut v => match shelf.files {
+            .None => v.label("p", EMPTY, "Loading…")
+            .Some(files) => {
+                let inside = entries(files.view_of(), s.folder)
+                if inside.folders.len() == 0 && inside.files.len() == 0 { v.label("p", EMPTY, if s.folder.len() > 0 { "This folder is empty." } else { "This drive is empty. Upload files, add instructions, or create a skill. You can also ask Kael in a thread to save something to Drive." }) }
+                for f in inside.folders {
+                    let path = if s.folder.len() > 0 { "${s.folder}/${f.name}" } else { f.name.clone() }
+                    show_row(mut v, Row { icon: .Folder, path: path.clone(), label: f.name.clone(), detail: "${f.count} ${if f.count == 1 { "file" } else { "files" }} · ${size(f.bytes)}", folder: true })
+                }
+                for f in inside.files {
+                    let at = if s.folder.len() > 0 { s.folder.len() + 1 } else { 0 }
+                    let skill = if f.skill.len() > 0 { " · skill ${f.skill}" } else { "" }
+                    show_row(mut v, Row { icon: if f.skill.len() > 0 { .Book } else { .FileText }, path: f.path.clone(), label: f.path[at..f.path.len()].clone(), detail: "${size(f.bytes)} · ${app.moments.ago(f.updated_at, s.now)}$skill", folder: false })
+                }
+            }
+        } }
+    }
+}
+
+priv struct Row {
+    icon: view.Icon
+    path: str
+    label: str
+    detail: str
+    folder: bool
+}
+
+priv fn show_row(mut v: view.View, r: Row) {
+    let id = "drive-${if r.folder { "folder" } else { "file" }}-${r.path}"
+    v.keyed("div", id, "flex items-center gap-2 pr-2") { mut v =>
+        press(mut v, "flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.05]", if r.folder { .Enter { folder: r.path.clone() } } else { .Edit { path: r.path.clone() } }, false) { mut v =>
+            v.icon(r.icon, "size-4 text-muted-foreground")
+            v.el("span", "min-w-0 flex-1") { mut v =>
+                v.label("span", "block truncate text-[13px] text-foreground", r.label)
+                v.label("span", "block truncate text-[11.5px] text-muted-foreground", r.detail)
+            }
+        }
+        app.menus.menu(mut v, app.menus.Menu { id: id.clone(), label: "Actions for ${r.label}", class: "inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50", width: "w-44" }, { mut v => v.icon(.MoreHorizontal, "size-4") }, { mut v =>
+            if !r.folder {
+                app.menus.item(mut v, id, .Plain, .Drive(.Download { path: r.path.clone() })) { mut v =>
+                    v.icon(.Download, "size-3.5 text-muted-foreground")
+                    v.text("Download")
+                }
+            }
+            app.menus.item(mut v, id, .Grave, .Drive(.Remove { path: r.path.clone(), folder: r.folder })) { mut v =>
+                v.icon(.Trash, "size-3.5")
+                v.text(if r.folder { "Delete folder" } else { "Delete" })
+            }
+        })
+    }
+}
+
+/// The text is read when the person leaves it, which a click on Save does, so that typing in a long
+/// file does not send all of it with every key.
+priv fn Editor.show(e: Editor, turn: u64, mut v: view.View) {
+    v.keyed("section", "edit-$turn", "flex flex-col gap-2.5") { mut v =>
+        v.attr("aria-label", "Edit ${e.path}")
+        v.el("div", "flex items-center gap-2") { mut v =>
+            v.label("p", "min-w-0 flex-1 truncate font-mono text-[12.5px] text-foreground", e.path)
+            press(mut v, BUTTON, .Close, false) { mut v => v.text("Cancel") }
+            press(mut v, STRONG, .Save, e.text.is_none() || e.saving) { mut v => v.text(if e.saving { "Saving…" } else { "Save" }) }
+        }
+        if e.path == INSTRUCTIONS { v.label("p", "text-xs leading-5 text-muted-foreground", "Instructions in this drive's root AGENTS.md apply to every thread in its scope.") }
+        if e.error.len() > 0 { app.settings.alert(mut v, "text-xs text-destructive", e.error) }
+        if e.text is .Some(text) {
+            v.el("textarea", "min-h-80 w-full resize-y rounded-lg border border-border/70 bg-card/40 p-3 font-mono text-[12.5px] leading-relaxed text-foreground outline-none focus:border-foreground/25") { mut v =>
+                v.attr("aria-label", "Contents of ${e.path}")
+                v.attr("spellcheck", "false")
+                v.attr("value", text)
+                v.on("change", .Drive(.Type))
+            }
+        } else { v.keyed("p", "waiting", BOXED) { mut v => v.text(if e.unreadable.len() > 0 { e.unreadable.clone() } else { "Loading…" }) } }
+    }
+}
+
+priv fn State.show_skill(s: State, k: Skill, mut v: view.View) {
+    let wrong = s.name_error(k)
+    v.keyed("section", "skill", "flex flex-col gap-3 rounded-lg border border-border/70 bg-card/40 p-4") { mut v =>
+        v.attr("aria-label", "New skill")
+        v.el("div", "") { mut v =>
+            v.label("h3", "text-[13px] font-medium text-foreground", "New skill")
+            v.label("p", "mt-0.5 text-xs leading-5 text-muted-foreground", "Saved at skills/<name>/SKILL.md. Kael sees the name and description in every thread in this scope and reads the instructions when needed. Invoke it with $$name.")
+        }
+        v.el("label", "flex flex-col gap-1 text-xs text-muted-foreground") { mut v =>
+            v.text("Name")
+            v.el("input", FIELD) { mut v =>
+                v.attr("placeholder", "deploy")
+                v.attr("maxlength", "64")
+                v.attr("value", k.name)
+                v.on("input", .Drive(.Name))
+            }
+            if wrong.len() > 0 { v.label("span", "text-destructive", wrong) }
+        }
+        v.el("label", "flex flex-col gap-1 text-xs text-muted-foreground") { mut v =>
+            v.text("Description")
+            v.el("input", FIELD) { mut v =>
+                v.attr("placeholder", "Use when asked to deploy. Deploys the application to staging or production.")
+                v.attr("maxlength", "1024")
+                v.attr("value", k.about)
+                v.on("input", .Drive(.About))
+            }
+            v.label("span", "", "Optional, but start with when to use the skill: without it Kael cannot tell when the skill applies.")
+        }
+        v.el("label", "flex flex-col gap-1 text-xs text-muted-foreground") { mut v =>
+            v.text("Instructions")
+            v.el("textarea", "w-full rounded-md border border-border/80 bg-background/50 px-2.5 py-1.5 text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-foreground/25 min-h-40 resize-y font-mono text-[12.5px] leading-relaxed") { mut v =>
+                v.attr("placeholder", "1. Run `scripts/deploy.sh <environment>`\n2. Verify the deployment at the environment URL")
+                v.attr("value", k.steps)
+                v.on("input", .Drive(.Steps))
+            }
+        }
+        if k.error.len() > 0 { app.settings.alert(mut v, "text-xs text-destructive", k.error) }
+        v.el("div", "flex justify-end gap-2") { mut v =>
+            press(mut v, BUTTON, .Close, false) { mut v => v.text("Cancel") }
+            press(mut v, STRONG, .Create, !s.ready(k)) { mut v => v.text(if k.saving { "Creating…" } else { "Create skill" }) }
+        }
+    }
+}
+
+priv fn done_to(action: str) -> str { if action == "created" { "Created" } else if action == "updated" { "Updated" } else if action == "deleted" { "Deleted" } else if action == "restored" { "Restored" } else { "Previous version replaced" } }
+
+priv fn State.show_history(s: State, shelf: Shelf, mut v: view.View) {
+    v.keyed("section", "history", "flex flex-col gap-2.5") { mut v =>
+        v.attr("aria-label", "Drive history")
+        v.label("p", "text-xs leading-5 text-muted-foreground", "Saved versions from the last 24 hours and the threads that made them. Restore brings back an earlier version as a new version, so nothing is lost.")
+        v.el("div", CARD) { mut v => match shelf.history {
+            .None => v.label("p", EMPTY, "Loading…")
+            .Some(versions) => {
+                if versions.len() == 0 { v.label("p", EMPTY, "No changes in the last 24 hours.") }
+                for x in versions { s.show_version(x, mut v) }
+            }
+        } }
+    }
+}
+
+priv fn State.show_version(s: State, x: Version, mut v: view.View) {
+    v.keyed("div", x.id, "flex items-center gap-3 px-4 py-2.5") { mut v =>
+        v.el("span", "min-w-0 flex-1") { mut v =>
+            v.label("span", "block truncate font-mono text-[12.5px] text-foreground", x.path)
+            v.el("span", "block truncate text-[11.5px] text-muted-foreground") { mut v =>
+                v.text("${done_to(x.action)} ${app.moments.ago(x.at, s.now)} · ${size(x.bytes)}")
+                if x.thread.len() > 0 {
+                    v.text(" · ")
+                    v.el("a", "underline-offset-2 hover:text-foreground hover:underline") { mut v =>
+                        v.attr("href", x.thread)
+                        v.on("click", .Drive(.Visit { path: x.thread.clone() }))
+                        v.text(x.title)
+                    }
+                } else if x.action != "deleted" { v.text(" · from the Drive page") }
+            }
+        }
+        press(mut v, BUTTON, .Restore { id: x.id.clone() }, s.restoring.len() > 0) { mut v =>
+            v.icon(.RotateLeft, "size-3.5")
+            v.text(if s.restoring == x.id { "Restoring…" } else { "Restore" })
+        }
+    }
+}

@@ -10,6 +10,7 @@ import { PierreDiffView, usePierreDiffPreferences } from "#/components/ai-elemen
 import { Wallpaper } from "#/components/wallpaper";
 import { choice, DIFF_COLORS, MARKDOWN_VIEWS, setThemeColors, TEXT_SIZES, updateAppearance, useAppearance } from "#/lib/appearance";
 import { MODE_OPTIONS, PALETTES, setPalette, usePalette } from "#/lib/palette";
+import { pickFiles } from "#/lib/pick-files";
 import { PULL_REQUEST_FILE_KINDS } from "#/lib/pull-request-file-kind";
 import { normalizeHex, resolveThemeColors, THEME_COLORS, type ThemeColors } from "#/lib/theme-colors";
 import { useWallpaper } from "#/lib/wallpaper";
@@ -35,24 +36,13 @@ const SAMPLE_PATCH = `diff --git a/src/add.ts b/src/add.ts
  }
 `;
 
-function pickFile(accept: string) {
-  return new Promise<File | undefined>((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = accept;
-    input.addEventListener("change", () => resolve(input.files?.[0]));
-    input.addEventListener("cancel", () => resolve(undefined));
-    input.click();
-  });
-}
-
 function useWallpaperUpload() {
   const uploadFile = useUploadFile(api.imageUploads);
   const add = useMutation(api.wallpapers.add);
   const [progress, setProgress] = useState<number | null>(null);
 
   const upload = async () => {
-    const file = await pickFile(WALLPAPER_ACCEPT);
+    const [file] = await pickFiles({ accept: WALLPAPER_ACCEPT });
     if (!file) return;
     if (!WALLPAPER_ACCEPT.split(",").includes(file.type)) throw new Error("Choose a PNG, JPEG, WebP, AVIF or GIF image.");
     if (file.size > MAX_WALLPAPER_BYTES) throw new Error("Wallpapers can be at most 15 MB.");

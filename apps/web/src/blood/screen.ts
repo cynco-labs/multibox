@@ -310,6 +310,10 @@ export class BloodScreenHost {
   private readonly hear = (event: Event) => {
     const target = event.currentTarget;
     if (this.closed || !(target instanceof Element)) return;
+    if (target instanceof HTMLAnchorElement && event instanceof MouseEvent) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+    }
     const id = this.ids.get(target);
     if (id === undefined) return;
     if (event.type === "submit" || event.type === "cancel") event.preventDefault();
@@ -358,7 +362,10 @@ export class BloodScreenHost {
     const running = kind === "action"
       ? convex.action(makeFunctionReference<"action", Fields, Value>(name), args)
       : convex.mutation(makeFunctionReference<"mutation", Fields, Value>(name), args);
-    running.then(() => this.answer(wait, true, "null"), (error: unknown) => this.answer(wait, false, failureOf(error, sorry)));
+    running.then(
+      (result) => this.answer(wait, true, JSON.stringify(convexToJson(result ?? null))),
+      (error: unknown) => this.answer(wait, false, failureOf(error, sorry)),
+    );
   }
 
   private fetch(method: string, path: string, body: JSONValue, errorMessage: string, wait: number) {
