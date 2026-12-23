@@ -1,0 +1,219 @@
+/// What the spells' sounds are made of: filtered noise and driven tones, and the booms, thunder,
+/// metal, glass, fire and brass built from them.
+namespace landing
+
+@derive(Copy, Eq)
+pub enum Grain { White, Brown, Crackle }
+
+@derive(Copy, Eq)
+pub enum Pass { Band, Low, High }
+
+@derive(Copy, Eq)
+pub enum Wave { Sine, Triangle, Square, Sawtooth }
+
+/// Noise through a filter that slides. `drive` distorts it, and `wet` is how much echoes in the valley.
+@derive(Copy)
+pub struct Noise {
+    pub grain: Grain = .White
+    pub cut: Pass = .Band
+    pub from: f64
+    pub to: f64
+    pub q: f64 = 0.7
+    pub gain: f64
+    pub attack: f64 = 0.003
+    pub length: f64
+    pub delay: f64 = 0.0
+    pub drive: f64 = 0.0
+    pub wet: f64 = 0.25
+    pub pan: f64 = 0.0
+}
+
+/// A tone that slides, thickened by `voices` spread over some cents, darkened by a filter that moves
+/// from `open` to `shut`, and roughened by a second tone at `ratio` times its pitch.
+@derive(Copy)
+pub struct Tone {
+    pub wave: Wave = .Sine
+    pub from: f64
+    pub to: f64
+    pub gain: f64
+    pub attack: f64 = 0.004
+    pub length: f64
+    pub delay: f64 = 0.0
+    pub drive: f64 = 0.0
+    pub wet: f64 = 0.2
+    pub pan: f64 = 0.0
+    pub voices: u64 = 1
+    pub spread: f64 = 0.0
+    pub open: f64 = 0.0
+    pub shut: f64 = 0.0
+    pub ratio: f64 = 0.0
+    pub depth: f64 = 0.0
+}
+
+pub fn Edits.noise(mut e: Edits, n: Noise) {
+    let grain = match n.grain { .White => "white", .Brown => "brown", .Crackle => "crackle" }
+    let cut = match n.cut { .Band => "bandpass", .Low => "lowpass", .High => "highpass" }
+    e.line("noise", "", "$grain $cut", "${n.from} ${n.to} ${n.q} ${n.gain} ${n.attack} ${n.length} ${n.delay} ${n.drive} ${n.wet} ${n.pan}")
+}
+
+pub fn Edits.tone(mut e: Edits, t: Tone) {
+    let wave = match t.wave { .Sine => "sine", .Triangle => "triangle", .Square => "square", .Sawtooth => "sawtooth" }
+    e.line("tone", "", wave, "${t.from} ${t.to} ${t.gain} ${t.attack} ${t.length} ${t.delay} ${t.drive} ${t.wet} ${t.pan} ${t.voices} ${t.spread} ${t.open} ${t.shut} ${t.ratio} ${t.depth}")
+}
+
+/// An explosion. `size` runs from a thud at 0 to the end of the world at 1.
+pub fn Edits.boom(mut e: Edits, delay: f64, size: f64) {
+    let long = 0.9 + size * 3.6
+    e.noise(Noise { cut: .High, from: 1800.0, to: 900.0, gain: 0.5 + size * 0.3, attack: 0.001, length: 0.09, delay, drive: 4.0, wet: 0.5 })
+    e.tone(Tone { from: 150.0 - size * 40.0, to: 34.0 - size * 12.0, gain: 0.95, attack: 0.002, length: long * 0.8, delay, drive: 3.0, wet: 0.15 })
+    e.noise(Noise { cut: .Low, from: 2600.0 + size * 3800.0, to: 60.0, gain: 0.55 + size * 0.3, attack: 0.006, length: long * 0.7, delay, drive: 3.0, wet: 0.4 })
+    e.noise(Noise { grain: .Brown, cut: .Low, from: 420.0, to: 55.0, gain: 0.9, attack: 0.03, length: long, delay, drive: 2.5, wet: 0.5 })
+    e.noise(Noise { from: 700.0, to: 150.0, q: 0.6, gain: 0.8 + size * 0.5, attack: 0.004, length: long * 0.6, delay, drive: 5.0, wet: 0.5 })
+}
+
+/// The dry snap of something splitting.
+pub fn Edits.crack(mut e: Edits, delay: f64, gain: f64, pan: f64) {
+    e.noise(Noise { cut: .High, from: 3200.0, to: 1500.0, gain, attack: 0.001, length: 0.07, delay, drive: 5.0, wet: 0.5, pan })
+    e.noise(Noise { from: 2100.0, to: 320.0, q: 0.9, gain: gain * 0.9, attack: 0.001, length: 0.2, delay: delay + 0.008, drive: 4.0, wet: 0.4, pan })
+}
+
+/// A bolt out of the sky, close by, with the thunder rolling away after it.
+pub fn Edits.thunder(mut e: Edits, delay: f64, size: f64) {
+    for i in 0..4 { e.crack(delay + i.to_f64() * 0.037, 0.95 - i.to_f64() * 0.2, i.to_f64() * 0.4 - 0.6) }
+    e.boom(delay, size)
+    for i in 0..4 {
+        let k = i.to_f64()
+        e.noise(Noise { grain: .Brown, cut: .Low, from: 300.0 - k * 45.0, to: 50.0, gain: 0.8 - k * 0.15, attack: 0.16, length: 1.3 + k * 0.3, delay: delay + 0.35 + k * (0.45 + size * 0.2), drive: 2.0, wet: 0.7, pan: if i % 2 == 0 { -0.6 } else { 0.6 } })
+    }
+}
+
+/// A lick of current: a harsh buzz with sparks on it.
+pub fn Edits.zap(mut e: Edits, delay: f64, gain: f64, pan: f64) {
+    e.crack(delay, gain * 0.7, pan)
+    e.tone(Tone { wave: .Sawtooth, from: 118.0, to: 96.0, gain: gain * 0.5, attack: 0.002, length: 0.24, delay, drive: 6.0, wet: 0.25, pan, ratio: 7.13, depth: 9.0 })
+    e.noise(Noise { grain: .Crackle, cut: .High, from: 2400.0, to: 1600.0, gain, length: 0.35, delay, drive: 3.0, wet: 0.3, pan })
+}
+
+/// Current that hums and spits for as long as it flows.
+pub fn Edits.current(mut e: Edits, delay: f64, attack: f64, length: f64, gain: f64) {
+    for pan in [-0.5f64, 0.5] { e.tone(Tone { wave: .Sawtooth, from: 55.0 + pan * 2.0, to: 58.0, gain: gain * 0.7, attack, length, delay, drive: 5.0, wet: 0.2, pan, voices: 2, spread: 18.0, open: 700.0, shut: 3200.0, ratio: 3.01, depth: 3.0 }) }
+    e.noise(Noise { grain: .Crackle, cut: .High, from: 1200.0, to: 3600.0, gain: gain * 1.5, attack, length, delay, drive: 4.0, wet: 0.3 })
+}
+
+/// Glass or ice breaking into `count` pieces that land over some seconds.
+pub fn Edits.glass(mut e: Edits, delay: f64, count: u64, over: f64, gain: f64) {
+    let random = Rng.from(count.to_i64() * 31)
+    e.noise(Noise { cut: .High, from: 5200.0, to: 2600.0, gain: gain * 1.4, attack: 0.001, length: 0.32, delay, drive: 3.0, wet: 0.45 })
+    e.noise(Noise { grain: .Crackle, cut: .High, from: 3600.0, to: 2200.0, gain: gain * 2.2, attack: 0.004, length: over * 1.2, delay, drive: 3.0, wet: 0.4 })
+    for _ in 0..count {
+        let when = squared(random.next()) * over
+        let pitch = 1700.0 + squared(random.next()) * 6200.0
+        let pan = random.next() * 1.6 - 0.8
+        e.tone(Tone { from: pitch, to: pitch * 0.985, gain: gain * (0.12 + random.next() * 0.22), attack: 0.001, length: 0.05 + random.next() * 0.3, delay: delay + when, wet: 0.4, pan, ratio: 1.0 + random.next() * 2.3, depth: 0.9 })
+    }
+}
+
+/// Struck metal. Its overtones are out of tune with one another, as a bar's are.
+pub fn Edits.clang(mut e: Edits, delay: f64, pitch: f64, gain: f64, length: f64, pan: f64) {
+    e.noise(Noise { cut: .High, from: 4200.0, to: 2000.0, gain: gain * 0.9, attack: 0.001, length: 0.035, delay, drive: 3.0, wet: 0.4, pan })
+    for (ratio, share) in [(1.0f64, 0.6f64), (2.756, 0.45), (5.404, 0.28), (8.933, 0.14)] {
+        e.tone(Tone { from: pitch * ratio, to: pitch * ratio * 0.996, gain: gain * share, attack: 0.001, length: length / (0.7 + ratio * 0.3), delay, drive: 1.5, wet: 0.45, pan })
+    }
+}
+
+/// A war drum.
+pub fn Edits.drum(mut e: Edits, delay: f64, gain: f64) {
+    e.tone(Tone { from: 128.0, to: 46.0, gain, attack: 0.002, length: 0.7, delay, drive: 2.5, wet: 0.35 })
+    e.noise(Noise { grain: .Brown, cut: .Low, from: 900.0, to: 120.0, gain, attack: 0.001, length: 0.22, delay, drive: 3.0, wet: 0.4 })
+}
+
+/// Low horns, blown harder as they go.
+pub fn Edits.horns(mut e: Edits, notes: [f64], like: Tone) {
+    for i in 0..notes.len() {
+        let t = like
+        t.wave = .Sawtooth
+        t.from = notes[i]
+        t.to = notes[i] * like.to
+        t.voices = 3
+        t.spread = 13.0
+        t.pan = if i % 2 == 0 { -0.35 } else { 0.35 }
+        e.tone(t)
+    }
+}
+
+/// A great wind: air that roars low and howls high, moving from side to side.
+pub fn Edits.gale(mut e: Edits, delay: f64, attack: f64, length: f64, gain: f64) {
+    e.noise(Noise { grain: .Brown, cut: .Low, from: 180.0, to: 700.0, gain, attack, length, delay, drive: 2.5, wet: 0.35 })
+    e.noise(Noise { from: 260.0, to: 820.0, q: 7.0, gain: gain * 0.8, attack, length, delay, drive: 1.5, wet: 0.5, pan: -0.6 })
+    e.noise(Noise { from: 430.0, to: 1250.0, q: 10.0, gain: gain * 0.55, attack: attack * 0.8, length, delay, drive: 1.5, wet: 0.5, pan: 0.6 })
+}
+
+/// Something burning.
+pub fn Edits.fire(mut e: Edits, delay: f64, attack: f64, length: f64, gain: f64) {
+    e.noise(Noise { grain: .Crackle, cut: .Band, from: 1500.0, to: 900.0, q: 0.5, gain: gain * 2.4, attack, length, delay, drive: 2.0, wet: 0.2, pan: 0.2 })
+    e.noise(Noise { grain: .Brown, cut: .Band, from: 190.0, to: 120.0, q: 0.6, gain, attack, length, delay, drive: 2.5, wet: 0.2 })
+}
+
+/// `count` heavy pieces coming down over some seconds.
+pub fn Edits.rubble(mut e: Edits, delay: f64, count: u64, over: f64, gain: f64) {
+    let random = Rng.from(count.to_i64() * 57 + 3)
+    for _ in 0..count {
+        let when = delay + random.next() * over
+        let heavy = random.next()
+        let pan = random.next() * 1.6 - 0.8
+        e.noise(Noise { grain: .Brown, cut: .Low, from: 1100.0 - heavy * 700.0, to: 90.0, gain: gain * (0.35 + heavy * 0.65), attack: 0.002, length: 0.16 + heavy * 0.35, delay: when, drive: 3.0, wet: 0.45, pan })
+        if heavy > 0.6 { e.tone(Tone { from: 88.0, to: 38.0, gain: gain * heavy * 0.6, attack: 0.002, length: 0.3, delay: when, drive: 2.0, wet: 0.3, pan }) }
+    }
+}
+
+/// Breath that moves around the listener and almost says something.
+pub fn Edits.whispers(mut e: Edits, delay: f64, length: f64, gain: f64) {
+    for (from, to, pan) in [(620.0f64, 480.0f64, -0.8f64), (1150.0, 1400.0, 0.8), (2500.0, 2100.0, -0.4), (820.0, 1020.0, 0.5)] {
+        e.noise(Noise { from, to, q: 14.0, gain, attack: length * 0.27, length, delay: delay + (pan + 0.8) * 0.1 * length, drive: 1.5, wet: 0.9, pan })
+    }
+}
+
+/// An air-raid siren winding up, somewhere across the valley.
+pub fn Edits.siren(mut e: Edits, delay: f64, length: f64, gain: f64) {
+    for (pitch, pan) in [(205.0f64, -0.5f64), (244.0, 0.5)] {
+        e.tone(Tone { wave: .Sawtooth, from: pitch, to: pitch * 2.05, gain, attack: length * 0.55, length: length * 1.25, delay, drive: 2.5, wet: 0.9, pan, voices: 3, spread: 9.0, open: 700.0, shut: 2100.0 })
+    }
+}
+
+/// The siren losing its power.
+pub fn Edits.siren_dies(mut e: Edits, delay: f64, length: f64, gain: f64) {
+    for (pitch, pan) in [(420.0f64, -0.5f64), (500.0, 0.5)] {
+        e.tone(Tone { wave: .Sawtooth, from: pitch, to: pitch * 0.16, gain, attack: 0.25, length, delay, drive: 2.5, wet: 1.0, pan, voices: 3, spread: 9.0, open: 1500.0, shut: 160.0 })
+    }
+}
+
+/// Something enormous being bent.
+pub fn Edits.groan(mut e: Edits, delay: f64, length: f64, pitch: f64, gain: f64, pan: f64) {
+    e.tone(Tone { from: pitch * 1.5, to: pitch, gain, attack: length * 0.4, length, delay, drive: 6.0, wet: 0.8, pan, ratio: 1.413, depth: 3.4 })
+    e.tone(Tone { wave: .Sawtooth, from: pitch, to: pitch * 1.22, gain: gain * 0.7, attack: length * 0.5, length, delay, drive: 5.0, wet: 0.7, pan: -pan, voices: 2, spread: 35.0, open: 260.0, shut: 950.0, ratio: 0.247, depth: 0.5 })
+}
+
+/// A throat the size of the sky: a torn low voice, the shape of a mouth in the air around it, and a
+/// shriek on top.
+pub fn Edits.scream(mut e: Edits, delay: f64, length: f64, gain: f64) {
+    for (pitch, pan) in [(196.0f64, -0.4f64), (147.0, 0.4)] {
+        e.tone(Tone { wave: .Sawtooth, from: pitch, to: pitch * 0.42, gain: gain * 0.75, attack: length * 0.3, length: length * 1.15, delay, drive: 7.0, wet: 0.6, pan, voices: 3, spread: 45.0, open: 900.0, shut: 2600.0, ratio: 0.31, depth: 1.6 })
+    }
+    for (from, to, share) in [(760.0f64, 520.0f64, 1.6f64), (1250.0, 1650.0, 1.2), (2900.0, 2300.0, 0.7)] {
+        e.noise(Noise { from, to, q: 4.5, gain: gain * share, attack: length * 0.35, length: length * 1.1, delay, drive: 6.0, wet: 0.6 })
+    }
+    e.tone(Tone { wave: .Sawtooth, from: 830.0, to: 1960.0, gain: gain * 0.22, attack: length * 0.5, length, delay: delay + length * 0.1, drive: 5.0, wet: 0.9, pan: 0.2, voices: 3, spread: 60.0, open: 3000.0, shut: 5200.0, ratio: 1.07, depth: 0.7 })
+}
+
+/// The pounding of a freight train, which is what the roar of a tornado is said to sound like. It
+/// grows from `first` to `last` between two moments.
+pub fn Edits.train(mut e: Edits, begins: f64, ends: f64, first: f64, last: f64) {
+    let at = begins
+    let step: u64 = 0
+    while at < ends {
+        let gain = mix(first, last, (at - begins) / (ends - begins))
+        e.noise(Noise { grain: .Brown, cut: .Low, from: 520.0, to: 90.0, gain: gain * if step % 4 == 0 { 1.0 } else { 0.6 }, attack: 0.02, length: 0.24, delay: at, drive: 4.0, wet: 0.25, pan: if step % 2 == 0 { -0.3 } else { 0.3 } })
+        at += 0.125
+        step += 1
+    }
+}

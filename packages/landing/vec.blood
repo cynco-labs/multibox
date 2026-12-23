@@ -1,0 +1,357 @@
+/// Vectors, quaternions, matrices, colour and easing, in `f64` and rounded to `f32` only at upload.
+namespace landing
+
+pub const PI: f64 = 3.141592653589793
+
+@derive(Copy)
+pub struct V2 { pub x: f64 = 0.0, pub y: f64 = 0.0 }
+
+@derive(Copy)
+pub struct V3 { pub x: f64 = 0.0, pub y: f64 = 0.0, pub z: f64 = 0.0 }
+
+@derive(Copy)
+pub struct Quat { pub x: f64 = 0.0, pub y: f64 = 0.0, pub z: f64 = 0.0, pub w: f64 = 1.0 }
+
+/// Column-major, as WebGL reads it.
+@derive(Copy)
+pub struct Mat4 { pub e: [f64; 16] }
+
+@inline
+pub fn v2(x: f64, y: f64) -> V2 { V2 { x, y } }
+
+@inline
+pub fn v3(x: f64, y: f64, z: f64) -> V3 { V3 { x, y, z } }
+
+@inline
+pub fn same(v: f64) -> V3 { V3 { x: v, y: v, z: v } }
+
+pub const UP: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }
+
+@inline
+pub fn V3.add(a: V3, b: V3) -> V3 { v3(a.x + b.x, a.y + b.y, a.z + b.z) }
+
+@inline
+pub fn V3.sub(a: V3, b: V3) -> V3 { v3(a.x - b.x, a.y - b.y, a.z - b.z) }
+
+@inline
+pub fn V3.scale(a: V3, s: f64) -> V3 { v3(a.x * s, a.y * s, a.z * s) }
+
+@inline
+pub fn V3.dot(a: V3, b: V3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+@inline
+pub fn V3.cross(a: V3, b: V3) -> V3 { v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
+
+@inline
+pub fn V3.length(a: V3) -> f64 { std.f64.sqrt(a.dot(a)) }
+
+/// The unit vector along `a`, or `a` itself when it has no length.
+@inline
+pub fn V3.unit(a: V3) -> V3 {
+    let length = a.length()
+    a.scale(1.0 / if length == 0.0 { 1.0 } else { length })
+}
+
+@inline
+pub fn V3.lerp(a: V3, b: V3, t: f64) -> V3 { v3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t) }
+
+pub fn V3.turn(v: V3, q: Quat) -> V3 {
+    let tx = 2.0 * (q.y * v.z - q.z * v.y)
+    let ty = 2.0 * (q.z * v.x - q.x * v.z)
+    let tz = 2.0 * (q.x * v.y - q.y * v.x)
+    v3(
+        v.x + q.w * tx + q.y * tz - q.z * ty,
+        v.y + q.w * ty + q.z * tx - q.x * tz,
+        v.z + q.w * tz + q.x * ty - q.y * tx,
+    )
+}
+
+pub fn Quat.around(axis: V3, angle: f64) -> Quat {
+    let s = std.f64.sin(angle / 2.0)
+    Quat { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: std.f64.cos(angle / 2.0) }
+}
+
+/// The rotation that applies z, then y, then x.
+pub fn Quat.xyz(x: f64, y: f64, z: f64) -> Quat {
+    let c1 = std.f64.cos(x / 2.0)
+    let c2 = std.f64.cos(y / 2.0)
+    let c3 = std.f64.cos(z / 2.0)
+    let s1 = std.f64.sin(x / 2.0)
+    let s2 = std.f64.sin(y / 2.0)
+    let s3 = std.f64.sin(z / 2.0)
+    Quat {
+        x: s1 * c2 * c3 + c1 * s2 * s3
+        y: c1 * s2 * c3 - s1 * c2 * s3
+        z: c1 * c2 * s3 + s1 * s2 * c3
+        w: c1 * c2 * c3 - s1 * s2 * s3
+    }
+}
+
+/// The rotation that applies z, then x, then y.
+pub fn Quat.yxz(x: f64, y: f64, z: f64) -> Quat {
+    let c1 = std.f64.cos(x / 2.0)
+    let c2 = std.f64.cos(y / 2.0)
+    let c3 = std.f64.cos(z / 2.0)
+    let s1 = std.f64.sin(x / 2.0)
+    let s2 = std.f64.sin(y / 2.0)
+    let s3 = std.f64.sin(z / 2.0)
+    Quat {
+        x: s1 * c2 * c3 + c1 * s2 * s3
+        y: c1 * s2 * c3 - s1 * c2 * s3
+        z: c1 * c2 * s3 - s1 * s2 * c3
+        w: c1 * c2 * c3 + s1 * s2 * s3
+    }
+}
+
+/// The shortest rotation from one unit vector to another.
+pub fn Quat.between(from: V3, to: V3) -> Quat {
+    let r = from.dot(to) + 1.0
+    let q = if r >= 0.00000001 {
+        let c = from.cross(to)
+        Quat { x: c.x, y: c.y, z: c.z, w: r }
+    } else if from.x.abs() > from.z.abs() {
+        Quat { x: -from.y, y: from.x, z: 0.0, w: 0.0 }
+    } else {
+        Quat { x: 0.0, y: -from.z, z: from.y, w: 0.0 }
+    }
+    let length = std.f64.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+    Quat { x: q.x / length, y: q.y / length, z: q.z / length, w: q.w / length }
+}
+
+pub const IDENTITY: Mat4 = Mat4 { e: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] }
+
+pub fn Mat4.compose(at: V3, q: Quat, s: V3) -> Mat4 {
+    let x2 = q.x + q.x
+    let y2 = q.y + q.y
+    let z2 = q.z + q.z
+    let xx = q.x * x2
+    let xy = q.x * y2
+    let xz = q.x * z2
+    let yy = q.y * y2
+    let yz = q.y * z2
+    let zz = q.z * z2
+    let wx = q.w * x2
+    let wy = q.w * y2
+    let wz = q.w * z2
+    Mat4 {
+        e: [
+            (1.0 - (yy + zz)) * s.x, (xy + wz) * s.x, (xz - wy) * s.x, 0.0,
+            (xy - wz) * s.y, (1.0 - (xx + zz)) * s.y, (yz + wx) * s.y, 0.0,
+            (xz + wy) * s.z, (yz - wx) * s.z, (1.0 - (xx + yy)) * s.z, 0.0,
+            at.x, at.y, at.z, 1.0,
+        ]
+    }
+}
+
+pub fn Mat4.mul(a: Mat4, b: Mat4) -> Mat4 {
+    let out = IDENTITY
+    for col in 0..4 {
+        for row in 0..4 {
+            out.e[col * 4 + row] = a.e[row] * b.e[col * 4] + a.e[4 + row] * b.e[col * 4 + 1] + a.e[8 + row] * b.e[col * 4 + 2] + a.e[12 + row] * b.e[col * 4 + 3]
+        }
+    }
+    out
+}
+
+/// Transforms a point and divides by `w`.
+pub fn Mat4.project(m: Mat4, p: V3) -> V3 {
+    let w = 1.0 / (m.e[3] * p.x + m.e[7] * p.y + m.e[11] * p.z + m.e[15])
+    v3(
+        (m.e[0] * p.x + m.e[4] * p.y + m.e[8] * p.z + m.e[12]) * w,
+        (m.e[1] * p.x + m.e[5] * p.y + m.e[9] * p.z + m.e[13]) * w,
+        (m.e[2] * p.x + m.e[6] * p.y + m.e[10] * p.z + m.e[14]) * w,
+    )
+}
+
+pub fn Mat4.at(m: Mat4) -> V3 { v3(m.e[12], m.e[13], m.e[14]) }
+
+pub fn Mat4.handedness(m: Mat4) -> f64 {
+    v3(m.e[0], m.e[1], m.e[2]).cross(v3(m.e[4], m.e[5], m.e[6])).dot(v3(m.e[8], m.e[9], m.e[10]))
+}
+
+pub fn Mat4.largest_scale(m: Mat4) -> f64 {
+    let x = m.e[0] * m.e[0] + m.e[1] * m.e[1] + m.e[2] * m.e[2]
+    let y = m.e[4] * m.e[4] + m.e[5] * m.e[5] + m.e[6] * m.e[6]
+    let z = m.e[8] * m.e[8] + m.e[9] * m.e[9] + m.e[10] * m.e[10]
+    std.f64.sqrt(std.f64.max(x, std.f64.max(y, z)))
+}
+
+pub fn Mat4.inverse(m: Mat4) -> Mat4 {
+    let a = m.e
+    let b00 = a[0] * a[5] - a[1] * a[4]
+    let b01 = a[0] * a[6] - a[2] * a[4]
+    let b02 = a[0] * a[7] - a[3] * a[4]
+    let b03 = a[1] * a[6] - a[2] * a[5]
+    let b04 = a[1] * a[7] - a[3] * a[5]
+    let b05 = a[2] * a[7] - a[3] * a[6]
+    let b06 = a[8] * a[13] - a[9] * a[12]
+    let b07 = a[8] * a[14] - a[10] * a[12]
+    let b08 = a[8] * a[15] - a[11] * a[12]
+    let b09 = a[9] * a[14] - a[10] * a[13]
+    let b10 = a[9] * a[15] - a[11] * a[13]
+    let b11 = a[10] * a[15] - a[11] * a[14]
+    let d = 1.0 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06)
+    Mat4 {
+        e: [
+            (a[5] * b11 - a[6] * b10 + a[7] * b09) * d
+            (a[2] * b10 - a[1] * b11 - a[3] * b09) * d
+            (a[13] * b05 - a[14] * b04 + a[15] * b03) * d
+            (a[10] * b04 - a[9] * b05 - a[11] * b03) * d
+            (a[6] * b08 - a[4] * b11 - a[7] * b07) * d
+            (a[0] * b11 - a[2] * b08 + a[3] * b07) * d
+            (a[14] * b02 - a[12] * b05 - a[15] * b01) * d
+            (a[8] * b05 - a[10] * b02 + a[11] * b01) * d
+            (a[4] * b10 - a[5] * b08 + a[7] * b06) * d
+            (a[1] * b08 - a[0] * b10 - a[3] * b06) * d
+            (a[12] * b04 - a[13] * b02 + a[15] * b00) * d
+            (a[9] * b02 - a[8] * b04 - a[11] * b00) * d
+            (a[5] * b07 - a[4] * b09 - a[6] * b06) * d
+            (a[0] * b09 - a[1] * b07 + a[2] * b06) * d
+            (a[13] * b01 - a[12] * b03 - a[14] * b00) * d
+            (a[8] * b03 - a[9] * b01 + a[10] * b00) * d
+        ]
+    }
+}
+
+pub fn Mat4.perspective(fov: f64, aspect: f64, near: f64, far: f64, zoom: f64) -> Mat4 {
+    let top = near * std.f64.tan(PI / 180.0 * 0.5 * fov) / zoom
+    let height = 2.0 * top
+    let width = aspect * height
+    let out = IDENTITY
+    out.e[0] = 2.0 * near / width
+    out.e[5] = 2.0 * near / height
+    out.e[10] = -(far + near) / (far - near)
+    out.e[11] = -1.0
+    out.e[14] = -2.0 * far * near / (far - near)
+    out.e[15] = 0.0
+    out
+}
+
+pub fn Mat4.orthographic(reach: f64, near: f64, far: f64) -> Mat4 {
+    let out = IDENTITY
+    out.e[0] = 1.0 / reach
+    out.e[5] = 1.0 / reach
+    out.e[10] = -2.0 / (far - near)
+    out.e[14] = -(far + near) / (far - near)
+    out
+}
+
+/// The rotation of something at `eye` whose back faces away from `target`, as a camera's does.
+pub fn Quat.looking(eye: V3, target: V3) -> Quat {
+    let z = eye.sub(target).unit()
+    let x = UP.cross(z)
+    if x.dot(x) == 0.0 {
+        z = v3(z.x, z.y, z.z + 0.0001).unit()
+        x = UP.cross(z)
+    }
+    x = x.unit()
+    let y = z.cross(x)
+    let trace = x.x + y.y + z.z
+    if trace > 0.0 {
+        let s = 0.5 / std.f64.sqrt(trace + 1.0)
+        return Quat { x: (y.z - z.y) * s, y: (z.x - x.z) * s, z: (x.y - y.x) * s, w: 0.25 / s }
+    }
+    if x.x > y.y && x.x > z.z {
+        let s = 2.0 * std.f64.sqrt(1.0 + x.x - y.y - z.z)
+        return Quat { x: 0.25 * s, y: (y.x + x.y) / s, z: (z.x + x.z) / s, w: (y.z - z.y) / s }
+    }
+    if y.y > z.z {
+        let s = 2.0 * std.f64.sqrt(1.0 + y.y - x.x - z.z)
+        return Quat { x: (y.x + x.y) / s, y: 0.25 * s, z: (z.y + y.z) / s, w: (z.x - x.z) / s }
+    }
+    let s = 2.0 * std.f64.sqrt(1.0 + z.z - x.x - y.y)
+    Quat { x: (z.x + x.z) / s, y: (z.y + y.z) / s, z: 0.25 * s, w: (x.y - y.x) / s }
+}
+
+pub fn Quat.mul(a: Quat, b: Quat) -> Quat {
+    Quat {
+        x: a.x * b.w + a.w * b.x + a.y * b.z - a.z * b.y
+        y: a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z
+        z: a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x
+        w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+    }
+}
+
+/// A linear colour from its sRGB `0xRRGGBB`. Colours share `V3` with positions.
+pub fn rgb(hex: u32) -> V3 { v3(linear((hex >> 16) & 255), linear((hex >> 8) & 255), linear(hex & 255)) }
+
+priv fn linear(channel: u32) -> f64 {
+    let c = channel.to_f64() / 255.0
+    if c < 0.04045 { c * 0.0773993808 } else { std.f64.pow(c * 0.9478672986 + 0.0521327014, 2.4) }
+}
+
+@inline
+pub fn clamp01(value: f64) -> f64 { std.f64.min(1.0, std.f64.max(0.0, value)) }
+
+pub fn ramp(value: f64, from: f64, to: f64) -> f64 {
+    let t = clamp01((value - from) / (to - from))
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn overshoot(value: f64) -> f64 {
+    let t = clamp01(value) - 1.0
+    1.0 + 2.4 * t * t * t + 1.4 * t * t
+}
+
+@inline
+pub fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+@inline
+pub fn squared(x: f64) -> f64 { x * x }
+
+@inline
+pub fn cubed(x: f64) -> f64 { x * x * x }
+
+/// `e^x`, short because the spells are written in it.
+@inline
+pub fn exp(x: f64) -> f64 { std.f64.exp(x) }
+
+@inline
+pub fn sin(x: f64) -> f64 { std.f64.sin(x) }
+
+@inline
+pub fn cos(x: f64) -> f64 { std.f64.cos(x) }
+
+@inline
+pub fn most(a: f64, b: f64) -> f64 { std.f64.max(a, b) }
+
+@inline
+pub fn least(a: f64, b: f64) -> f64 { std.f64.min(a, b) }
+
+pub fn hypot(x: f64, y: f64) -> f64 { std.f64.sqrt(x * x + y * y) }
+
+/// The remainder with the sign of `a`.
+pub fn wrap(a: f64, b: f64) -> f64 { a - b * std.f64.trunc(a / b) }
+
+/// Seconds eased towards a goal at `rate`, whatever the frame length.
+pub fn damp(from: f64, to: f64, rate: f64, delta: f64) -> f64 { from + (to - from) * (1.0 - exp(-rate * delta)) }
+
+@derive(Copy)
+pub struct Rng { priv state: u32 }
+
+@overflow(wrap)
+pub fn Rng.from(seed: i64) -> Rng { Rng { state: seed.to_u32() } }
+
+@overflow(wrap)
+pub fn Rng.next(mut r: Rng) -> f64 {
+    r.state += 0x6d2b79f5
+    let t = r.state
+    t = (t ^ (t >> 15)) * (t | 1)
+    t = t ^ (t + (t ^ (t >> 7)) * (t | 61))
+    (t ^ (t >> 14)).to_f64() / 4294967296.0
+}
+
+/// `x` with exactly `digits` decimals, for shader source.
+pub fn fixed(x: f64, digits: u64) -> str {
+    let scale: u64 = 1
+    for _ in 0..digits { scale *= 10 }
+    let n = std.f64.round(x.abs() * scale.to_f64()).to_u64()
+    let whole = n / scale
+    let part = n % scale
+    let tail = "$part"
+    while tail.len() < digits { tail = "0$tail" }
+    let sign = if x < 0.0 && n > 0 { "-" } else { "" }
+    if digits == 0 { "$sign$whole" } else { "$sign$whole.$tail" }
+}
+
+pub fn glsl(v: V3) -> str { "vec3(${fixed(v.x, 2)}, ${fixed(v.y, 2)}, ${fixed(v.z, 2)})" }

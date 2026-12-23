@@ -1,0 +1,60 @@
+/// When each spell's moments land, in seconds from the cast. The page's captions and sounds read
+/// the same numbers as the scene.
+namespace landing
+
+pub const BLAST_GATHERED: f64 = 0.92
+pub const BLAST_IMPACT: f64 = 1.12
+pub const BLAST_FREEZE: f64 = 0.09
+pub const BLAST_RELICS_RETURN: f64 = 3.1
+pub const BLAST_DURATION: f64 = 5.4
+
+/// The great tornado touches the ground far off, walks in, and rips the code out of the laptop.
+pub const TORNADO_TOUCH: f64 = 1.35
+pub const TORNADO_RIP: f64 = 3.1
+pub const TORNADO_FREEZE: f64 = 0.12
+pub const TORNADO_ARRIVE: f64 = 4.4
+pub const TORNADO_WAKE: f64 = 5.1
+pub const TORNADO_CLOSE: f64 = 6.4
+pub const TORNADO_DURATION: f64 = 10.4
+
+pub const ICE_SLAM: f64 = 0.82
+pub const ICE_IMPACT: f64 = 1.16
+pub const ICE_FREEZE: f64 = 0.1
+pub const ICE_WAKE: f64 = 2.1
+pub const ICE_DURATION: f64 = 6.0
+
+/// The great rock strikes the horizon, and its burning core is thrown out towards the reader.
+pub const METEOR_CRASH: f64 = 2.9
+pub const METEOR_CRASH_FREEZE: f64 = 0.13
+pub const METEOR_LAUNCH: f64 = 3.1
+pub const METEOR_IMPACT: f64 = 4.0
+pub const METEOR_FREEZE: f64 = 0.08
+pub const METEOR_CHECKS: [f64; 4] = [4.75, 5.25, 5.75, 6.25]
+pub const METEOR_BURST: f64 = 6.8
+pub const METEOR_DURATION: f64 = 9.6
+
+/// The cold closes, and snaps.
+pub const COLD_SNAP: f64 = 0.45
+
+/// Lightning strikes, the screen stops and cracks, and then the glass falls out.
+pub const EMP_STRIKE: f64 = 2.4
+pub const EMP_CRACK: f64 = 2.5
+pub const EMP_SHATTER: f64 = 3.4
+pub const EMP_DURATION: f64 = 7.0
+
+/// The smiths come out, build, leap, and bring their hammers down together. Then they begin again.
+pub const FORGE_START: f64 = 1.0
+pub const FORGE_LEAP: f64 = 6.1
+pub const FORGE_SLAM: f64 = 6.8
+pub const FORGE_BURST: f64 = 8.9
+pub const FORGE_LOOP: f64 = 9.6
+pub const FORGE_DURATION: f64 = 10.6
+
+pub const SUN_CALL: f64 = 0.6
+pub const SUN_OPEN: f64 = 0.95
+pub const SUN_LOCK: f64 = 1.75
+pub const SUN_IMPACT: f64 = 2.35
+pub const SUN_FREEZE: f64 = 0.11
+pub const SUN_FADE: f64 = 3.3
+pub const SUN_BUZZ: f64 = 3.75
+pub const SUN_DURATION: f64 = 7.0

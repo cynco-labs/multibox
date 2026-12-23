@@ -1,0 +1,704 @@
+/// Where the camera stands for each part of the page, which spell is playing, and how one frame
+/// is put together.
+namespace landing
+
+@derive(Copy, Eq)
+pub enum SceneId { Hero, Cast(SpellId), Codex, Reagents, Finale }
+
+@derive(Copy)
+priv struct Shot {
+    from: V3
+    to: V3
+    look: V3
+    shift: f64
+    spell: Option<SpellId> = .None
+    sees_arena: bool = true
+    /// How much further back a phone stands, and how much higher it looks.
+    retreat: f64 = 1.0
+    look_up: f64 = 0.0
+}
+
+const ARENA_SHOT: Shot = Shot { from: V3 { x: -1.6, y: 3.1, z: 9.0 }, to: V3 { x: -1.6, y: 3.1, z: 9.0 }, look: V3 { x: 0.0, y: 3.8, z: -12.0 }, shift: 0.0 }
+
+priv fn SceneId.shot(id: SceneId) -> Shot {
+    match id {
+        .Hero => Shot { from: v3(-1.6, 2.6, 13.6), to: v3(-0.6, 3.1, 10.4), look: v3(0.4, 3.9, -12.0), shift: 0.37 }
+        .Cast(.Tornado) => Shot { from: v3(-7.5, 3.0, 7.0), to: v3(-3.5, 4.4, 6.4), look: v3(0.0, 4.3, -12.0), shift: 0.22, spell: .Some(.Tornado), retreat: 1.86, look_up: 3.1 }
+        .Cast(.ColdSnap) => Shot { from: v3(6.6, 4.4, 1.4), to: v3(4.0, 2.6, -0.8), look: v3(0.0, 2.4, -12.0), shift: -0.24, spell: .Some(.ColdSnap) }
+        .Cast(.IceWall) => Shot { from: v3(-6.0, 2.2, 10.4), to: v3(-4.0, 3.0, 9.4), look: v3(0.0, 3.0, -11.0), shift: 0.17, spell: .Some(.IceWall) }
+        .Cast(.ForgeSpirits) => Shot { from: v3(3.2, 3.3, -1.8), to: v3(1.0, 2.6, -2.6), look: v3(0.0, 2.05, -12.0), shift: -0.31, spell: .Some(.ForgeSpirits), retreat: 1.55, look_up: 0.9 }
+        .Cast(.Meteor) => Shot { from: v3(-10.5, 2.4, 2.6), to: v3(-7.0, 3.4, 4.0), look: v3(1.0, 3.6, -14.0), shift: 0.2, spell: .Some(.Meteor) }
+        .Cast(.SunStrike) => Shot { from: v3(5.6, 2.2, 0.6), to: v3(3.0, 1.7, -0.6), look: v3(0.0, 3.9, -12.0), shift: -0.24, spell: .Some(.SunStrike), retreat: 1.45, look_up: 1.5 }
+        .Cast(.DeafeningBlast) => Shot { from: v3(-2.4, 1.7, -8.6), to: v3(0.6, 2.0, -7.0), look: v3(0.0, 2.4, 2.0), shift: 0.0, spell: .Some(.DeafeningBlast), sees_arena: false }
+        .Cast(_) => ARENA_SHOT
+        .Codex => Shot { from: v3(-1.2, 3.0, 12.4), to: v3(-0.4, 3.4, 11.6), look: v3(0.0, 3.8, -12.0), shift: 0.37 }
+        .Reagents => Shot { from: v3(-2.2, 2.4, -3.2), to: v3(2.6, 3.0, -4.0), look: v3(0.0, 2.5, 2.0), shift: 0.0, sees_arena: false }
+        .Finale => Shot { from: v3(0.0, 3.0, 14.0), to: v3(0.0, 4.2, 13.0), look: v3(0.0, 6.6, -12.0), shift: 0.0 }
+    }
+}
+
+priv struct Built { spell: Spell, group: u64 }
+
+@derive(Copy)
+priv struct Active { id: SpellId, age: f64 = 0.0, power: f64 = 1.0, leaving: bool = false }
+
+@derive(Copy)
+priv struct Camera {
+    at: V3 = V3 {}
+    turn: Quat = Quat {}
+    fov: f64 = 40.0
+    aspect: f64 = 1.0
+    projection: Mat4 = IDENTITY
+    world: Mat4 = IDENTITY
+    inverse: Mat4 = IDENTITY
+}
+
+priv fn Camera.project(c: Camera, p: V3) -> V3 { c.projection.project(c.inverse.project(p)) }
+
+/// What the page is told between frames.
+@derive(Copy)
+pub enum StageEvent {
+    /// A spell began, or none is left.
+    Spell(Option<SpellId>)
+    /// A rack of relics opened, or closed.
+    Rack(Option<Reagent>)
+    /// A spell struck hard enough to move the page itself.
+    Strike(SpellId)
+    /// The smiths began their work over again.
+    Round
+}
+
+/// What to wait for before the next step of `Stage.warm`.
+@derive(Copy, Eq)
+pub enum Warmth { Programs, Frames, Ready }
+
+const FADE_OUT: f64 = 0.55
+const TURN: f64 = 2.4
+const REVEAL: f64 = 1.7
+const TOUCH_REACH: f64 = 34.0
+const BROWSE: f64 = 5.5
+const GATHER: f64 = 1.6
+const THUD: f64 = 2.5
+const WIDE_LAYOUT: f64 = 800.0
+
+pub struct Stage {
+    pub scene: Scene
+    pub events: Vec<StageEvent> = []
+    pub relics: Relics
+    pub reduced: bool
+    pub day: bool
+    root: u64
+    wizard: Wizard
+    post: Post
+    shadows: Shadows
+    spells: Vec<Option<Built>>
+    active: Vec<Active> = []
+    camera: Camera = Camera {}
+    out: Output = Output {}
+    turned: f64
+    gesture: f64 = 0.0
+    reach: V2 = V2 {}
+    gather_until: f64 = 0.0
+    manual_until: f64 = 0.0
+    gaze: V2 = V2 {}
+    lift: f64 = 0.0
+    ripple_age: f64 = 10.0
+    ripple_at: V2 = V2 {}
+    hovering: bool = false
+    pointer: V2 = V2 {}
+    sway: V2 = V2 {}
+    eye: V3 = V3 {}
+    look: V3 = V3 {}
+    scene_id: SceneId = .Hero
+    progress: f64 = 0.0
+    shift: f64 = 0.2
+    lid: f64 = 1.0
+    veil: V2 = V2 {}
+    fade: f64 = 0.0
+    time: f64 = 20.0
+    world_time: f64 = 20.0
+    thud: f64 = THUD
+    last: f64 = 0.0
+    running: bool = false
+    slow_frames: f64 = 0.0
+    pixel_scale: f64 = 1.0
+    page_width: f64 = 1.0
+    page_height: f64 = 1.0
+    page_ratio: f64 = 1.0
+    width: u32 = 1
+    height: u32 = 1
+    built: u64 = 0
+    warm_spell: u64 = 0
+    warm_built: bool = false
+    warm_glass: bool = false
+    warm_nodes: Vec<u64> = []
+}
+
+pub fn Stage.open(small: bool, reduced: bool, day: bool) -> Stage {
+    let scene = Scene {}
+    scene.shared.key = scene.shared.key.unit()
+    scene.shared.mood = rgb(0x4b3a9a)
+    scene.shared.glyph = rgb(0x6a4fd0)
+    let shadows = Shadows.open(mut scene)
+    let relics = Relics.open(mut scene)
+    let root = scene.group(NOTHING, Node {})
+    let wizard = add_world(mut scene, root, if small { 9000 } else { 22000 })
+    let post = Post.open(mut scene)
+    let t = Stage {
+        scene: move scene, relics: move relics, reduced, day, root, wizard, post: move post, shadows
+        spells: [.None for _ in 0..10]
+        turned: if day { 1.0 } else { 0.0 }
+    }
+    let (eye, look) = t.goal(t.shot(), 0.0)
+    t.eye = eye
+    t.look = look
+    t
+}
+
+/// The page's size in CSS pixels and its device pixel ratio.
+pub fn Stage.resize(mut t: Stage, width: f64, height: f64, ratio: f64) {
+    t.page_width = width
+    t.page_height = height
+    t.page_ratio = least(if ratio == 0.0 { 1.0 } else { ratio }, 2.0)
+    t.fit()
+    if t.reduced { t.render_still() }
+}
+
+priv fn Stage.fit(mut t: Stage) {
+    t.width = most(1.0, std.f64.floor(t.page_width * t.page_ratio)).to_u32()
+    t.height = most(1.0, std.f64.floor(t.page_height * t.page_ratio)).to_u32()
+    let pixel = most(1.0, std.f64.floor(most(1.8, t.page_height / 330.0) * t.page_ratio * t.pixel_scale + 0.5)).to_u32()
+    t.scene.set(t.post.mist_reach, least(1.6, most(1.0, 1440.0 / t.page_width)))
+    let low = t.post.resize(mut t.scene, t.width, t.height, pixel)
+    t.camera.aspect = low[0].to_f64() / low[1].to_f64()
+    t.camera.fov = if t.narrow() { 56.0 } else { 40.0 }
+    t.scene.shared.pixels = low[1].to_f64() / (2.0 * std.f64.tan(t.camera.fov * PI / 360.0))
+}
+
+priv fn Stage.narrow(t: Stage) -> bool { t.camera.aspect < 0.8 }
+
+pub fn Stage.set_scene(mut t: Stage, id: SceneId, progress: f64) {
+    t.progress = progress
+    if id == t.scene_id { return }
+    t.scene_id = id
+    t.manual_until = 0.0
+    t.gather_until = 0.0
+    t.close_rack()
+    t.relics.rest()
+    match t.shot().spell {
+        .Some(spell) => t.begin(spell)
+        .None => t.end()
+    }
+    if t.reduced { t.render_still() }
+}
+
+pub fn Stage.cast(mut t: Stage, id: SpellId) {
+    t.begin(id)
+    t.manual_until = t.time + id.duration()
+    t.close_rack()
+    if id != .DeafeningBlast {
+        t.gather_until = t.time + GATHER
+        t.relics.cast()
+    }
+    if t.reduced { t.render_still() }
+}
+
+/// The day or night bar landed.
+pub fn Stage.land(mut t: Stage) { if !t.reduced { t.thud = 0.0 } }
+
+pub fn Stage.turn(mut t: Stage, day: bool) {
+    t.day = day
+    if t.reduced { t.render_still() }
+}
+
+pub fn Stage.equip(mut t: Stage, loadout: [Choice]) {
+    t.relics.equip(mut t.scene, loadout)
+    if t.reduced { t.render_still() }
+}
+
+pub fn Stage.browse(mut t: Stage, loadout: [Choice]) {
+    t.relics.equip(mut t.scene, loadout)
+    if t.scene_id == .Codex && t.narrow() { return }
+    if t.current() is .Some(_) { t.end() }
+    t.manual_until = t.time + BROWSE
+    t.gather_until = 0.0
+    t.events.push(.Rack(t.relics.browse()))
+    t.gesture = 1.0
+    if t.reduced { t.render_still() }
+}
+
+pub fn Stage.start(mut t: Stage, now: f64) {
+    if t.running { return }
+    if t.reduced {
+        t.render_still()
+        return
+    }
+    t.running = true
+    t.last = now
+}
+
+pub fn Stage.stop(mut t: Stage) { t.running = false }
+
+pub fn Stage.is_running(t: Stage) -> bool { t.running }
+
+pub fn Stage.tick(mut t: Stage, now: f64) {
+    if !t.running { return }
+    let elapsed = (now - t.last) / 1000.0
+    t.last = now
+    t.watch_frame_rate(elapsed)
+    t.advance(least(elapsed, 0.05), false)
+}
+
+/// Draws bigger pixels when frames keep arriving late.
+priv fn Stage.watch_frame_rate(mut t: Stage, elapsed: f64) {
+    if elapsed > 0.25 || t.pixel_scale > 1.5 { return }
+    t.slow_frames = if elapsed > 0.026 { t.slow_frames + 1.0 } else { most(0.0, t.slow_frames - 0.5) }
+    if t.slow_frames < 90.0 { return }
+    t.slow_frames = 0.0
+    t.pixel_scale += 0.35
+    t.fit()
+}
+
+/// Builds one rack of relics, if any is left.
+pub fn Stage.build(mut t: Stage) -> bool {
+    let kinds: [Reagent; 3] = [.Sandbox, .Model, .Tools]
+    if t.built == kinds.len() { return false }
+    let _ = t.relics.prepare(mut t.scene, kinds[t.built])
+    t.built += 1
+    true
+}
+
+/// Builds the next spell, or draws one of its meshes, before anyone casts it.
+pub fn Stage.warm(mut t: Stage) -> Warmth {
+    if t.warm_nodes.len() > 0 {
+        let node = (t.warm_nodes.remove(0) ?? NOTHING)
+        t.shadows.draw(mut t.scene, t.root, if t.scene.nodes[node].casts { .Some(node) } else { .None })
+        t.scene.pass(t.post.world.id, t.post.world.width, t.post.world.height, KEEP)
+        t.scene.draw_only(node, t.view())
+        return .Frames
+    }
+    if t.warm_built {
+        t.warm_built = false
+        t.warm_spell += 1
+    }
+    if t.warm_spell == SPELL_IDS.len() {
+        if t.warm_glass { return .Ready }
+        t.warm_glass = true
+        t.post.warm(mut t.scene)
+        return .Frames
+    }
+    let id = SPELL_IDS[t.warm_spell]
+    t.prepare(id)
+    t.warm_built = true
+    let playing = false
+    for a in t.active { if a.id == id { playing = true } }
+    if !playing { t.warm_nodes = t.scene.one_of_each_look(t.group_of(id)) }
+    .Programs
+}
+
+/// Settles on one moment of one scene, for comparing pictures.
+pub fn Stage.render_at(mut t: Stage, id: SceneId, progress: f64, spell: u32, age: f64) {
+    t.stop()
+    t.scene_id = id
+    t.progress = progress
+    t.active.clear()
+    for i in 0..t.spells.len() { if t.spells[i] is .Some(b) { t.scene.nodes[b.group].visible = false } }
+    if spell > 0 { t.begin(SPELL_IDS[(spell - 1).to_u64()]) }
+    t.settle(age)
+}
+
+priv fn Stage.view(t: Stage) -> View { View { projection: t.camera.projection, inverse: t.camera.inverse, eye: t.camera.at } }
+
+priv fn Stage.group_of(t: Stage, id: SpellId) -> u64 { if t.spells[id.index()] is .Some(b) { b.group } else { NOTHING } }
+
+priv fn Stage.shot(t: Stage) -> Shot {
+    let shot = t.scene_id.shot()
+    let blasting = if t.current() is .Some(a) { a.id == .DeafeningBlast } else { false }
+    if !shot.sees_arena && t.manual_until > t.time && !blasting { ARENA_SHOT } else { shot }
+}
+
+priv fn Stage.close_rack(mut t: Stage) {
+    t.relics.close()
+    t.events.push(.Rack(.None))
+}
+
+priv fn Stage.current(t: Stage) -> Option<Active> {
+    for a in t.active { if !a.leaving { return .Some(a) } }
+    .None
+}
+
+priv fn Stage.prepare(mut t: Stage, id: SpellId) {
+    if t.spells[id.index()] is .Some(_) { return }
+    let group = t.scene.group(t.root, Node { visible: false })
+    let spell = Spell.open(mut t.scene, id, group)
+    t.scene.cast_shadows(group)
+    t.spells[id.index()] = .Some(Built { spell: move spell, group })
+}
+
+priv fn Stage.begin(mut t: Stage, id: SpellId) {
+    t.prepare(id)
+    t.release()
+    t.active.retain { a => a.id != id }
+    t.active.push(Active { id })
+    let group = t.group_of(id)
+    t.scene.nodes[group].visible = true
+    if id == .DeafeningBlast {
+        t.gather_until = t.time + BLAST_GATHERED
+        t.relics.merge()
+    }
+    t.events.push(.Spell(.Some(id)))
+}
+
+/// Plays the spell on show from its start.
+pub fn Stage.replay(mut t: Stage) {
+    if t.reduced { return }
+    if t.current() is .Some(a) {
+        t.begin(a.id)
+        if t.manual_until != 0.0 { t.manual_until = t.time + a.id.duration() }
+    }
+}
+
+priv fn Stage.end(mut t: Stage) {
+    t.release()
+    t.events.push(.Spell(.None))
+}
+
+priv fn Stage.release(mut t: Stage) { for i in 0..t.active.len() { t.active[i].leaving = true } }
+
+priv fn Stage.render_still(mut t: Stage) {
+    let age = if t.current() is .Some(a) { a.id.still_age() } else { 0.0 }
+    t.settle(age)
+}
+
+priv fn Stage.settle(mut t: Stage, age: f64) {
+    let kept: Vec<Active> = []
+    for a in t.active {
+        if a.leaving {
+            let group = t.group_of(a.id)
+            t.scene.nodes[group].visible = false
+        } else {
+            kept.push(Active { id: a.id, age, power: a.power })
+        }
+    }
+    t.active = move kept
+    t.fade = 1.0
+    let shot = t.shot()
+    let (eye, look) = t.goal(shot, 0.0)
+    t.eye = eye
+    t.look = look
+    t.shift = shot.shift
+    t.lid = if t.scene_id == .Hero { 1.0 } else { 0.0 }
+    t.advance(0.0, true)
+}
+
+/// The pointer, from -1 to 1 across and down the page.
+pub fn Stage.point(mut t: Stage, x: f64, y: f64, hovering: bool) {
+    t.pointer = v2(x, y)
+    t.hovering = hovering
+}
+
+pub fn Stage.leave(mut t: Stage) { t.hovering = false }
+
+/// A click on open ground sends a ring out from it.
+pub fn Stage.tap(mut t: Stage, x: f64, y: f64) {
+    if t.reduced { return }
+    t.pointer = v2(x, y)
+    if t.ground(t.ray()) is .Some(at) {
+        t.ripple_age = 0.0
+        t.ripple_at = v2(at.x, at.z)
+    }
+}
+
+priv fn Stage.ray(t: Stage) -> V3 {
+    let near = t.camera.world.project(t.camera.projection.inverse().project(v3(t.pointer.x, -t.pointer.y, 0.5)))
+    near.sub(t.camera.at).unit()
+}
+
+priv fn Stage.ground(t: Stage, ray: V3) -> Option<V3> {
+    if ray.y > -0.02 { return .None }
+    let reach = (0.3 - t.camera.at.y) / ray.y
+    if reach < TOUCH_REACH { .Some(t.camera.at.add(ray.scale(reach))) } else { .None }
+}
+
+priv fn Stage.feel_pointer(mut t: Stage, delta: f64, still: bool) {
+    let hovering = t.hovering && !still
+    let ray = t.ray()
+    let ground: Option<V3> = if hovering { t.ground(ray) } else { .None }
+    let touch = t.scene.shared.touch
+    let move_ = t.scene.shared.touch_move
+    match ground {
+        .Some(at) => {
+            if touch.z < 0.02 { touch = v3(at.x, at.z, touch.z) }
+            let x = damp(touch.x, at.x, 14.0, delta)
+            let z = damp(touch.y, at.z, 14.0, delta)
+            let pace = if delta > 0.0 { 0.09 / delta } else { 0.0 }
+            let push = least(1.0, 1.6 / most(1.6, hypot(x - touch.x, z - touch.y) * pace))
+            move_ = v2(damp(move_.x, (x - touch.x) * pace * push, 9.0, delta), damp(move_.y, (z - touch.y) * pace * push, 9.0, delta))
+            touch = v3(x, z, touch.z)
+        }
+        .None => {
+            let ease = exp(-6.0 * delta)
+            move_ = v2(move_.x * ease, move_.y * ease)
+        }
+    }
+    touch.z = if still { 0.0 } else { damp(touch.z, if ground is .Some(_) { 1.0 } else { 0.0 }, 6.0, delta) }
+    t.scene.shared.touch = touch
+    t.scene.shared.touch_move = move_
+
+    t.ripple_age += delta
+    let ringing = exp(-t.ripple_age * 1.9) * clamp01(3.0 - t.ripple_age)
+    if still {
+        t.ring(v2(0.0, 0.0), 0.0, 0.0)
+    } else if t.out.quake_power > ringing {
+        t.ring(v2(t.out.shock_at.x, t.out.shock_at.z), t.out.quake_radius, t.out.quake_power)
+    } else {
+        t.ring(t.ripple_at, t.ripple_age * 13.0, ringing)
+    }
+
+    let facing = t.camera.at.z < CASTER.z
+    let target = t.camera.at.add(ray.scale(if facing { 2.6 } else { 26.0 })).sub(CASTER)
+    target.y -= 1.5
+    let yaw = if hovering { std.f64.clamp(std.f64.atan2(-target.x, -target.z), -0.7, 0.7) } else { 0.0 }
+    let pitch = if hovering { std.f64.clamp(std.f64.atan2(target.y, hypot(target.x, target.z)), -0.28, 0.32) } else { 0.0 }
+    t.gaze = if still { v2(0.0, 0.0) } else { v2(damp(t.gaze.x, yaw, 5.0, delta), damp(t.gaze.y, pitch, 5.0, delta)) }
+}
+
+priv fn Stage.ring(mut t: Stage, at: V2, radius: f64, power: f64) {
+    t.scene.shared.ripple_at = at
+    t.scene.shared.ripple_radius = radius
+    t.scene.shared.ripple_power = power
+}
+
+/// Finds the sun or moon on the screen and returns how strongly it throws shafts of light.
+priv fn Stage.light_source(mut t: Stage, day: f64) -> f64 {
+    let way = v3(0.225, if day > 0.5 { 0.295 - (1.0 - day) * 0.8 } else { 0.285 - day * 0.8 }, -1.0).unit()
+    let seen = t.camera.project(way.scale(200.0).add(t.camera.at))
+    if seen.z > 1.0 || way.y < 0.0 { return 0.0 }
+    t.scene.set2(t.post.source, seen.x * 0.5 + 0.5, seen.y * 0.5 + 0.5)
+    let outside = most(seen.x.abs(), seen.y.abs())
+    clamp01((1.6 - outside) / 0.5) * if day > 0.5 { 0.62 } else { 0.5 } * (1.0 - t.scene.shared.storm * 0.45)
+}
+
+/// The landed bar shakes the ground.
+priv fn Stage.shudder(mut t: Stage, delta: f64) {
+    if t.thud >= THUD { return }
+    t.thud += delta
+    let thud = t.thud
+    let power = 1.3 * exp(-thud * 1.7)
+    if t.out.quake_power > power { return }
+    t.out.shock_at = v3(0.0, 0.4, -3.0)
+    t.out.shock_power = 0.0
+    t.out.quake_radius = 24.0 * (1.0 - exp(-thud * 1.8))
+    t.out.quake_power = power
+    t.out.shake = most(t.out.shake, 0.6 * exp(-thud * 5.0))
+    t.out.push -= 0.45 * exp(-thud * 4.0)
+    t.out.brace = most(t.out.brace, exp(-thud * 6.0))
+    t.out.wind = most(t.out.wind, 1.2 * exp(-thud * 2.0))
+}
+
+/// Where the camera should stand and look, swayed a little by the pointer.
+priv fn Stage.goal(mut t: Stage, shot: Shot, delta: f64) -> (V3, V3) {
+    let at = shot.from.lerp(shot.to, t.progress)
+    let look = shot.look
+    t.sway = v2(damp(t.sway.x, t.pointer.x, 3.0, delta), damp(t.sway.y, t.pointer.y, 3.0, delta))
+    if t.narrow() {
+        if shot.retreat != 1.0 {
+            at = at.sub(look).scale(shot.retreat).add(look)
+            look.y += shot.look_up
+        }
+    } else {
+        at.x += t.sway.x * 0.7
+        at.y = most(0.9, at.y - t.sway.y * 0.35)
+    }
+    (at, look)
+}
+
+/// Where the relics sit when a rack is open, from the middle of the screen.
+priv fn Stage.reach_for(t: Stage, shot: Shot) -> V2 {
+    let casts = shot.spell is .Some(_)
+    let centred: f64 = if casts || !shot.sees_arena { 0.1 } else { -0.34 }
+    if t.narrow() {
+        if t.scene_id == .Hero { return v2(0.0, 0.06) }
+        let height: f64 = if shot.shift != 0.0 { 0.36 } else { centred }
+        return v2(0.0, height)
+    }
+    if shot.shift == 0.0 { return v2(0.0, centred) }
+    v2(sign(shot.shift) * 0.53, if casts { 0.16 } else { 0.29 })
+}
+
+/// Where the relics gather around the wizard, when they do.
+priv fn Stage.wizard_at(t: Stage) -> Option<Held> {
+    let narrow = t.narrow()
+    let gathering = t.time < t.gather_until && !t.reduced
+    let blast = t.scene_id == .Cast(.DeafeningBlast)
+    let home = t.scene_id == .Hero || t.scene_id == .Finale || (!narrow && (t.scene_id == .Codex || (blast && t.progress > 0.2 && t.progress < 0.42)))
+    if !home && !gathering { return .None }
+    if narrow && t.scene_id == .Hero { return .Some(Held { x: 0.0, y: 0.13, scale: 1.0 }) }
+    let seen = t.camera.project(OVERHEAD)
+    if seen.z < 1.0 && seen.x.abs() < 1.0 && seen.y.abs() < 1.0 {
+        let distance = t.camera.at.sub(OVERHEAD).length()
+        return .Some(Held { x: seen.x, y: seen.y, scale: least(if blast { 0.9 } else { 1.25 }, most(0.75, 10.5 / distance)) })
+    }
+    if gathering { .Some(Held { x: t.reach.x, y: t.reach.y, scale: 1.3 }) } else { .None }
+}
+
+/// Moves every spell that is still playing, and drops those that have faded.
+priv fn Stage.play(mut t: Stage, delta: f64) {
+    t.out = t.out.rest()
+    for i in 0..t.active.len() {
+        if !t.active[i].leaving && t.active[i].id.strikes(t.active[i].age, t.active[i].age + delta) { t.events.push(.Strike(t.active[i].id)) }
+        if !t.active[i].leaving && t.active[i].id.repeats(t.active[i].age, t.active[i].age + delta) { t.events.push(.Round) }
+        t.active[i].age += delta
+        if t.active[i].leaving { t.active[i].power -= delta / FADE_OUT }
+        let a = t.active[i]
+        let slot = a.id.index()
+        if a.power <= 0.0 {
+            let group = t.group_of(a.id)
+            t.scene.nodes[group].visible = false
+            continue
+        }
+        if t.spells[slot] is .Some(built) {
+            if a.leaving {
+                let unheard = Output {}.rest()
+                built.spell.update(mut t.scene, a.age, a.power, mut unheard)
+            } else {
+                built.spell.update(mut t.scene, a.age, a.power, mut t.out)
+            }
+        }
+    }
+    t.active.retain { a => a.power > 0.0 }
+}
+
+priv fn Stage.place_camera(mut t: Stage, shot: Shot, delta: f64, still: bool) {
+    let (goal, goal_look) = t.goal(shot, delta)
+    let glide = if still { 1.0 } else { 1.0 - exp(-2.6 * delta) }
+    t.eye = t.eye.lerp(goal, glide)
+    t.look = t.look.lerp(goal_look, glide)
+    t.shift += (shot.shift - t.shift) * glide
+    let shake = if still { 0.0 } else { t.out.shake }
+    let push = if still { 0.0 } else { t.out.push }
+    let at = t.look.sub(t.eye).unit().scale(push).add(t.eye)
+    t.lift = if still { 0.0 } else { damp(t.lift, t.out.lift, 4.0, delta) }
+    let look = v3(t.look.x, t.look.y + t.lift, t.look.z)
+    at.x += sin(t.time * 61.0) * shake * 0.16
+    at.y += sin(t.time * 73.0 + 1.0) * shake * 0.16
+    let tilt = sin(t.time * 47.0) * shake * 0.012 + if still { 0.0 } else { t.out.roll }
+    t.camera.at = at
+    t.camera.turn = Quat.looking(at, look).mul(turn_z(tilt))
+    t.camera.projection = Mat4.perspective(t.camera.fov, t.camera.aspect, 0.1, 260.0, if still { 1.0 } else { 1.0 + t.out.zoom })
+    let narrow = t.narrow()
+    let raised = if shot.spell is .Some(id) { id != .DeafeningBlast } else { false }
+    t.camera.projection.e[8] = if narrow { 0.0 } else { -t.shift * 1.25 }
+    t.camera.projection.e[9] = if !narrow || t.scene_id == .Finale { 0.0 } else if raised { -0.46 } else { -0.3 }
+    t.camera.world = Mat4.compose(at, t.camera.turn, same(1.0))
+    t.camera.inverse = t.camera.world.inverse()
+}
+
+/// Eases what the shaders share towards what the spell asks for.
+priv fn Stage.light_world(mut t: Stage, delta: f64, still: bool) -> f64 {
+    let sky = if t.day { 1.0 } else { 0.0 }
+    t.turned = if still { sky } else { clamp01(t.turned + (sky * 2.0 - 1.0) * delta / TURN) }
+    let day = t.turned * t.turned * (3.0 - 2.0 * t.turned)
+    let storm = if t.current() is .Some(_) { 1.0 } else { 0.0 }
+    let key = v3(0.44, 0.5, -0.6).unit().lerp(v3(0.6, 0.5, -0.4).unit(), day)
+    key.y *= 1.0 - 2.2 * day * (1.0 - day)
+    let follow = if still { 1.0 } else { 1.0 - exp(-16.0 * delta) }
+    let drift = if still { 1.0 } else { 1.0 - exp(-3.4 * delta) }
+    let u = t.scene.shared
+    let out = t.out
+    u.day = day
+    u.storm = if still { storm } else { damp(u.storm, storm, 2.6, delta) }
+    u.key = key.unit()
+    u.time = t.world_time
+    u.light_at = u.light_at.lerp(out.light_at, follow)
+    u.light = u.light.lerp(out.light.scale(out.light_power * 0.5), follow)
+    u.mood = u.mood.lerp(out.mood, drift)
+    u.glyph = u.glyph.lerp(out.mood, drift)
+    u.frost += (out.frost - u.frost) * if still { 1.0 } else { 1.0 - exp(-6.0 * delta) }
+    u.rift += (out.rift - u.rift) * drift
+    u.wind += (out.wind - u.wind) * drift
+    u.ghost += (out.ghost - u.ghost) * follow
+    u.blast = out.blast
+    t.scene.shared = u
+    let open = if t.scene_id == .Hero && t.progress < 0.35 { 1.0 } else { 0.0 }
+    t.lid += (open - t.lid) * drift
+    drift
+}
+
+priv fn Stage.advance(mut t: Stage, delta: f64, still: bool) {
+    t.time += delta
+    if t.manual_until != 0.0 && t.time > t.manual_until {
+        t.manual_until = 0.0
+        t.close_rack()
+        let playing: Option<SpellId> = .None
+        if t.current() is .Some(a) { playing = .Some(a.id) }
+        match t.shot().spell {
+            .None => t.end()
+            .Some(spell) => if playing != .Some(spell) { t.begin(spell) }
+        }
+    }
+    t.world_time += delta * t.out.pace
+    t.play(delta)
+    t.shudder(delta)
+
+    t.gesture = most(0.0, t.gesture - delta * 0.9)
+    if t.relics.browsing() is .Some(reagent) {
+        let power = t.relics.strength()
+        let accent = reagent.accent()
+        t.out.light_at = v3(1.5, 5.4, -6.0)
+        t.out.light = accent
+        t.out.light_power = 1.4 + power * 4.2 + t.gesture * 5.0
+        t.out.mood = t.out.mood.lerp(accent, 0.34 * power)
+        t.out.cast = sin(least(1.0, t.gesture * 1.25) * PI) * 0.9
+        t.out.wind = 0.15 + t.gesture * 0.7
+    }
+
+    let drift = t.light_world(delta, still)
+    let day = t.scene.shared.day
+    t.relics.light(mut t.scene, day)
+    let shot = t.shot()
+    t.place_camera(shot, delta, still)
+    t.feel_pointer(delta, still)
+    t.wizard.pose(mut t.scene, t.world_time, t.out, t.lid, t.gaze)
+
+    let reach = t.reach_for(t.scene_id.shot())
+    let settle = if still || !t.relics.visible(t.scene) { 1.0 } else { 1.0 - exp(-5.0 * delta) }
+    t.reach = v2(mix(t.reach.x, reach.x, settle), mix(t.reach.y, reach.y, settle))
+    t.relics.frame(t.width.to_f64() / t.height.to_f64(), t.reach, t.wizard_at())
+    t.relics.update(mut t.scene, t.time, delta, t.sway, still)
+
+    t.fade = if still { 1.0 } else { least(1.0, t.fade + delta / REVEAL) }
+    let shock = t.camera.project(t.out.shock_at)
+    t.scene.set4(t.post.shock, shock.x * 0.5 + 0.5, shock.y * 0.5 + 0.5, t.out.shock_radius, if still { 0.0 } else { t.out.shock_power })
+    let mist = t.mist_for(shot, day)
+    let veil = t.veil
+    t.veil = v2(mix(veil.x, most(mist, 0.0), drift), mix(veil.y, most(-mist, 0.0), drift))
+    t.scene.set2(t.post.mist, t.veil.x, t.veil.y)
+    let rays = t.light_source(day)
+
+    t.scene.settle()
+    t.shadows.draw(mut t.scene, t.root, .None)
+    t.scene.pass(t.post.world.id, t.post.world.width, t.post.world.height, CLEAR_ALL)
+    t.scene.draw(t.root, t.view(), false)
+    t.post.finish(mut t.scene, Finish {
+        tint: t.out.mood
+        flash: if still { 0.0 } else { t.out.flash }
+        impact: if still { 0.0 } else { t.out.impact }
+        dim: if still { 0.0 } else { t.out.dim }
+        ghost: t.scene.shared.ghost
+        glass: if still { -1.0 } else { t.out.glass }
+        fade: 1.0 - squared(1.0 - t.fade)
+        rays
+    })
+    t.relics.render(mut t.scene, t.width, t.height)
+}
+
+/// Which side of a wide page is veiled so its text can be read, and how much.
+priv fn Stage.mist_for(t: Stage, shot: Shot, day: f64) -> f64 {
+    if t.width.to_f64() / t.page_ratio <= WIDE_LAYOUT { return 0.0 }
+    match t.scene_id {
+        .Hero => day * 0.72
+        .Codex => 0.9
+        _ => sign(shot.shift)
+    }
+}

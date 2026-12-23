@@ -1,0 +1,66 @@
+/// Lightning: crooked ribbons that fork, in one shape that is refilled each time they jump.
+namespace landing
+
+const SEGMENTS: u64 = 460
+/// Roughly where the reader watches from. Bolts are flat, and turn their faces this way.
+const WATCHER: V3 = V3 { x: -1.5, y: 3.0, z: 9.0 }
+
+/// Lightning with nothing in it yet. Fill it with `Bolts.draw`.
+pub fn Scene.lightning(mut s: Scene, group: u64, power: u64, halo: V3, core: V3) -> u64 {
+    let blank: Vec<f32> = [0.0 for _ in 0..SEGMENTS * 18]
+    let across: Vec<f32> = []
+    for _ in 0..SEGMENTS { for u in [0.0f32, 1.0, 0.0, 0.0, 1.0, 1.0] { across.push(u); across.push(0.0) } }
+    let shape = s.shape(Geometry {}, [Extra { slot: POSITION, size: 3, live: true, data: move blank }, Extra { slot: TEXTURE, size: 2, data: move across }], 0)
+    let look = s.paint(Paint { blend: .Add, uniforms: [power], fragment: """
+    uniform float uPower;
+    varying vec2 vUv;
+    void main() {
+      float near = 1. - abs(vUv.x * 2. - 1.);
+      vec3 color = ${glsl(halo)} * near * near + ${glsl(core)} * smoothstep(.62, .9, near);
+      gl_FragColor = vec4(color, uPower);
+    }
+    """ })
+    let _ = s.add(group, shape, look, Node { culled: false })
+    shape
+}
+
+/// Bolts still to be drawn, as flat ribbons of two triangles a segment.
+pub struct Bolts { points: Vec<f32> = [], random: Rng }
+
+/// No bolts yet, in the pattern of the fifteenth of a second that `age` falls in.
+pub fn Bolts.at(age: f64) -> Bolts { Bolts { random: Rng.from(std.f64.floor(age * 15.0).to_i64() * 97 + 5) } }
+
+priv fn Bolts.segment(mut b: Bolts, from: V3, to: V3, width: f64) {
+    if b.points.len() >= SEGMENTS * 18 { return }
+    let side = to.sub(from).cross(WATCHER.sub(from)).unit().scale(width)
+    for p in [from.sub(side), from.add(side), to.sub(side), to.sub(side), from.add(side), to.add(side)] {
+        b.points.push(p.x.to_f32())
+        b.points.push(p.y.to_f32())
+        b.points.push(p.z.to_f32())
+    }
+}
+
+/// A crooked line that throws off smaller ones, which throw off none.
+pub fn Bolts.strike(mut b: Bolts, from: V3, to: V3, width: f64, kinks: u64, forks: bool) {
+    let length = to.sub(from).length()
+    let at = from
+    for i in 1..kinks + 1 {
+        let along = i.to_f64() / kinks.to_f64()
+        let loose = sin(along * PI) * 0.12 * length + 0.05 * length * (1.0 - along)
+        let next = from.lerp(to, along).add(v3(b.random.next() - 0.5, (b.random.next() - 0.5) * 0.6, b.random.next() - 0.5).scale(loose))
+        if i == kinks { next = to }
+        b.segment(at, next, width * (1.0 - along * 0.45))
+        if forks && b.random.next() < 0.45 {
+            let way = to.sub(from).unit().add(v3(b.random.next() - 0.5, b.random.next() - 0.5, b.random.next() - 0.5).scale(1.9)).unit()
+            let end = next.add(way.scale(length * (0.14 + b.random.next() * 0.2)))
+            b.strike(next, v3(end.x, most(0.4, end.y), end.z), width * 0.5, 5, false)
+        }
+        at = next
+    }
+}
+
+/// Puts the bolts on show in place of the ones before.
+pub fn Bolts.draw(mut b: Bolts, mut s: Scene, shape: u64) {
+    while b.points.len() < SEGMENTS * 18 { b.points.push(0.0) }
+    s.fill(shape, POSITION, b.points)
+}

@@ -1,0 +1,285 @@
+/// The page's HTML. `print.blood` writes it all out when the page is built, and the parts that
+/// change afterwards are made here too, so the two can't differ.
+namespace landing
+
+const SIGN_IN: str = "/api/auth/sign-in?returnTo=%2Fdashboard"
+
+pub fn hex(color: u32) -> str {
+    let digits = "0123456789abcdef"
+    let out = "#"
+    for i in 0..6 {
+        let at = ((color >> ((5 - i.to_u32()) * 4)) & 15).to_u64()
+        out.push(digits[at..at + 1])
+    }
+    out
+}
+
+/// An amount as a page would write it, without the end of a sum that isn't exact.
+priv fn seconds(x: f64) -> str {
+    let hundredths = std.f64.floor(x * 100.0 + 0.5).to_u64()
+    let whole = hundredths / 100
+    let part = hundredths % 100
+    if part == 0 { return "${whole}s" }
+    if part % 10 == 0 { return "${whole}.${part / 10}s" }
+    if part < 10 { "${whole}.0${part}s" } else { "${whole}.${part}s" }
+}
+
+pub fn Reagent.slug(r: Reagent) -> str { match r { .Model => "model", .Sandbox => "sandbox", .Tools => "tools" } }
+
+pub fn Reagent.label(r: Reagent) -> str { match r { .Model => "Model", .Sandbox => "Sandbox", .Tools => "Tools" } }
+
+pub fn Reagent.key(r: Reagent) -> str { match r { .Model => "W", .Sandbox => "Q", .Tools => "E" } }
+
+/// The kinds in the order of their keys.
+pub const KEYS: [Reagent; 3] = [.Sandbox, .Model, .Tools]
+
+/// The sections of the page, from top to bottom.
+pub const SECTIONS: [SceneId; 11] = [.Hero, .Cast(.Tornado), .Cast(.ColdSnap), .Cast(.IceWall), .Cast(.ForgeSpirits), .Cast(.Meteor), .Cast(.SunStrike), .Cast(.DeafeningBlast), .Reagents, .Codex, .Finale]
+
+pub fn SceneId.slug(id: SceneId) -> str { match id { .Hero => "hero", .Cast(spell) => spell.info().slug, .Codex => "codex", .Reagents => "reagents", .Finale => "finale" } }
+
+priv fn Mark.svg(m: Mark, class: str) -> str {
+    let paint = if m.pen > 0 { "fill=\"none\" stroke=\"currentColor\" stroke-width=\"${m.pen}\" stroke-linecap=\"round\"" } else { "fill=\"currentColor\"" }
+    let out = "<svg $paint viewBox=\"${m.view[0]} ${m.view[1]} ${m.view[2]} ${m.view[3]}\" aria-hidden=\"true\"$class>"
+    for c in m.cuts {
+        let rule = if c.evenodd { " fill-rule=\"evenodd\"" } else { "" }
+        let fill = if c.paint is .Some(color) { " fill=\"${hex(color)}\"" } else { "" }
+        out.push("<path$rule$fill d=\"${c.d}\"/>")
+    }
+    out.push("</svg>")
+    out
+}
+
+priv fn pips(recipe: [Reagent]) -> str {
+    let out = "<span class=\"lp-pips\" aria-hidden=\"true\">"
+    for r in recipe {
+        out.push("<svg class=\"lp-cube lp-cube-${r.slug()}\" viewBox=\"0 0 12 12\" shape-rendering=\"crispEdges\" aria-hidden=\"true\">")
+        out.push("<path class=\"lp-cube-top\" d=\"M5 0h2v1h2v1h2v1H9v1H7v1H5V4H3V3H1V2h2V1h2z\"/>")
+        out.push("<path class=\"lp-cube-left\" d=\"M1 3h2v1h2v1h1v7H5v-1H3v-1H1z\"/>")
+        out.push("<path class=\"lp-cube-right\" d=\"M11 3H9v1H7v1H6v7h1v-1h2v-1h2z\"/></svg>")
+    }
+    out.push("</span>")
+    out
+}
+
+pub fn item_name(c: Choice) -> str {
+    let marks = marks_of(c.reagent)
+    marks[c.index].name.clone()
+}
+
+/// One of the console's three slots.
+pub fn slot(c: Option<Choice>, position: u64) -> str {
+    if c is .Some(choice) {
+        let marks = marks_of(choice.reagent)
+        let mark = marks[choice.index]
+        return "<span class=\"lp-slot lp-slot-${choice.reagent.slug()}\" style=\"--i:$position;--tile:${hex(mark.tile)};--ink:${hex(mark.ink)}\" title=\"${mark.name}\">${mark.svg("")}</span>"
+    }
+    "<span class=\"lp-slot\"></span>"
+}
+
+pub fn sky_label(day: bool) -> str { if day { "Switch to night" } else { "Switch to day" } }
+
+pub fn sky_icon(day: bool) -> str {
+    let path = if day {
+        "M6 1h4v1H8v1H7v1H6v4h1v1h1v1h4V9h1V8h1v3h-1v1h-1v1h-1v1H6v-1H4v-1H3v-1H2V5h1V4h1V3h1V2h1z"
+    } else {
+        "M7 0h2v2H7zM7 14h2v2H7zM0 7h2v2H0zM14 7h2v2h-2zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"
+    }
+    "<svg viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"$path\"/></svg>"
+}
+
+pub fn sound_icon(on: bool) -> str {
+    let waves = if on { "M10 6h1v4h-1zM12 4h1v8h-1zM14 2h1v12h-1z" } else { "M10 6h1v1h-1zM11 7h1v1h-1zM12 8h1v1h-1zM13 9h1v1h-1zM13 6h1v1h-1zM12 7h1v1h-1zM11 8h1v1h-1zM10 9h1v1h-1z" }
+    "<svg viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M2 6h2v4H2zM4 5h2v6H4zM6 3h2v10H6z\"/><path d=\"$waves\"/></svg>"
+}
+
+pub fn sweep(length: f64) -> str { "<i class=\"lp-key-sweep\" style=\"--seconds:${seconds(length)}\" aria-hidden=\"true\"></i>" }
+
+priv fn header() -> str {
+    """
+    <header class="lp-header">
+    <a href="#top" class="lp-wordmark" aria-label="Kael home">
+    <img class="lp-by-night" src="/brand/hooded/favicon.svg" alt="" width="32" height="32">
+    <img class="lp-by-day" src="/brand/white-hair/favicon.svg" alt="" width="32" height="32">
+    <svg viewBox="7 -71 170 73" fill="currentColor" aria-hidden="true" class="lp-wordmark-text"><path d="M18.8 0L7.3 0L7.3-70L18.8-70L18.8-30.7L20.5-30.7L38.3-49.4L53.4-49.4L29.5-25.5L54.2 0L39.3 0L20.5-20.1L18.8-20.1L18.8 0M73.4 1.4Q68.2 1.4 64-0.4Q59.8-2.3 57.4-5.8Q54.9-9.3 54.9-14.4Q54.9-19.4 57.4-22.8Q59.8-26.2 64.1-28Q68.4-29.7 73.9-29.7L88.2-29.7L88.2-32.7Q88.2-36.6 85.8-39.1Q83.4-41.5 78.3-41.5Q73.3-41.5 70.8-39.2Q68.2-36.8 67.4-33.1L56.8-36.6Q58-40.5 60.7-43.7Q63.3-46.9 67.7-48.9Q72.1-50.8 78.5-50.8Q88.2-50.8 93.8-46Q99.3-41.1 99.3-31.9L99.3-12.5Q99.3-9.5 102.1-9.5L106.3-9.5L106.3 0L98.2 0Q94.6 0 92.3-1.8Q90-3.6 90-6.7L90-6.9L88.3-6.9Q87.7-5.5 86.2-3.5Q84.7-1.5 81.7 0Q78.6 1.4 73.4 1.4M75.3-8Q81-8 84.6-11.2Q88.2-14.5 88.2-20L88.2-21L74.6-21Q70.9-21 68.6-19.4Q66.3-17.8 66.3-14.7Q66.3-11.7 68.7-9.9Q71.1-8 75.3-8M133.3 1.4Q125.9 1.4 120.3-1.7Q114.6-4.9 111.5-10.7Q108.3-16.4 108.3-24.1L108.3-25.3Q108.3-33.1 111.4-38.8Q114.5-44.5 120.1-47.7Q125.7-50.8 133-50.8Q140.2-50.8 145.6-47.7Q151-44.5 154-38.8Q157-33.1 157-25.5L157-21.4L119.9-21.4Q120.1-15.6 124-12.1Q127.9-8.6 133.6-8.6Q139.2-8.6 141.9-11.1Q144.6-13.5 146-16.6L155.5-11.7Q154.1-9 151.5-6Q148.8-2.9 144.4-0.7Q140 1.4 133.3 1.4M120-30.1L145.3-30.1Q144.9-35 141.6-37.9Q138.2-40.8 132.9-40.8Q127.4-40.8 124.1-37.9Q120.8-35 120-30.1M176.3 0L164.8 0L164.8-70L176.3-70"/></svg>
+    </a>
+    <nav class="lp-nav" aria-label="Primary"><a href="#how">How it works</a><a href="#spells">Spells</a><a href="$SIGN_IN">Sign in</a></nav>
+    <button type="button" class="lp-sky" aria-label="${sky_label(false)}">${sky_icon(false)}</button>
+    <a href="$SIGN_IN" class="lp-btn lp-btn-sm">Start<span class="lp-btn-rest">&nbsp;with a repo</span></a>
+    </header>
+    """
+}
+
+priv fn hero() -> str {
+    """
+    <section class="lp-hero" data-scene="hero">
+    <h1 class="lp-h1"><span>Invoke an agent.</span> <span>Close the laptop.</span></h1>
+    <p class="lp-lede">Kael is a coding agent that runs on its own cloud computer. Describe a change, walk away, and come back to a pull request.</p>
+    <div class="lp-ctas">
+    <a href="$SIGN_IN" class="lp-btn">Start with a repo</a>
+    <p class="lp-hint"><span class="lp-hint-keys">Or press <kbd data-key="Q">Q</kbd> <kbd data-key="W">W</kbd> <kbd data-key="E">E</kbd>, then <kbd data-key="R">R</kbd></span><span class="lp-hint-touch">Or tap Q, W and E below, then the spell</span></p>
+    </div>
+    </section>
+    """
+}
+
+priv struct Chapter { spell: SpellId, side: str, anchor: str = "", title: str, body: str }
+
+priv const CHAPTERS: [Chapter; 7] = [
+    Chapter { spell: .Tornado, side: "left", anchor: " id=\"how\"", title: "Your repo, lifted off your laptop.", body: "<p>Every thread gets its own cloud machine and its own branch. Kael clones your code there and starts work.</p>" },
+    Chapter { spell: .ColdSnap, side: "right", title: "Set up once. Keep it frozen.", body: "<p>Your setup script runs, then Kael saves the machine as a snapshot. Later threads start from it instead of installing again.</p>" },
+    Chapter { spell: .IceWall, side: "left", title: "Your key stays on this side.", body: "<p>You bring your own API key, and it never enters the machine where the code runs.</p><p class=\"lp-note\">Amp is the one exception. It signs in from inside the machine.</p>" },
+    Chapter { spell: .ForgeSpirits, side: "right", title: "Small helpers, separate jobs.", body: "<p>A thread can hand work to subagents that run beside it. Or make one thread the Pilot: it starts other threads, reviews their work and tells you only what needs you.</p>" },
+    Chapter { spell: .Meteor, side: "left", title: "It rolls on until CI is green.", body: "<p>Opening the pull request isn’t the end. Kael keeps going through failing checks, review comments and merge conflicts.</p>" },
+    Chapter { spell: .SunStrike, side: "right", title: "Call it down from anywhere.", body: "<p>Your phone has the same live threads. Start one from the bus, then check on it from the beach.</p>" },
+    Chapter { spell: .DeafeningBlast, side: "center", title: "Then the pull request lands.", body: "<p>Model, sandbox and tools, all at once. The pull request is opened as you, with the diff beside the conversation.</p>" },
+]
+
+priv fn chapter(c: Chapter) -> str {
+    let info = c.spell.info()
+    let keys = "${info.recipe[0].key()} ${info.recipe[1].key()} ${info.recipe[2].key()}"
+    """
+    <section${c.anchor} class="lp-chapter lp-chapter-${c.side}" data-scene="${info.slug}">
+    <div class="lp-chapter-pin">
+    <div class="lp-chapter-text">
+    <p class="lp-recipe" aria-hidden="true">${pips(info.recipe)}$keys</p>
+    <h2 class="lp-spell-name">${info.name}</h2>
+    <h3 class="lp-h3">${c.title}</h3>
+    <div class="lp-body">${c.body}</div>
+    </div>
+    <div class="lp-evidence">${evidence(c.spell)}</div>
+    </div>
+    </section>
+    """
+}
+
+/// What each chapter shows beside its words. Its moments follow the scene's.
+priv fn evidence(spell: SpellId) -> str {
+    match spell {
+        .Tornado => {
+            let out = "<dl class=\"lp-panel lp-facts\">"
+            for (term, fact, at) in [("Repo", "cloned", TORNADO_RIP), ("Machine", "its own, in the cloud", TORNADO_WAKE), ("Branch", "its own, off main", TORNADO_WAKE + 0.4), ("Your laptop", "free to close", TORNADO_CLOSE)] {
+                out.push("<div style=\"--at:${seconds(at)}\"><dt>$term</dt><dd>$fact</dd></div>")
+            }
+            out.push("</dl>")
+            out
+        }
+        .ColdSnap => """
+        <div class="lp-panel lp-code"><p class="lp-code-file">.multibox/setup.sh</p><pre><code>pnpm install --frozen-lockfile</code></pre>
+        <ol class="lp-track"><li style="--i:0">Setup runs</li><li style="--i:1">Machine saved</li><li style="--i:2">Next thread starts here</li></ol></div>
+        """
+        .IceWall => """
+        <div class="lp-panel lp-wall" style="--impact:${seconds(ICE_IMPACT)};--wake:${seconds(ICE_WAKE)}">
+        <div><h4>Outside</h4><ul><li class="lp-wall-key">Your API key</li><li style="--i:1">The call to the model</li></ul></div>
+        <div><h4>Inside the machine</h4><ul><li class="lp-wall-awake" style="--i:0">Your code</li><li class="lp-wall-awake" style="--i:1">Shell, tests, browser</li></ul></div>
+        </div>
+        """
+        .ForgeSpirits => """
+        <ul class="lp-panel lp-crew">
+        <li class="lp-crew-pilot"><span>Release captain</span><span>Pilot</span></li>
+        <li><span>Cut the 4.2 release notes</span><span>working</span></li>
+        <li><span>Bump the build number</span><span>✓ PR ready</span></li>
+        <li><span>Fix flaky checkout test</span><span>working</span></li>
+        </ul>
+        """
+        .Meteor => {
+            let out = "<ul class=\"lp-panel lp-checks\" aria-label=\"Example checks, all passing after the agent&#39;s fixes\">"
+            let checks = ["lint", "types", "unit tests", "checkout e2e"]
+            for i in 0..checks.len() {
+                out.push("<li style=\"--at:${seconds(METEOR_CHECKS[i])}\"><span>${checks[i]}</span><span class=\"lp-check-state\" aria-hidden=\"true\"><span>✕ failing</span><span>✓ passing</span></span></li>")
+            }
+            out.push("</ul>")
+            out
+        }
+        .SunStrike => """
+        <div class="lp-phone" style="--call:${seconds(SUN_CALL)};--impact:${seconds(SUN_IMPACT)};--buzz:${seconds(SUN_BUZZ)}">
+        <picture><source type="image/avif" srcset="/images/landing/app-phone-585.avif 585w, /images/landing/app-phone-780.avif 780w" sizes="260px"><img src="/images/landing/app-phone.webp" alt="The finished thread on a phone, saying the tests pass and pull request 214 is open." width="780" height="1688" loading="lazy"></picture>
+        </div>
+        """
+        _ => """
+        <div class="lp-landing"><div class="lp-window">
+        <picture><source type="image/avif" srcset="/images/landing/app-thread-1200.avif 1200w, /images/landing/app-thread-1920.avif 1920w, /images/landing/app-thread-2400.avif 2400w" sizes="(max-width: 800px) 94vw, 1120px"><img src="/images/landing/app-thread.webp" alt="A Kael thread. The agent has rate limited an upload endpoint, tested it and opened pull request 214. The diff is open beside the conversation." width="2400" height="1500" loading="lazy"></picture>
+        </div></div>
+        """
+    }
+}
+
+priv fn reagents() -> str {
+    let out = "<section class=\"lp-reagents\" data-scene=\"reagents\"><h2 class=\"lp-h1\">Three things go in. A pull request comes out.</h2><div class=\"lp-reagent-grid\">"
+    for r in KEYS {
+        let (title, text) = match r {
+            .Sandbox => ("Any sandbox", "The cloud machine each thread runs on.")
+            .Model => ("Any model", "Kael’s own agent or the one you already use, on your Anthropic, OpenAI, Google, xAI or OpenRouter key.")
+            .Tools => ("Real tools", "What Kael’s agent works with.")
+        }
+        out.push("<div class=\"lp-reagent lp-reagent-${r.slug()}\"><h3 class=\"lp-h3\">$title</h3><p>$text</p><ul>")
+        for m in marks_of(r) { out.push("<li>${m.svg(" class=\"lp-logo\"")}${m.name}</li>") }
+        out.push("</ul></div>")
+    }
+    out.push("</div></section>")
+    out
+}
+
+priv fn codex() -> str {
+    let out = """
+    <section id="spells" class="lp-codex" data-scene="codex"><div class="lp-codex-text">
+    <h2 class="lp-h2">Ten spells. Try them all.</h2>
+    <p class="lp-body">Q for sandbox, W for model, E for tools. Pick any three, press R, or choose one here.</p>
+    <ul class="lp-spell-list">
+    """
+    for id in SPELL_IDS {
+        let info = id.info()
+        out.push("<li><button type=\"button\" data-spell=\"${info.slug}\">${pips(info.recipe)}<span class=\"lp-spell-list-name\">${info.name}</span><span class=\"lp-spell-list-meaning\">${info.meaning}</span></button></li>")
+    }
+    out.push("</ul></div></section>")
+    out
+}
+
+priv fn finale() -> str {
+    """
+    <footer class="lp-finale" data-scene="finale">
+    <h2 class="lp-h1">What should it do first?</h2>
+    <a href="$SIGN_IN" class="lp-btn">Start with a repo</a>
+    <div class="lp-footer-row">
+    <p>Runs on your own Anthropic, OpenAI, Google, xAI or OpenRouter key.</p>
+    <nav aria-label="Footer"><a href="#top">Back to top</a><a href="$SIGN_IN">Sign in</a></nav>
+    </div>
+    </footer>
+    """
+}
+
+priv fn console() -> str {
+    let out = "<div class=\"lp-console\" role=\"group\" aria-label=\"Spell console. Pick three inputs, then invoke.\"><div class=\"lp-console-slots\" aria-hidden=\"true\">"
+    for i in 0..3 { out.push(slot(.None, i)) }
+    out.push("</div><div class=\"lp-console-keys\">")
+    for r in KEYS { out.push("<button type=\"button\" data-key=\"${r.key()}\" class=\"lp-key lp-key-${r.slug()}\" aria-label=\"Add ${r.slug()}\"><kbd>${r.key()}</kbd><span>${r.label()}</span></button>") }
+    let first = spell_for(recipe_of(complete([], LastPicked {}))).info().name
+    out.push("<button type=\"button\" data-key=\"R\" class=\"lp-key lp-key-invoke\" aria-label=\"Invoke $first\"><kbd>R</kbd><span>$first</span></button></div>")
+    out.push("<button type=\"button\" class=\"lp-sound\" aria-pressed=\"false\" aria-label=\"Spell sounds\">${sound_icon(false)}</button><span class=\"lp-visually-hidden\" role=\"status\"></span></div>")
+    out
+}
+
+pub fn whole_page() -> str {
+    let out = "<div id=\"top\" class=\"lp\" data-at=\"hero\" style=\"--impact:${seconds(BLAST_IMPACT)};--eclipse:${seconds(SUN_OPEN)};--eclipse-length:${seconds(SUN_FADE + 0.7 - SUN_OPEN)}\"><div class=\"lp-stage\" aria-hidden=\"true\"><canvas></canvas></div>"
+    out.push(header())
+    out.push("<main class=\"lp-content\">")
+    out.push(hero())
+    for c in CHAPTERS { out.push(chapter(c)) }
+    out.push(reagents())
+    out.push(codex())
+    out.push("</main>")
+    out.push(finale())
+    out.push(console())
+    out.push("</div>")
+    out.replace("\n", "")
+}
+
+test "colours and seconds are written as CSS reads them" {
+    assert(hex(0x0a0b1c) == "#0a0b1c")
+    assert(seconds(3.05) == "3.05s" && seconds(2.0) == "2s" && seconds(2.9) == "2.9s")
+}
+
+test "every section the camera knows is on the page once" {
+    let html = whole_page()
+    for id in SECTIONS { assert(html.split("data-scene=\"${id.slug()}\"").len() == 2) }
+}

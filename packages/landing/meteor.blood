@@ -1,0 +1,416 @@
+/// Meteor: a rock the size of a hill comes down through the clouds and breaks on the horizon. Its
+/// core is thrown out, lands, rolls through four failing checks and turns each one green.
+namespace landing
+
+const ROCK: f64 = 1.62
+const HIT_POINT: V3 = V3 { x: 3.6, y: 1.96, z: -15.5 }
+const ROLL_END: V3 = V3 { x: -2.2, y: 1.96, z: -5.7 }
+const ROLL_SECONDS: f64 = 2.72
+const EMBER: u32 = 0xff7a24
+const WHITE_HOT: u32 = 0xffe2b8
+const TABLET_FACING: f64 = -0.38
+
+/// The direction of the roll along the ground.
+priv fn way() -> V3 { v3(ROLL_END.x - HIT_POINT.x, 0.0, ROLL_END.z - HIT_POINT.z) }
+
+priv fn across() -> V3 {
+    let w = way().unit()
+    v3(w.z, 0.0, -w.x)
+}
+
+priv fn rolled(clock: f64) -> f64 { 1.0 - std.f64.pow(1.0 - clamp01((clock - METEOR_IMPACT) / ROLL_SECONDS), 1.35) }
+
+priv fn check_time(i: u64) -> f64 { METEOR_CHECKS[i] - METEOR_FREEZE }
+
+priv fn check_side(i: u64) -> f64 { if i % 2 == 1 { -1.0 } else { 1.0 } }
+
+priv fn check_place(i: u64) -> V3 {
+    let p = HIT_POINT.lerp(ROLL_END, rolled(check_time(i))).add(across().scale(check_side(i) * 2.75))
+    v3(p.x, DAIS_TOP, p.z)
+}
+
+priv fn meteor_at(clock: f64) -> V3 {
+    if clock < METEOR_IMPACT {
+        let flight = clamp01((clock - METEOR_LAUNCH) / (METEOR_IMPACT - METEOR_LAUNCH))
+        let at = CRASH_POINT.lerp(HIT_POINT, flight)
+        at.y += 60.0 * flight * (1.0 - flight)
+        return at
+    }
+    let at = HIT_POINT.lerp(ROLL_END, rolled(clock))
+    let roll = clamp01((clock - METEOR_IMPACT) / ROLL_SECONDS)
+    at.y += sin(roll * 9.0).abs() * 0.35 * (1.0 - roll)
+    for i in 0..4 { at = at.add(across().scale(check_side(i) * 0.55 * exp(-squared((clock - check_time(i)) / 0.17)))) }
+    at
+}
+
+priv const PATH: str = """
+vec3 meteorAt(float t) {
+  float fly = clamp((t - ${fixed(METEOR_LAUNCH, 2)}) / ${fixed(METEOR_IMPACT - METEOR_LAUNCH, 2)}, 0., 1.);
+  float roll = clamp((t - ${fixed(METEOR_IMPACT, 2)}) / ${fixed(ROLL_SECONDS, 3)}, 0., 1.);
+  return t < ${fixed(METEOR_IMPACT, 2)}
+    ? mix(${glsl(CRASH_POINT)}, ${glsl(HIT_POINT)}, fly) + vec3(0., 60. * fly * (1. - fly), 0.)
+    : mix(${glsl(HIT_POINT)}, ${glsl(ROLL_END)}, 1. - pow(1. - roll, 1.35));
+}
+"""
+
+/// A shader expression that picks one of four values by index.
+priv fn choice(values: [str; 4]) -> str { "(i < 0.5 ? ${values[0]} : (i < 1.5 ? ${values[1]} : (i < 2.5 ? ${values[2]} : ${values[3]})))" }
+
+priv fn tablet_table() -> str {
+    let places = choice([glsl(check_place(0)), glsl(check_place(1)), glsl(check_place(2)), glsl(check_place(3))])
+    let times = choice([fixed(check_time(0), 3), fixed(check_time(1), 3), fixed(check_time(2), 3), fixed(check_time(3), 3)])
+    "vec3 tabletAt(float i) { return $places; }\nfloat checkedAt(float i) { return $times; }\n"
+}
+
+@derive(Copy)
+priv struct Tablet { node: u64, glow: u64 }
+
+@derive(Copy)
+pub struct Meteor { pub group: u64, age: u64, power: u64, heat: u64, rock: u64, flames: u64, tablets: [Tablet; 4], debris: u64, titan: Titan }
+
+pub fn Meteor.open(mut s: Scene, group: u64) -> Meteor {
+    let age = s.number("uAge", 0.0)
+    let power = s.number("uPower", 0.0)
+    let heat = s.number("uHeat", 0.0)
+    let own = [age, power, heat]
+
+    let titan = Titan.open(mut s, group, age, power)
+    let rock_shape = s.solid(icosahedron(ROCK, 4))
+    let rock_look = s.paint(Paint { uniforms: own.to_vec(), vertex: """
+    varying vec3 vP;
+    varying vec3 vL;
+    void main() {
+      vec3 dir = normalize(position);
+      float bump = fbm3(dir * 2.1) - .5;
+      vL = dir;
+      vec4 world = modelMatrix * vec4(dir * (${fixed(ROCK, 2)} + bump * 1.2), 1.);
+      vP = world.xyz;
+      gl_Position = projectionMatrix * viewMatrix * world;
+    }
+    """, fragment: """
+    uniform float uHeat;
+    varying vec3 vP;
+    varying vec3 vL;
+    ${FACE_NORMAL}
+    ${FIRE}
+    void main() {
+      float n = fbm3(vL * 3.4 + 2.);
+      float wide = mix(.026, .09, uHeat);
+      float cracks = smoothstep(wide, .0, abs(n - .5));
+      float cells = smoothstep(wide * .75, .0, abs(fbm3(vL * 5. + 9.) - .52)) * .7;
+      vec3 color = shade(vec3(.11, .06, .075), faceNormal(vP), vP) * .4 + vec3(.022, .006, .008);
+      float seams = max(cracks, cells * smoothstep(.42, .6, fbm3(vL * 1.7)));
+      color += fire(seams * (.82 + .2 * sin(uTime * 7. + n * 30.))) * seams;
+      color += fire(.55 + n * .5) * uHeat * uHeat;
+      gl_FragColor = vec4(color, 1.);
+    }
+    """ })
+    let rock = s.mesh(group, rock_shape, rock_look)
+    let flames_shape = s.solid(tube_wall(0.15, 1.95, 7.0, 26, 16).moved(0.0, 2.9, 0.0))
+    let flames_look = s.paint(Paint { blend: .Add, side: .Back, uniforms: own.to_vec(), fragment: """
+    uniform float uPower;
+    varying vec2 vUv;
+    ${FIRE}
+    void main() {
+      float n = noise2(vec2(vUv.x * 14., vUv.y * 6. - uTime * 9.)) * .6 + noise2(vec2(vUv.x * 28., vUv.y * 13. - uTime * 15.)) * .4;
+      float heat = n * 1.25 - vUv.y * .95 + .22;
+      gl_FragColor = vec4(fire(heat), smoothstep(.16, .42, heat) * uPower * .85);
+    }
+    """ })
+    let flames = s.add(group, flames_shape, flames_look, Node { culled: false })
+
+    let slab = s.solid(block(1.7, 2.3, 0.34).moved(0.0, 1.15, 0.0))
+    let tablets: [Tablet; 4] = [Tablet { node: 0, glow: 0 }; 4]
+    for i in 0..4 {
+        let glow = s.number("uGlow", 0.0)
+        let look = s.paint(Paint { uniforms: [glow], vertex: """
+        varying vec3 vP;
+        varying vec3 vN;
+        varying vec2 vUv;
+        varying float vFace;
+        void main() {
+          vUv = uv;
+          vFace = normal.z;
+          vec4 world = modelMatrix * vec4(position, 1.);
+          vP = world.xyz;
+          vN = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+        """, fragment: """
+        uniform float uGlow;
+        varying vec3 vP;
+        varying vec3 vN;
+        varying vec2 vUv;
+        varying float vFace;
+        void main() {
+          vec3 albedo = mix(vec3(.20, .16, .24), vec3(.42, .37, .46), uDay) * (.75 + .5 * noise2(vUv * vec2(5., 7.) + vP.x));
+          vec3 color = shade(albedo, normalize(vN), vP);
+          if (abs(vFace) > .5) {
+            vec2 q = (vUv - vec2(.5, .54)) * vec2(1.7, 2.3) / .145;
+            vec2 cell = floor(q + .5);
+            float cross = step(abs(abs(cell.x) - abs(cell.y)), .5) * step(abs(cell.x), 3.5);
+            float tick = max(step(abs(cell.y - abs(cell.x + 1.) + 2.), .5), step(abs(cell.y - abs(cell.x + 1.) + 1.), .5)) * step(abs(cell.x), 3.5);
+            vec2 e = min(vUv, 1. - vUv) * vec2(1.7, 2.3);
+            float rim = step(min(e.x, e.y), .09);
+            if (vFace > 0.) color = mix(color, vec3(1.25, .20, .05) * (.8 + .25 * sin(uTime * 5.)), cross) + rim * vec3(.20, .03, .01);
+            else color = mix(color, vec3(1.25, 1.2, 1.35) * (.85 + uGlow * 2.2), tick) + rim * vec3(.42, .40, .52) * (.6 + uGlow);
+          }
+          gl_FragColor = vec4(fogged(color, vP), 1.);
+        }
+        """ })
+        tablets[i] = Tablet { node: s.add(group, slab, look, Node { at: check_place(i) }), glow }
+    }
+    let debris = s.debris(group, 130, """
+    uniform float uAge;
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float last = step(.6, fract(s.w * 13.7));
+      float t = uAge - mix(${fixed(METEOR_IMPACT, 2)}, ${fixed(METEOR_BURST, 2)}, last);
+      float gone = step(0., t);
+      t = max(t, 0.);
+      float a = s.x * 6.28318;
+      float speed = mix(3. + s.z * 8., 4. + s.z * 11., last);
+      p = mix(${glsl(HIT_POINT)} - vec3(0., 1.2, 0.), ${glsl(ROLL_END)}, last) + vec3(sin(a), 0., cos(a)) * (1. + speed * (1. - exp(-t * 1.3)) / 1.3);
+      p.y = max(p.y + t * (4.5 + s.y * 7.) - t * t * 7.5, ${fixed(DAIS_TOP + 0.08, 2)});
+      size = vec3(.12 + s.y * .34, .12 + s.z * .24, .14 + s.w * .26) * gone * smoothstep(2. + s.y, 1.2 + s.y, t);
+      spin = vec2(s.w * 9. + (s.y - .5) * 18. * (1. - exp(-t * 1.6)), a + s.z * 6. * (1. - exp(-t)));
+    }
+    """, """
+    ${FIRE}
+    void main() {
+      vec3 color = shade(mix(vec3(.16, .12, .20), vec3(.40, .34, .42), uDay), normalize(vN), vP);
+      gl_FragColor = vec4(color + fire(.72) * step(.62, vPick) * .8, 1.);
+    }
+    """, own)
+
+    let path = way()
+    let trail_shape = s.solid(floor_plane(path.length(), 3.2, 1, 1))
+    let trail_look = s.paint(Paint { blend: .Add, uniforms: own.to_vec(), fragment: """
+    uniform float uAge;
+    uniform float uPower;
+    varying vec3 vP;
+    varying vec2 vUv;
+    ${FIRE}
+    void main() {
+      float roll = clamp((uAge - ${fixed(METEOR_IMPACT, 2)}) / ${fixed(ROLL_SECONDS, 3)}, 0., 1.);
+      float behind = 1. - pow(1. - roll, 1.35) - vUv.x + .06;
+      float n = fbm(vP.xz * 1.5 + vec2(uTime * .3, -uTime * .6));
+      float width = smoothstep(.5, .12, abs(vUv.y - .5) + (n - .5) * .5);
+      float cooling = mix(smoothstep(1.4, 0., behind), 1., .25) * mix(1., .4, smoothstep(${fixed(METEOR_BURST, 2)}, ${fixed(METEOR_BURST + 1.6, 2)}, uAge));
+      float heat = width * (.45 + n * .95) * cooling * step(0., behind) * step(${fixed(METEOR_IMPACT, 2)}, uAge);
+      gl_FragColor = vec4(fire(heat) * 1.6, smoothstep(.12, .4, heat) * uPower * smoothstep(0., .05, vUv.x));
+    }
+    """ })
+    let middle = HIT_POINT.lerp(ROLL_END, 0.5)
+    let _ = s.add(group, trail_shape, trail_look, Node { at: v3(middle.x, DAIS_TOP + 0.07, middle.z), turn: Quat.around(UP, std.f64.atan2(-path.z, path.x)) })
+    let crater = s.decal(group, 26.0, """
+    uniform float uAge;
+    uniform float uPower;
+    varying vec2 vUv;
+    ${FIRE}
+    void main() {
+      vec2 q = (vUv - .5) * 26.;
+      float r = length(q);
+      float after = uAge - ${fixed(METEOR_IMPACT, 2)};
+      float struck = step(0., after);
+      float wave = smoothstep(1.7, 0., abs(r - max(after, 0.) * 17.)) * struck * exp(-after * 3.4);
+      float warn = (1. - struck) * smoothstep(.16, .05, abs(r - 2.2 - 2.6 * smoothstep(0., -1., after))) * smoothstep(-1., -.6, after);
+      float turn = atan(q.y, q.x) / 6.28318 + .5 + (noise2(q * .9) - .5) * .07;
+      float spoke = turn * 11.;
+      float split = smoothstep(.09 / max(r * .35, .4), 0., abs(fract(spoke) - .5)) * step(r, 2.6 + 3.2 * hash11(floor(mod(spoke, 11.)) + 2.)) * step(r, after * 40.);
+      float ember = split * struck * (.62 + .5 * exp(-after * 1.2)) * (.8 + .3 * noise2(q * 3. + uTime));
+      float glow = max(max(wave * .95, warn * .7), ember);
+      gl_FragColor = vec4(fire(glow), smoothstep(.1, .4, glow) * uPower);
+    }
+    """, own)
+    s.nodes[crater].at = v3(HIT_POINT.x, DAIS_TOP + 0.06, HIT_POINT.z)
+    let table = tablet_table()
+    let _ = s.particles(group, 1300, """
+    ${PATH}
+    ${FIRE}
+    $table
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float kind = fract(s.z * 17.3);
+      float a = s.y * 6.283;
+      vec3 dir = vec3(cos(a), .5 + s.w * 1.3, sin(a));
+      if (kind < .46) {
+        float birth = mix(${fixed(METEOR_LAUNCH, 2)}, ${fixed(METEOR_BURST, 2)}, s.x);
+        float span = .5 + s.w * 1.1;
+        float t = uAge - birth;
+        float life = t / span;
+        if (life < 0. || life > 1.) { color = vec4(0.); return; }
+        p = meteorAt(birth) + dir * (.9 + t * .9) + vec3(0., t * 1.4, 0.);
+        size = mix(.17, .05, life) * (.6 + s.w * .7);
+        color = vec4(fire(1. - life * .85), (1. - life * life) * uPower);
+      } else {
+        float spark = step(.80, kind);
+        float i = floor(s.x * 4.);
+        float last = step(.63, kind) * (1. - spark);
+        float start = spark > .5 ? checkedAt(i) : mix(${fixed(METEOR_IMPACT, 2)}, ${fixed(METEOR_BURST, 2)}, last);
+        float span = mix(.7 + s.w * 1.1, .35 + s.w * .5, spark) + last * s.w * 1.8;
+        float t = uAge - start;
+        float life = t / span;
+        if (life < 0. || life > 1.) { color = vec4(0.); return; }
+        vec3 origin = spark > .5 ? tabletAt(i) + vec3(0., 1.3, 0.) : last > .5 ? ${glsl(ROLL_END)} : ${glsl(HIT_POINT)};
+        float speed = mix(5. + s.w * 6., 3. + s.w * 4., max(spark, last));
+        p = origin + dir * speed * (1. - exp(-t * 1.8)) / 1.8;
+        p.y -= t * t * mix(4.5, .3, last);
+        size = mix(.17, .05, life) * (.6 + s.w * .7);
+        color = vec4(mix(fire(1. - life * .85), vec3(1.7, 1.6, 1.9), spark * .7), (1. - life * life) * uPower);
+      }
+      p.y = max(p.y, .42);
+      p.xz += (vec2(noise2(p.xz + uTime), noise2(p.zx + uTime)) - .5) * .7;
+    }
+    """, own, .Add)
+    let _ = s.particles(group, 220, """
+    ${PATH}
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float birth = mix(${fixed(METEOR_LAUNCH, 2)}, ${fixed(METEOR_BURST + 0.2, 2)}, s.x);
+      float life = (uAge - birth) / (1.1 + s.w * 1.6);
+      if (life < 0. || life > 1.) { color = vec4(0.); return; }
+      p = meteorAt(birth) + vec3(s.y - .5, .6 + life * 3.2, s.z - .5) * vec3(1.8 + life * 2., 1., 1.8 + life * 2.);
+      size = .22 + life * .5;
+      color = vec4(vec3(.10, .075, .12) + uLightColor * .012, (1. - life) * .5 * uPower);
+    }
+    """, own, .Alpha)
+    Meteor { group, age, power, heat, rock, flames, tablets, debris, titan }
+}
+
+pub fn Meteor.update(m: Meteor, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    let struck = age >= METEOR_IMPACT
+    let clock = if struck { most(METEOR_IMPACT, age - METEOR_FREEZE) } else { age }
+    let after = clock - METEOR_IMPACT
+    let frozen = struck && after <= 0.0
+    let done = clock - METEOR_BURST
+    let swelling = ramp(clock, METEOR_BURST - 0.4, METEOR_BURST)
+    s.set(m.age, clock)
+    s.set(m.power, power)
+    s.set(m.heat, most(swelling, if struck { 0.75 * exp(-after * 3.2) } else { 0.0 }))
+
+    m.titan.update(mut s, age, power)
+    let thrown = clock >= METEOR_LAUNCH
+    let at = meteor_at(clock)
+    s.nodes[m.rock].at = at
+    s.nodes[m.rock].visible = thrown && done < 0.09
+    s.nodes[m.rock].size = if frozen { v3(1.14 * power, 0.84 * power, 1.14 * power) } else { same(most(0.001, (1.0 + swelling * 0.16 + most(0.0, done) * 5.0) * power)) }
+    let axle = UP.cross(way().unit()).unit()
+    s.nodes[m.rock].turn = Quat.around(axle, if struck { rolled(clock) * way().length() / ROCK } else { (clock - METEOR_IMPACT) * 4.0 })
+    let back = meteor_at(most(METEOR_LAUNCH, clock - 0.05)).sub(at)
+    if struck { back.y = 0.14 }
+    if back.dot(back) > 0.000001 { s.nodes[m.flames].turn = Quat.between(UP, back.unit()) }
+    s.nodes[m.flames].visible = thrown && done < 0.0
+    s.nodes[m.flames].at = at
+    s.nodes[m.flames].size = v3(1.05, if struck { 0.62 } else { 1.8 }, 1.05).scale(most(0.001, power))
+    s.nodes[m.debris].visible = (after > 0.0 && after < 3.0) || (done > 0.0 && done < 3.0)
+
+    let knock: f64 = 0.0
+    for i in 0..4 {
+        let side = check_side(i)
+        let k = i.to_f64()
+        let since = clock - check_time(i)
+        let turn = 1.0 - cubed(1.0 - clamp01(since / 0.6))
+        let jolt = if since > 0.0 { exp(-since * 4.5) } else { 0.0 }
+        let rise = overshoot((clock - 0.18 - k * 0.12) / 0.4) * power
+        knock = most(knock, if since > 0.0 { exp(-since * 7.0) } else { 0.0 })
+        let node = m.tablets[i].node
+        s.nodes[node].visible = clock > 0.18 + k * 0.12
+        s.nodes[node].size = v3(1.0, most(0.001, rise), 1.0)
+        s.nodes[node].at.y = DAIS_TOP + jolt * 0.5 * sin(least(since * 7.0, PI))
+        s.nodes[node].turn = Quat.xyz(0.0, TABLET_FACING + side * turn * PI * 3.0, -side * jolt * 0.35)
+        s.set(m.tablets[i].glow, jolt)
+    }
+
+    let ember = rgb(EMBER)
+    let white = rgb(WHITE_HOT)
+    let hit = if after > 0.0 { exp(-after * 4.5) } else { 0.0 }
+    let burst = if done > 0.0 { exp(-done * 4.0) } else { 0.0 }
+    out.mood = rgb(0xa8431f).lerp(rgb(0xb9a4ff), 0.35 * ramp(done, 0.2, 1.6))
+    out.rift = 0.6 * (1.0 - ramp(clock, 0.7, 1.7))
+    out.light_at = v3(at.x, at.y + 1.4, at.z)
+    out.shock_at = HIT_POINT
+    if !struck {
+        loom(age, at, mut out)
+        return
+    }
+    if frozen {
+        out.light = white
+        out.light_power = 24.0
+        out.flash = 0.3
+        out.push = 0.9
+        out.zoom = 0.03
+        out.pace = 0.0
+        return
+    }
+    let rolling = if done < 0.0 { 1.0 } else { 0.0 }
+    out.light = ember.lerp(white, most(hit, burst) * 0.7)
+    out.light_power = if done < 0.0 { 4.8 + hit * 22.0 + swelling * 5.0 + sin(age * 31.0) * 0.6 } else { 2.6 + burst * 20.0 }
+    let boom = age - METEOR_CRASH
+    out.shake = most(hit * 1.05, most(rolling * (0.09 + knock * 0.34), burst * 0.7))
+    out.flash = hit * 0.3 + burst * 0.22
+    out.push = -1.2 * exp(-after * 2.6) + rolling * knock * 0.22 - burst * 0.6
+    out.zoom = -0.05 * exp(-after * 3.0)
+    out.roll = 0.04 * exp(-after * 3.2) * cos(after * 15.0)
+    out.wind = 0.4 + 1.6 * exp(-after * 1.8)
+    out.blast = if after < 1.6 { after * 17.0 } else { -100.0 }
+    if done > 0.0 { out.shock_at = ROLL_END }
+    let ring = if done > 0.0 { done } else { after }
+    let strength = if done > 0.0 { 0.6 } else { 1.0 }
+    out.shock_radius = ring
+    out.shock_power = strength * exp(-ring * 3.0)
+    out.quake_radius = 28.0 * (1.0 - exp(-ring * 1.7))
+    out.quake_power = 1.4 * strength * exp(-ring * 1.5)
+    out.pace = 0.4 + 0.6 * ramp(after, 0.15, 0.7)
+    out.shake += 0.5 * exp(-boom * 0.9)
+    out.dim = 0.3 * exp(-after * 0.7)
+    out.wind += exp(-boom * 0.7)
+}
+
+/// What the light, the camera and the page do while the great rock comes down, and when it hits.
+priv fn loom(age: f64, core: V3, mut out: Output) {
+    let boom = age - METEOR_CRASH
+    out.shock_at = CRASH_POINT
+    out.rift = 1.0
+    out.mood = rgb(0xc4341a)
+    out.light = rgb(EMBER)
+    if boom < 0.0 {
+        let p = clamp01(age / METEOR_CRASH)
+        let near = cubed(p)
+        out.light_at = v3(CRASH_POINT.x * 0.6, 16.0 - near * 8.0, -26.0)
+        out.light_power = 2.5 + near * 26.0
+        out.dim = ramp(age, 0.0, 0.8) * 0.55 * (1.0 - near * 0.6)
+        out.shake = 0.05 * ramp(age, 0.2, 0.8) + near * 0.5
+        out.lift = 11.5 * ramp(age, 0.1, 1.0) * (1.0 - ramp(age, 1.5, METEOR_CRASH) * 0.6)
+        out.cast = ramp(age, 0.0, 0.5) * (1.0 - ramp(age, 2.5, 2.8))
+        out.push = -1.3 * p
+        out.wind = 0.4 + p * 2.0
+        return
+    }
+    let after = most(0.0, boom - METEOR_CRASH_FREEZE)
+    if after <= 0.0 {
+        out.impact = if boom < 0.075 { 1.0 } else { 0.0 }
+        out.flash = 0.4
+        out.light = rgb(WHITE_HOT)
+        out.light_at = v3(CRASH_POINT.x * 0.5, 10.0, -24.0)
+        out.light_power = 34.0
+        out.push = -1.3
+        out.lift = 4.0
+        out.pace = 0.0
+        return
+    }
+    let flying = ramp(age, METEOR_LAUNCH + 0.3, METEOR_IMPACT)
+    out.light = rgb(WHITE_HOT).lerp(rgb(EMBER), ramp(after, 0.1, 0.8))
+    out.light_at = v3(CRASH_POINT.x * 0.5, 10.0, -24.0).lerp(core.add(v3(0.0, 1.4, 0.0)), flying)
+    out.light_power = 9.0 + 26.0 * exp(-after * 2.2)
+    out.flash = 0.4 * exp(-after * 3.2)
+    out.shake = 1.5 * exp(-after * 1.0)
+    out.push = -1.3 * (1.0 - flying) + flying * 0.4
+    out.lift = 4.0 * (1.0 - flying)
+    out.roll = 0.05 * exp(-after * 2.0) * cos(after * 13.0)
+    out.shock_radius = after * 1.05
+    out.shock_power = exp(-after * 1.5)
+    out.quake_radius = 72.0 * (1.0 - exp(-after * 1.3))
+    out.quake_power = 1.6 * exp(-after * 0.7)
+    out.blast = (after - 0.25) * 30.0
+    out.brace = exp(-squared((after - 0.65) / 0.3))
+    out.wind = 2.4
+    out.pace = 0.35 + 0.65 * ramp(after, 0.2, 0.8)
+}

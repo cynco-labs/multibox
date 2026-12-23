@@ -1,0 +1,408 @@
+/// The shadow map, and what happens to a frame after the world is drawn: bloom, light shafts,
+/// outlines, grading and the blocky pixels.
+namespace landing
+
+const SHADOW_SIZE: u32 = 1024
+const SHADOW_REACH: f64 = 25.0
+const SHADOW_DISTANCE: f64 = 48.0
+const SHADOW_CENTRE: V3 = V3 { x: 0.0, y: 0.0, z: -8.0 }
+
+@derive(Copy)
+pub struct Shadows { map: Target }
+
+pub fn Shadows.open(mut s: Scene) -> Shadows {
+    let map = s.target(.Depth)
+    s.resize(mut map, SHADOW_SIZE, SHADOW_SIZE)
+    Shadows { map }
+}
+
+/// The sun's or moon's camera, whose matrix is also shared with the shaders that read the map.
+priv fn sun_view(mut s: Scene) -> View {
+    let eye = s.shared.key.scale(SHADOW_DISTANCE).add(SHADOW_CENTRE)
+    let inverse = Mat4.compose(eye, Quat.looking(eye, SHADOW_CENTRE), same(1.0)).inverse()
+    let projection = Mat4.orthographic(SHADOW_REACH, 1.0, 100.0)
+    s.shared.shadow = Mat4.compose(same(0.5), Quat {}, same(0.5)).mul(projection).mul(inverse)
+    View { projection, inverse, eye }
+}
+
+/// Draws the map, or `only` one mesh into it, and leaves it bound for the world.
+pub fn Shadows.draw(w: Shadows, mut s: Scene, root: u64, only: Option<u64>) {
+    let view = sun_view(mut s)
+    s.bind(UNIT_SHADOW, 0)
+    s.pass(w.map.id, SHADOW_SIZE, SHADOW_SIZE, CLEAR_ALL)
+    match only {
+        .Some(node) => s.draw_only(node, view)
+        .None => s.draw(root, view, true)
+    }
+    s.bind(UNIT_SHADOW, w.map.depth)
+}
+
+priv const FULLSCREEN: str = """
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }
+"""
+
+priv const PRESENT: str = """
+varying vec2 vUv;
+uniform sampler2D tMap;
+uniform vec2 uCover;
+void main() { gl_FragColor = vec4(texture2D(tMap, vUv * uCover).rgb, 1.); }
+"""
+
+/// The knobs of one finished frame.
+@derive(Copy)
+pub struct Finish {
+    pub tint: V3
+    pub flash: f64 = 0.0
+    pub impact: f64 = 0.0
+    pub dim: f64 = 0.0
+    pub ghost: f64 = 0.0
+    pub fade: f64 = 1.0
+    pub rays: f64 = 0.0
+    pub glass: f64 = -1.0
+}
+
+pub struct Post {
+    pub world: Target
+    pub shock: u64
+    pub mist: u64
+    pub mist_reach: u64
+    /// Where the sun or moon stands on the screen.
+    pub source: u64
+    frame: Target
+    down: Vec<Target>
+    up: Vec<Target>
+    rays: Target
+    quad: u64
+    size: u64
+    cover: u64
+    texel: u64
+    tint: u64
+    rays_power: u64
+    flash: u64
+    impact: u64
+    dim: u64
+    ghost: u64
+    fade: u64
+    bright_look: u64
+    down_look: u64
+    up_look: u64
+    rays_look: u64
+    composite_look: u64
+    copy_look: u64
+    present_look: u64
+    glass_look: u64
+    /// The frame as it was when the screen broke, and the broken screen.
+    stopped: Target
+    broken: Target
+    glass: Glass
+    holding: bool = false
+    screen: [u32; 2]
+}
+
+priv fn pass_look(mut s: Scene, move fragment: str, uniforms: [u64], move textures: Vec<str>, bound: [u64]) -> u64 {
+    s.look(Paint { vertex: FULLSCREEN, fragment, uniforms: uniforms.to_vec(), textures, bound: bound.to_vec(), depth_test: false, depth_write: .Some(false) })
+}
+
+pub fn Post.open(mut s: Scene) -> Post {
+    let world = s.target(.World)
+    let frame = s.target(.Bytes)
+    let down = [s.target(.Smooth) for _ in 0..5]
+    let up = [s.target(.Smooth) for _ in 0..4]
+    let rays = s.target(.Smooth)
+    let stopped = s.target(.Bytes)
+    let broken = s.target(.Bytes)
+    let glass = Glass.open(mut s, stopped)
+    let quad = s.solid(plane(2.0, 2.0))
+    let shock = s.quad("uShock")
+    let mist = s.pair("uMist", 0.0, 0.0)
+    let mist_reach = s.number("uMistReach", 1.0)
+    let source = s.pair("uSource", 0.0, 0.0)
+    let size = s.pair("uSize", 1.0, 1.0)
+    let cover = s.pair("uCover", 1.0, 1.0)
+    let texel = s.pair("uTexel", 0.0, 0.0)
+    let tint = s.vector("uTint", V3 {})
+    let rays_power = s.number("uRays", 0.0)
+    let flash = s.number("uFlash", 0.0)
+    let impact = s.number("uImpact", 0.0)
+    let dim = s.number("uDim", 0.0)
+    let ghost = s.number("uFilmGhost", 0.0)
+    let fade = s.number("uFade", 0.0)
+    Post {
+        bright_look: pass_look(mut s, """
+        varying vec2 vUv;
+        uniform sampler2D tMap;
+        void main() {
+          vec3 c = texture2D(tMap, vUv).rgb;
+          float peak = max(c.r, max(c.g, c.b));
+          gl_FragColor = vec4(min(c * smoothstep(mix(.72, 1.9, uDay), mix(1.35, 3., uDay), peak), vec3(6.)), 1.);
+        }
+        """, [], ["tMap"], [world.id])
+        down_look: pass_look(mut s, """
+        varying vec2 vUv;
+        uniform sampler2D tMap;
+        uniform vec2 uTexel;
+        void main() {
+          vec3 c = texture2D(tMap, vUv).rgb * 4.;
+          c += texture2D(tMap, vUv + uTexel * vec2(1., 1.)).rgb;
+          c += texture2D(tMap, vUv + uTexel * vec2(-1., 1.)).rgb;
+          c += texture2D(tMap, vUv + uTexel * vec2(1., -1.)).rgb;
+          c += texture2D(tMap, vUv + uTexel * vec2(-1., -1.)).rgb;
+          gl_FragColor = vec4(c / 8., 1.);
+        }
+        """, [texel], ["tMap"], [])
+        up_look: pass_look(mut s, """
+        varying vec2 vUv;
+        uniform sampler2D tMap;
+        uniform sampler2D tBase;
+        uniform vec2 uTexel;
+        void main() {
+          vec3 c = texture2D(tMap, vUv + uTexel * vec2(-2., 0.)).rgb + texture2D(tMap, vUv + uTexel * vec2(2., 0.)).rgb;
+          c += texture2D(tMap, vUv + uTexel * vec2(0., 2.)).rgb + texture2D(tMap, vUv + uTexel * vec2(0., -2.)).rgb;
+          c += (texture2D(tMap, vUv + uTexel).rgb + texture2D(tMap, vUv - uTexel).rgb) * 2.;
+          c += (texture2D(tMap, vUv + uTexel * vec2(1., -1.)).rgb + texture2D(tMap, vUv + uTexel * vec2(-1., 1.)).rgb) * 2.;
+          gl_FragColor = vec4(texture2D(tBase, vUv).rgb + c / 12. * .92, 1.);
+        }
+        """, [texel], ["tMap", "tBase"], [])
+        rays_look: pass_look(mut s, """
+        varying vec2 vUv;
+        uniform sampler2D tMap;
+        uniform vec2 uSource;
+        void main() {
+          vec2 stride = (uSource - vUv) * .9 / 24.;
+          float jitter = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+          vec2 at = vUv + stride * jitter;
+          float light = 0., weight = 1.;
+          for (int i = 0; i < 24; i++) {
+            vec4 c = texture2D(tMap, at);
+            vec2 inside = step(abs(at - .5), vec2(.5));
+            float peak = max(c.r, max(c.g, c.b));
+            light += step(c.a, .1) * smoothstep(mix(.5, 1.7, uDay), mix(1.1, 2.7, uDay), peak) * weight * inside.x * inside.y;
+            weight *= .955;
+            at += stride;
+          }
+          gl_FragColor = vec4(vec3(light / 24.), 1.);
+        }
+        """, [source], ["tMap"], [world.id])
+        composite_look: pass_look(mut s, """
+        varying vec2 vUv;
+        uniform sampler2D tScene;
+        uniform sampler2D tBloom;
+        uniform sampler2D tRays;
+        uniform sampler2D tDepth;
+        uniform vec2 uSize;
+        uniform vec2 uCover;
+        uniform vec4 uShock;
+        uniform vec3 uTint;
+        uniform vec2 uMist;
+        uniform float uMistReach;
+        uniform float uRays;
+        uniform float uFlash;
+        uniform float uImpact;
+        uniform float uDim;
+        uniform float uFilmGhost;
+        uniform float uFade;
+
+        float viewZ(vec2 uv) {
+          float z = texture2D(tDepth, uv).x * 2. - 1.;
+          return 2. * .1 * 260. / (260.1 - z * 259.9);
+        }
+        float bayer(vec2 p) {
+          vec2 q = mod(floor(p), 4.);
+          vec2 h = mod(q, 2.), k = floor(q / 2.);
+          float a = mod(h.x * 2. + h.y * 3., 4.);
+          float b = mod(k.x * 2. + k.y * 3., 4.);
+          return (a * 4. + b + .5) / 16.;
+        }
+        float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3. - 2. * f);
+          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+        }
+        vec3 film(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+        vec3 curtain(float y) {
+          vec3 night = mix(vec3(.031, .027, .059), vec3(.102, .075, .220), smoothstep(1., .38, y));
+          night = mix(vec3(.043, .078, .086), night, smoothstep(0., .38, y));
+          vec3 day = mix(vec3(.812, .878, .969), vec3(.373, .576, .902), smoothstep(.42, 1., y));
+          day = mix(vec3(.561, .733, .416), day, smoothstep(0., .42, y));
+          return mix(night, day, uDay);
+        }
+
+        void main() {
+          vec2 uv = vUv;
+          vec2 screen = uv / uCover;
+          float grid = bayer(gl_FragCoord.xy);
+          float aspect = uSize.x / uSize.y;
+          vec2 offset = (screen - uShock.xy) * vec2(aspect, 1.);
+          float r = length(offset);
+          float band = (r - uShock.z) / .11;
+          float push = exp(-band * band) * uShock.w;
+          vec2 bend = r > .001 ? offset / r / vec2(aspect, 1.) : vec2(0.);
+          uv -= bend * push * .055;
+          uv.x += uFilmGhost * sin(screen.y * 46. + uTime * 2.4) * .0022;
+          vec2 texel = 1. / uSize;
+          vec2 snapped = clamp((floor(uv * uSize) + .5) * texel, texel * .5, 1. - texel * .5);
+
+          vec3 color;
+          float split = push * 2.4 + uFlash * 2.;
+          if (split > .3) {
+            vec2 spread = bend * texel * floor(split + .5);
+            color = vec3(texture2D(tScene, snapped + spread).r, texture2D(tScene, snapped).g, texture2D(tScene, snapped - spread).b);
+          } else {
+            color = texture2D(tScene, snapped).rgb;
+          }
+
+          float here = viewZ(snapped);
+          float edge = 0.;
+          for (int i = 0; i < 4; i++) {
+            vec2 side = i == 0 ? vec2(1., 0.) : i == 1 ? vec2(-1., 0.) : i == 2 ? vec2(0., 1.) : vec2(0., -1.);
+            vec2 near = snapped + side * texel;
+            float z = viewZ(near);
+            float solid = smoothstep(.35, .9, texture2D(tScene, near).a);
+            edge = max(edge, solid * step(.35 + z * .03, here - z) * smoothstep(46., 26., z));
+          }
+          color *= 1. - edge * mix(.72, .62, uDay);
+
+          color += texture2D(tBloom, uv).rgb * mix(.30, .22, uDay);
+          color += texture2D(tRays, uv).r * uRays * mix(vec3(.62, .56, 1.25), vec3(1.9, 1.35, .72), uDay);
+          color = mix(color, vec3(dot(color, vec3(.3, .5, .2))) * vec3(.62, .95, 1.2), uFilmGhost * .55);
+          color += uTint * uFlash * 1.6;
+
+          color *= mix(1., .50, uDay);
+          color = max(mix(vec3(dot(color, vec3(.3, .5, .2))), color, 1. + uDay * .30), 0.);
+          vec2 centered = screen - .5;
+          color *= 1. - dot(centered, centered) * mix(.85, .18, uDay);
+          float peak = max(max(color.r, color.g), max(color.b, .0001));
+          color = mix(film(color), color / peak * film(vec3(peak)).r, .80 - .5 * smoothstep(2.2, 6., peak));
+          color = pow(color, vec3(1. / 2.2));
+          color = max(color - .035, 0.) * 1.04;
+          color = mix(color, color * color * (3. - 2. * color), .55);
+
+          color *= 1. - uDim * mix(.80, .62, uDay) * smoothstep(.02, .55, r);
+
+          if (uMist.x + uMist.y > .002) {
+            vec2 drift = screen * vec2(aspect * 2.2, 3.4);
+            float wisp = noise(drift + vec2(uTime * .10, -uTime * .04)) * .62 + noise(drift * 2.3 - vec2(uTime * .16, 0.)) * .38 - .5;
+            float left = smoothstep(.62, .24, screen.x / uMistReach + wisp * .20) * uMist.x;
+            float right = smoothstep(.62, .24, (1. - screen.x) / uMistReach + wisp * .20) * uMist.y;
+            vec3 veil = mix(vec3(.043, .043, .059) + uTint * .10, vec3(.918, .930, .988) + (uTint - .3) * .10, uDay);
+            color = mix(color, veil, max(left, right) * mix(.88, .80, uDay));
+          }
+
+          if (uImpact > .5) {
+            vec3 ink = mix(vec3(.027, .020, .051), vec3(.955, .945, .98), uDay);
+            vec3 paper = mix(vec3(.91, .90, .94), vec3(.075, .055, .14), uDay);
+            vec2 way = r > .001 ? offset / r : vec2(0., 1.);
+            float ray = step(.60, noise(way * 13.)) * smoothstep(.16, .42, r + noise(way * 31.) * .16);
+            vec2 slip = bend * texel * 5.;
+            float solid = step(here, 30.);
+            float ahead = step(viewZ(clamp(snapped + slip, 0., 1.)), 30.);
+            float behind = step(viewZ(clamp(snapped - slip, 0., 1.)), 30.);
+            float side = step(viewZ(clamp(snapped + slip.yx * vec2(1., -1.), 0., 1.)), 30.);
+            color = paper;
+            color = mix(color, vec3(.13, .83, .93), ahead);
+            color = mix(color, vec3(.96, .71, .27), side);
+            color = mix(color, vec3(.65, .55, .98), behind);
+            color = mix(color, ink, max(solid, ray * (1. - max(ahead, behind))));
+            color = mix(color, paper, step(r, .035));
+            color = mix(color, paper, solid * step(1.25, dot(texture2D(tScene, snapped).rgb, vec3(.34))));
+          }
+
+          float reveal = uFade * 1.75 - length((screen - vec2(.62, .34)) * vec2(aspect, 1.)) * .55 - grid * .16;
+          color = reveal > 0. ? color + (uTint * .8 + .08) * smoothstep(.09, 0., reveal) * step(uFade, .999) : curtain(screen.y);
+          float levels = mix(30., 42., uDay);
+          gl_FragColor = vec4(floor(color * levels + grid) / levels, 1.);
+        }
+        """, [size, cover, shock, tint, mist, mist_reach, rays_power, flash, impact, dim, ghost, fade], ["tScene", "tBloom", "tRays", "tDepth"], [world.id, up[0].id, rays.id, world.depth])
+        copy_look: pass_look(mut s, """
+        varying vec2 vUv;
+        uniform sampler2D tMap;
+        void main() { gl_FragColor = vec4(texture2D(tMap, vUv).rgb, 1.); }
+        """, [], ["tMap"], [frame.id])
+        present_look: pass_look(mut s, PRESENT.clone(), [cover], ["tMap"], [frame.id])
+        glass_look: pass_look(mut s, PRESENT.clone(), [cover], ["tMap"], [broken.id])
+        stopped, broken, glass
+        world, shock, mist, mist_reach, source, frame, rays, quad, size, cover, texel, tint, rays_power, flash, impact, dim, ghost, fade
+        down: move down
+        up: move up
+        screen: [1, 1]
+    }
+}
+
+/// Sizes every target for a screen drawn `pixel` device pixels to a block, and returns the blocks
+/// across and down.
+pub fn Post.resize(mut p: Post, mut s: Scene, width: u32, height: u32, pixel: u32) -> [u32; 2] {
+    let across = (width + pixel - 1) / pixel
+    let down = (height + pixel - 1) / pixel
+    p.screen = [width, height]
+    s.set2(p.size, across.to_f64(), down.to_f64())
+    s.set2(p.cover, width.to_f64() / (across * pixel).to_f64(), height.to_f64() / (down * pixel).to_f64())
+    s.resize(mut p.world, across, down)
+    s.resize(mut p.frame, across, down)
+    s.resize(mut p.stopped, across, down)
+    s.resize(mut p.broken, across, down)
+    p.holding = false
+    for i in 0..5 { s.resize(mut p.down[i], shrunk(across, i + 1), shrunk(down, i + 1)) }
+    for i in 0..4 { s.resize(mut p.up[i], shrunk(across, i + 1), shrunk(down, i + 1)) }
+    s.resize(mut p.rays, shrunk(across, 1), shrunk(down, 1))
+    [across, down]
+}
+
+priv fn shrunk(size: u32, step: u64) -> u32 {
+    let n = size >> step.to_u32()
+    if n == 0 { 1 } else { n }
+}
+
+priv fn Post.run(p: Post, mut s: Scene, look: u64, to: Target) {
+    s.pass(to.id, to.width, to.height, KEEP)
+    s.wear(look, NOTHING, false)
+    s.stamp(p.quad)
+}
+
+priv fn Post.blur(p: Post, mut s: Scene, look: u64, from: Target, base: Option<Target>, spread: f64, to: Target) {
+    s.set2(p.texel, spread / from.width.to_f64(), spread / from.height.to_f64())
+    s.pass(to.id, to.width, to.height, KEEP)
+    s.wear(look, NOTHING, false)
+    s.bind(1, from.id)
+    if base is .Some(b) { s.bind(2, b.id) }
+    s.stamp(p.quad)
+}
+
+priv fn Post.smash(p: Post, mut s: Scene, age: f64) {
+    p.run(mut s, p.copy_look, p.broken)
+    let at = s.get2(p.shock)
+    p.glass.draw(mut s, age, at, p.frame.width.to_f64() / p.frame.height.to_f64())
+}
+
+/// Draws the broken screen once where nobody sees it, so that breaking it does not stall.
+pub fn Post.warm(p: Post, mut s: Scene) { p.smash(mut s, 0.0) }
+
+pub fn Post.finish(mut p: Post, mut s: Scene, f: Finish) {
+    p.run(mut s, p.bright_look, p.down[0])
+    for i in 1..5 { p.blur(mut s, p.down_look, p.down[i - 1], .None, 1.0, p.down[i]) }
+    let source = p.down[4]
+    for k in 0..4 {
+        let i = 3 - k
+        p.blur(mut s, p.up_look, source, .Some(p.down[i]), 0.5, p.up[i])
+        source = p.up[i]
+    }
+    s.set(p.rays_power, f.rays)
+    if f.rays > 0.01 { p.run(mut s, p.rays_look, p.rays) }
+    s.set3(p.tint, f.tint)
+    s.set(p.flash, f.flash)
+    s.set(p.impact, f.impact)
+    s.set(p.dim, f.dim)
+    s.set(p.ghost, f.ghost)
+    s.set(p.fade, f.fade)
+    p.run(mut s, p.composite_look, p.frame)
+    let breaking = f.glass >= 0.0 && f.glass < GLASS_GONE
+    if breaking {
+        if !p.holding { p.run(mut s, p.copy_look, p.stopped) }
+        p.smash(mut s, f.glass)
+    }
+    p.holding = breaking
+    s.pass(0, p.screen[0], p.screen[1], KEEP)
+    s.wear(if breaking { p.glass_look } else { p.present_look }, NOTHING, false)
+    s.stamp(p.quad)
+}

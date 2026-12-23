@@ -1,0 +1,537 @@
+/// Sun Strike: something scuttles in from the dark, an eye opens in the sky, and a column of fire
+/// answers.
+namespace landing
+
+const LAIR: V3 = V3 { x: -3.4, y: 0.0, z: -30.0 }
+const MONSTER_FACING: f64 = 0.3
+
+priv const TIMES: str = """
+const float LOCK = ${fixed(SUN_LOCK, 2)};
+const float IMPACT = ${fixed(SUN_IMPACT, 2)};
+const float FADE = ${fixed(SUN_FADE, 2)};
+"""
+
+priv const EYE_PLACE: str = """
+float narrowView() { return step(projectionMatrix[1][1] / projectionMatrix[0][0], .8); }
+vec3 eyeAt(vec2 q) {
+  vec2 reach = vec2(${fixed(FOCUS.x, 1)}, ${fixed(FOCUS.z, 1)}) - cameraPosition.xz;
+  float rise = mix(.36, .245, smoothstep(10., 21., length(reach))) - narrowView() * .085;
+  vec3 ahead = normalize(vec3(reach.x, 0., reach.y));
+  vec3 toward = ahead * cos(rise) + vec3(0., sin(rise), 0.);
+  vec3 side = normalize(cross(ahead, vec3(0., 1., 0.)));
+  return cameraPosition + toward * 70. + (side * q.x + cross(side, toward) * q.y) * mix(8., 5., narrowView());
+}
+"""
+
+
+@derive(Copy)
+priv struct Leg { hip: V3, foot: V3, side: f64, pair: u64, upper: u64, lower: u64 }
+
+@derive(Copy)
+priv struct Monster { root: u64, trunk: u64, head: u64, jaws: [u64; 2], legs: [Leg; 8] }
+
+@derive(Copy)
+pub struct SunStrike {
+    pub group: u64
+    age: u64
+    power: u64
+    burn: u64
+    dread: u64
+    open: u64
+    rage: u64
+    gaze: u64
+    beam: u64
+    aim: u64
+    wall_power: u64
+    monster: Monster
+    beams: [u64; 3]
+    laser: u64
+    wall: u64
+    brood: u64
+    rubble: u64
+}
+
+priv fn scuttled(clock: f64) -> f64 { 0.5 * ramp(clock, 0.0, 0.62) + 0.34 * ramp(clock, 0.82, 1.2) + 0.16 * ramp(clock, 1.36, 1.62) }
+
+priv fn hide(mut s: Scene, uniforms: [u64], lumps: str, veins: str) -> u64 {
+    s.paint(Paint { uniforms: uniforms.to_vec(), vertex: """
+    varying vec3 vP;
+    varying vec3 vL;
+    void main() {
+      vL = normalize(position);
+      vec4 world = modelMatrix * vec4(position * (${lumps}), 1.);
+      vP = world.xyz;
+      gl_Position = projectionMatrix * viewMatrix * world;
+    }
+    """, fragment: """
+    uniform float uBurn;
+    uniform float uBeam;
+    varying vec3 vP;
+    varying vec3 vL;
+    ${FACE_NORMAL}
+    ${FIRE}
+    void main() {
+      float grain = noise3(vP * 3.4) * .7 + noise3(vP * 9.) * .3;
+      float left = grain - uBurn * 1.15 + .12;
+      if (uBurn > 0. && left < .0) discard;
+      vec3 n = faceNormal(vP);
+      vec3 eye = normalize(cameraPosition - vP);
+      vec3 color = shade(mix(vec3(.10, .075, .13), vec3(.17, .13, .20), uDay), n, vP);
+      float rim = pow(1. - max(dot(n, eye), 0.), 2.5);
+      color += rim * (uLightColor * .10 + vec3(.05, .03, .09));
+      color += pow(max(dot(reflect(-uKeyDir, n), eye), 0.), 14.) * vec3(.5, .45, .7);
+      ${veins}
+      color *= 1. - uBeam * .94;
+      color += fire(.40 + .45 * smoothstep(.10, .0, left)) * smoothstep(.12, .0, left) * step(.001, uBurn);
+      gl_FragColor = vec4(fogged(color, vP), 1.);
+    }
+    """ })
+}
+
+priv fn add_monster(mut s: Scene, parent: u64, uniforms: [u64]) -> Monster {
+    let root = s.group(parent, Node {})
+    let trunk = s.group(root, Node {})
+    let shell = hide(mut s, uniforms, "1.", "")
+    let belly = hide(mut s, uniforms, "1. + .10 * sin(vL.z * 11.) + (noise3(vL * 4.) - .5) * .22", "color += fire(.34 + .26 * sin(uTime * 5.) * sin(uTime * 1.7)) * smoothstep(.055, .0, abs(noise3(vL * 3.6 + 2.) - .5)) * .9;")
+    let glare = s.paint(Paint { uniforms: uniforms.to_vec(), fragment: """
+    uniform float uBurn;
+    varying vec2 vUv;
+    void main() {
+      if (uBurn > .2) discard;
+      gl_FragColor = vec4(mix(vec3(4.2, .20, .05), vec3(5., 2.2, .9), step(max(abs(vUv.x - .5), abs(vUv.y - .5)), .2)), 1.);
+    }
+    """ })
+    let round = s.solid(icosahedron(1.0, 3))
+    let lump = s.solid(icosahedron(1.0, 2))
+    let _ = s.add(trunk, round, belly, Node { at: v3(0.0, 0.55, -1.75), size: v3(1.3, 1.15, 1.6) })
+    let _ = s.add(trunk, lump, shell, Node { size: v3(0.8, 0.55, 0.95) })
+    let head = s.group(trunk, Node { at: v3(0.0, 0.0, 0.98) })
+    let _ = s.add(head, lump, shell, Node { at: v3(0.0, 0.05, 0.0), size: v3(0.58, 0.46, 0.5) })
+    let fang = s.solid(cone(0.17, 0.95, 5, 1).turned_x(PI).moved(0.0, -0.42, 0.0))
+    let jaws: [u64; 2] = [0, 0]
+    for i in 0..2 {
+        let jaw = s.group(head, Node { at: v3(if i == 0 { -0.24 } else { 0.24 }, -0.16, 0.36) })
+        let _ = s.mesh(jaw, fang, shell)
+        jaws[i] = jaw
+    }
+    let lens = s.solid(block(1.0, 1.0, 1.0))
+    let eyes: [[f64; 4]; 4] = [[0.17, 0.12, 0.44, 0.17], [0.4, 0.17, 0.3, 0.11], [0.13, 0.36, 0.34, 0.09], [0.33, 0.37, 0.2, 0.07]]
+    for eye in eyes {
+        for side in [-1.0f64, 1.0] { let _ = s.add(head, lens, glare, Node { at: v3(side * eye[0], eye[1], eye[2]), size: same(eye[3]) }) }
+    }
+
+    let thigh = s.solid(cylinder(0.13, 0.2, 1.0, 5, 1).moved(0.0, 0.5, 0.0))
+    let shin = s.solid(cylinder(0.025, 0.14, 1.0, 5, 1).moved(0.0, 0.5, 0.0))
+    let stance: [[f64; 3]; 4] = [[0.62, 2.5, 2.7], [0.24, 3.5, 1.05], [-0.16, 3.5, -1.15], [-0.55, 2.7, -3.1]]
+    let legs: [Leg; 8] = [Leg { hip: V3 {}, foot: V3 {}, side: 1.0, pair: 0, upper: 0, lower: 0 }; 8]
+    for i in 0..8 {
+        let pair = i / 2
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 }
+        let upper = s.mesh(root, thigh, shell)
+        let lower = s.mesh(root, shin, shell)
+        legs[i] = Leg { hip: v3(side * 0.6, 0.05, stance[pair][0]), foot: v3(side * stance[pair][1], 0.0, stance[pair][2]), side, pair, upper, lower }
+    }
+    Monster { root, trunk, head, jaws, legs }
+}
+
+priv fn stretch(mut s: Scene, bone: u64, from: V3, to: V3) {
+    let way = to.sub(from)
+    let length = way.length()
+    s.nodes[bone].at = from
+    s.nodes[bone].size = v3(1.0, length, 1.0)
+    s.nodes[bone].turn = Quat.between(UP, way.scale(1.0 / length))
+}
+
+priv fn Monster.pose(m: Monster, mut s: Scene, clock: f64, struck: f64) {
+    let walked = scuttled(clock)
+    let pace = least(1.0, (scuttled(clock + 0.02) - walked).abs() * 60.0)
+    let fear = if clock > SUN_LOCK { overshoot((clock - SUN_LOCK) / 0.2) } else { 0.0 }
+    let crushed = ramp(struck, 0.0, 0.16)
+    let dead = ramp(struck, 0.35, 0.75)
+    let twitch = exp(-squared((clock - SUN_BUZZ - 1.1) / 0.05)) + 0.7 * exp(-squared((clock - SUN_BUZZ - 1.32) / 0.04))
+    let shiver = sin(clock * 71.0) * 0.035 * fear
+    let at = LAIR.lerp(FOCUS, walked)
+    s.nodes[m.root].at = v3(at.x, DAIS_TOP * ramp(walked, 0.55, 0.7), at.z)
+    s.nodes[m.root].turn = Quat.around(UP, MONSTER_FACING * walked + sin(walked * 11.0) * 0.12 * pace)
+    let trunk_at = v3(shiver, 1.35 + sin(walked * 90.0) * 0.1 * pace + fear * 0.55 - crushed * 1.25 + dead * 0.1, -fear * 0.25)
+    let trunk_turn = Quat.xyz((-fear * 0.42 + crushed * 0.3) * (1.0 - dead), 0.0, shiver * (1.0 - dead) + dead * PI)
+    s.nodes[m.trunk].at = trunk_at
+    s.nodes[m.trunk].turn = trunk_turn
+    s.nodes[m.head].turn = Quat.xyz(-fear * 0.25 + sin(clock * 3.1) * 0.06, 0.0, 0.0)
+    for i in 0..2 {
+        let side = if i == 0 { -1.0 } else { 1.0 }
+        s.nodes[m.jaws[i]].turn = turn_z(side * (0.12 + fear * 0.55 + sin(clock * 9.0).abs() * 0.14))
+    }
+    let trunk = Mat4.compose(trunk_at, trunk_turn, same(1.0))
+    for leg in m.legs {
+        let pair = leg.pair.to_f64()
+        let step = walked * 58.0 + (pair + if leg.side > 0.0 { 1.0 } else { 0.0 }) * PI
+        let foot = leg.foot
+        foot.z += cos(step) * 0.75 * pace
+        foot.y += most(0.0, sin(step)) * 0.7 * pace
+        let reared = if leg.pair == 0 { fear * (1.0 - crushed) } else { 0.0 }
+        foot.y += reared * (3.9 + sin(clock * 23.0 + leg.side) * 0.16)
+        foot.x += leg.side * (reared * 0.3 + crushed * 0.5)
+        foot.z += reared * 0.5
+        let hip = trunk.project(v3(leg.hip.x * (1.0 - 2.0 * dead), leg.hip.y, leg.hip.z))
+        let knee = hip.lerp(foot, 0.42)
+        knee.x += leg.side * (0.35 + reared * 0.9)
+        knee.y += 1.75 * (1.0 - crushed * 0.75) - reared * 1.5
+        if dead > 0.0 {
+            let jerk = if leg.pair == 1 && leg.side > 0.0 { twitch } else { 0.0 }
+            knee = knee.lerp(v3(leg.side * (1.35 + pair * 0.08 + jerk * 0.5), 1.75 + (leg.pair % 2).to_f64() * 0.25 + jerk * 0.35, leg.hip.z * 1.9), dead)
+            foot = foot.lerp(v3(leg.side * (0.22 + jerk * 1.5), 1.5 + pair * 0.13 + jerk * 1.2, leg.hip.z * 1.2), dead)
+        }
+        stretch(mut s, leg.upper, hip, knee)
+        stretch(mut s, leg.lower, knee, foot)
+    }
+}
+
+priv fn add_beam(mut s: Scene, parent: u64, uniforms: [u64], radius: f64, side: Side, paint: str) -> u64 {
+    let shape = s.solid(tube_wall(radius, radius, 60.0, 40, 1).moved(0.0, 30.0, 0.0))
+    let look = s.paint(Paint { blend: .Add, side, uniforms: uniforms.to_vec(), fragment: """
+    uniform float uBeam;
+    varying vec3 vP;
+    varying vec3 vN;
+    varying vec2 vUv;
+    void main() {
+      float facing = abs(dot(normalize(vec3(vN.x, 0., vN.z)), normalize(vec3(cameraPosition.x - vP.x, 0., cameraPosition.z - vP.z))));
+      float a = vUv.x * 6.28318;
+      float streak = noise3(vec3(cos(a) * 5., sin(a) * 5., vP.y * .16 + uTime * 11.)) * .6 + noise3(vec3(cos(a) * 14., sin(a) * 14., vP.y * .4 + uTime * 19.)) * .4;
+      float rings = smoothstep(.80, .95, fract(vP.y * .16 + uTime * 3.4));
+      ${paint}
+      gl_FragColor.rgb *= mix(.52, 1., uDay);
+    }
+    """ })
+    s.add(parent, shape, look, Node { at: v3(FOCUS.x, DAIS_TOP, FOCUS.z), culled: false })
+}
+
+pub fn SunStrike.open(mut s: Scene, group: u64) -> SunStrike {
+    let age = s.number("uAge", 0.0)
+    let power = s.number("uPower", 0.0)
+    let burn = s.number("uBurn", 0.0)
+    let dread = s.number("uDread", 0.0)
+    let open = s.number("uOpen", 0.0)
+    let rage = s.number("uRage", 0.0)
+    let gaze = s.pair("uGaze", 0.0, 0.0)
+    let beam = s.number("uBeam", 0.0)
+    let aim = s.number("uAim", 0.0)
+    let wall_power = s.number("uWall", 0.0)
+    let own = [age, power, burn, dread, open, rage, gaze, beam, aim, wall_power]
+    let monster = add_monster(mut s, group, own)
+
+    let eye_shape = s.solid(plane(1.0, 1.0))
+    let eye_look = s.paint(Paint { blend: .Alpha, uniforms: own.to_vec(), vertex: """
+    varying vec2 vQ;
+    varying float vNarrow;
+    ${EYE_PLACE}
+    void main() {
+      vNarrow = narrowView();
+      vQ = position.xy * 22.;
+      vec3 p = eyeAt(vQ);
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+    }
+    """, fragment: """
+    uniform float uDread;
+    uniform float uOpen;
+    uniform float uRage;
+    uniform vec2 uGaze;
+    varying vec2 vQ;
+    varying float vNarrow;
+    ${FIRE}
+    void main() {
+      float r = length(vQ);
+      vec2 way = vQ / max(r, .001);
+      float lick = noise3(vec3(way * 2.8, r * 1.5 - uTime * 1.5)) * .65 + noise3(vec3(way * 7., r * 3. - uTime * 2.6)) * .35;
+      float spikes = pow(noise3(vec3(way * 5.5, uTime * .35)), 3.) * exp(-max(r - 1., 0.) * mix(1.1, .55, uRage));
+      float corona = smoothstep(.30, .95, lick * 1.15 + .42 - max(r - 1., 0.) * mix(1.5, .9, uRage)) * step(.97, r);
+      float heat = max(corona * .95, spikes * 1.7 * step(.97, r));
+      heat = max(heat, smoothstep(.07, .0, abs(r - 1.)) * .9);
+
+      float ragged = (noise2(vec2(vQ.x * 9., uTime * 1.4)) - .5) * .07 * uOpen;
+      float lid = uOpen * .60 * (1. - vQ.x * vQ.x / .74) + ragged;
+      float gap = lid - abs(vQ.y);
+      float inside = step(0., gap) * step(.02, uOpen);
+      vec2 g = vQ - uGaze;
+      float rr = length(g);
+      vec2 spoke = g / max(rr, .001);
+      float fibre = noise3(vec3(spoke * 7., rr * 4. - uTime * .9)) * .6 + noise3(vec3(spoke * 17., rr * 2.)) * .4;
+      float iris = smoothstep(.52, .47, rr);
+      float slit = step(abs(g.x) / mix(.085, .22, uRage) + pow(abs(g.y) / .44, 2.), 1.);
+      vec3 ball = vec3(.05, .004, .006) + fire(.30) * smoothstep(.07, .0, abs(noise2(vQ * 8.) - .5)) * .8;
+      ball = mix(ball, fire(.46 + fibre * .55 - rr * .25 + uRage * .3) * 1.15, iris);
+      ball *= mix(1., .25, smoothstep(.40, .52, rr) * iris);
+      ball = mix(ball, vec3(.004, 0., .004), slit);
+      ball += fire(.95) * smoothstep(.05, .0, abs(gap)) * .7;
+
+      vec3 color = fire(heat) * smoothstep(.12, .4, heat) * (.55 + uRage * .5) * mix(.62, 1., uDay);
+      color = mix(color, ball * (.62 + uRage * .7) * mix(.80, 1., uDay), inside);
+      float night = mix(.80, .985, uDay) * smoothstep(9.5, 2.6, r + noise2(vQ * .7 + uTime * .1) * 1.6) * mix(1., mix(1., .45, uDay), vNarrow);
+      float cover = max(max(step(r, 1.), smoothstep(.12, .4, heat)), night);
+      color = mix(vec3(.018, .006, .014), color, max(step(r, 1.), smoothstep(.12, .4, heat)));
+      gl_FragColor = vec4(color, cover * uDread);
+    }
+    """ })
+    let _ = s.add(group, eye_shape, eye_look, Node { culled: false, order: -1 })
+
+    let beams = [
+        add_beam(mut s, group, own, 3.5, .Back, "gl_FragColor = vec4(mix(vec3(2.0, .52, .04), vec3(3., 1.5, .4), streak), smoothstep(.0, .7, facing) * (.12 + streak * .42 + rings * .22) * uBeam);")
+        add_beam(mut s, group, own, 2.4, .Back, "gl_FragColor = vec4(vec3(1.9, 1.35, .62), smoothstep(.0, .5, facing) * (.62 + streak * .5) * uBeam);")
+        add_beam(mut s, group, own, 3.7, .Front, "gl_FragColor = vec4(vec3(2.4, .85, .12), smoothstep(.55, .85, streak + rings * .12) * pow(1. - facing, .6) * .5 * uBeam);")
+    ]
+
+    let laser_shape = s.solid(tube_wall(0.045, 0.045, 60.0, 6, 1).moved(0.0, 30.0, 0.0))
+    let laser_look = s.paint(Paint { blend: .Add, uniforms: own.to_vec(), fragment: """
+    uniform float uAim;
+    varying vec3 vP;
+    void main() { gl_FragColor = vec4(vec3(4., .35, .08), uAim * (.7 + .3 * step(.5, fract(uTime * 17.))) * step(1. - uAim, vP.y / 60. + .02)); }
+    """ })
+    let laser = s.add(group, laser_shape, laser_look, Node { at: v3(FOCUS.x, DAIS_TOP + 1.7, FOCUS.z), culled: false })
+    let wall_shape = s.solid(tube_wall(1.0, 1.0, 1.0, 64, 1).moved(0.0, 0.5, 0.0))
+    let wall_look = s.paint(Paint { blend: .Add, uniforms: own.to_vec(), fragment: """
+    uniform float uWall;
+    varying vec2 vUv;
+    ${FIRE}
+    void main() {
+      float a = vUv.x * 6.28318;
+      vec2 way = vec2(cos(a), sin(a));
+      float n = noise3(vec3(way * 9., vUv.y * 2.4 - uTime * 7.)) * .6 + noise3(vec3(way * 24., vUv.y * 5. - uTime * 11.)) * .4;
+      float heat = n * 1.35 - vUv.y * 1.05 + .30;
+      gl_FragColor = vec4(fire(heat), smoothstep(.22, .5, heat) * uWall * mix(.5, 1., uDay));
+    }
+    """ })
+    let wall = s.add(group, wall_shape, wall_look, Node { at: v3(FOCUS.x, DAIS_TOP - 0.1, FOCUS.z), culled: false })
+
+    let brood = s.debris(group, 90, """
+    uniform float uAge;
+    ${TIMES}
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float lead = s.z * .5;
+      float run = smoothstep(lead, lead + 1.15, uAge);
+      float a = -1.57 + (s.x - .5) * 2.6 * mix(.55, 1.9, run);
+      float r = mix(20. + s.y * 9., 3.4 + s.y * 4.6, run);
+      float moving = run * (1. - run) * 4.;
+      float t = max(uAge - IMPACT, 0.);
+      a += sin(uAge * (9. + s.w * 8.) + s.x * 40.) * .05 * (moving + .15);
+      r += t * (14. + s.w * 10.);
+      p = vec3(cos(a) * r, .14 + ${fixed(DAIS_TOP, 2)} * smoothstep(8.4, 7.6, r) + abs(sin(uAge * 31. + s.w * 60.)) * .07 * moving, ${fixed(FOCUS.z, 1)} + sin(a) * r);
+      p.y += t * (3. + s.y * 9.) - t * t * 7.;
+      size = vec3(.26, .17, .40) * (.6 + s.w * .8) * step(.01, run) * smoothstep(.5 + s.y * .3, .1, t);
+      spin = vec2(t * 14. * (s.y - .5), a - 1.57 + sin(uAge * 13. + s.y * 30.) * .35 * moving);
+    }
+    """, """
+    uniform float uAge;
+    ${TIMES}
+    ${FIRE}
+    void main() {
+      vec3 color = shade(mix(vec3(.05, .035, .07), vec3(.10, .08, .13), uDay), normalize(vN), vP);
+      color += vec3(2.6, .14, .04) * step(.55, vPick) * step(.8, vN.z) + fire(.8) * step(IMPACT + .01, uAge);
+      gl_FragColor = vec4(fogged(color, vP), 1.);
+    }
+    """, own)
+    let rubble = s.debris(group, 130, """
+    uniform float uAge;
+    ${TIMES}
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float lift = smoothstep(LOCK, IMPACT, uAge);
+      float t = max(uAge - IMPACT, 0.);
+      float a = s.x * 6.28318 + lift * .5;
+      float r = 2.6 + s.y * 5.4 + (8. + s.z * 13.) * (1. - exp(-t * 1.5)) / 1.5;
+      float h = lift * lift * (.4 + s.w * 3.4) * (1. - .85 * smoothstep(.2, .8, sin(a)));
+      p = vec3(cos(a) * r, max(${fixed(DAIS_TOP + 0.05, 2)}, .2 + h + t * (5. + s.w * 8.) - t * t * 8.5), ${fixed(FOCUS.z, 1)} + sin(a) * r);
+      size = vec3(.10 + s.y * .30, .10 + s.z * .22, .12 + s.w * .24) * smoothstep(0., .25, lift) * smoothstep(2.4 + s.y, 1.5 + s.y, t);
+      spin = vec2(lift * s.z * 3. + (s.y - .5) * 20. * (1. - exp(-t * 1.6)), a + lift * s.w * 4.);
+    }
+    """, """
+    uniform float uAge;
+    ${TIMES}
+    ${FIRE}
+    void main() {
+      vec3 color = shade(mix(vec3(.16, .12, .20), vec3(.40, .34, .42), uDay), normalize(vN), vP);
+      gl_FragColor = vec4(color + fire(.74) * step(.55, vPick) * step(IMPACT, uAge) * .8, 1.);
+    }
+    """, own)
+    let _ = s.decal(group, 34.0, """
+    uniform float uAge;
+    uniform float uPower;
+    varying vec2 vUv;
+    ${TIMES}
+    ${FIRE}
+    void main() {
+      vec2 q = (vUv - .5) * 34.;
+      q.y = -q.y;
+      float r = length(q);
+      float a = atan(q.y, q.x) / 6.28318 + .5;
+      float after = uAge - IMPACT;
+      float struck = step(0., after);
+      after = max(after, 0.);
+
+      float arm = smoothstep(LOCK - .15, IMPACT - .12, uAge);
+      float seen = smoothstep(LOCK - .2, LOCK, uAge) * (1. - struck);
+      float ring = smoothstep(.12, .04, abs(r - mix(9.5, 3.5, arm)));
+      float inner = smoothstep(.09, .03, abs(r - 3.5)) * step(.12, fract(a * 8. - uTime * .3));
+      float teeth = step(.5, fract(a * 36. + uTime * .25)) * step(3.6, r) * step(r, mix(9.2, 4.1, arm)) * .22;
+      float mark = (ring + inner * arm + teeth) * seen;
+
+      float turn = a + (noise2(q * .8) - .5) * .06;
+      float spoke = turn * 17.;
+      float split = smoothstep(.10 / max(r * .3, .4), 0., abs(fract(spoke) - .5)) * step(3.2, r) * step(r, 4.6 + 3.6 * hash11(floor(mod(spoke, 17.)) + 2.)) * step(r, after * 40.);
+      float melt = smoothstep(4.6, 2.6, r + noise2(q * 1.6) * 1.5) * mix(.55, 1., exp(-after * .75)) * (.55 + .5 * noise2(q * 2.4 + uTime * .5)) * struck;
+      float glow = max(split * struck * (.55 + .4 * exp(-after)), melt * step(.02, after));
+      vec3 color = mark > .01 ? vec3(3.4, .30, .07) : fire(glow);
+      gl_FragColor = vec4(color, max(min(mark, 1.), smoothstep(.12, .45, glow)) * uPower);
+    }
+    """, own)
+    let _ = s.particles(group, 260, """
+    ${EYE_PLACE}
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float head = (uAge - ${fixed(SUN_CALL - 0.12, 2)}) / .42;
+      float lag = s.x * s.x * .55;
+      float at = head - lag;
+      if (at < 0. || at > 1.) { color = vec4(0.); return; }
+      vec3 from = ${glsl(CASTER.add(v3(0.5, 2.2, -1.0)))};
+      if (cameraPosition.z < ${fixed(CASTER.z, 1)}) from = cameraPosition + (vec4(.9 - narrowView() * 1.2, -.25 - narrowView() * .5, -2.6, 0.) * viewMatrix).xyz;
+      p = mix(from, eyeAt(vec2(0.)), at * at);
+      p += (s.yzw - .5) * (.12 + lag * 2.4) * smoothstep(0., .3, at);
+      size = mix(.24, .06, lag / .55);
+      color = vec4(mix(vec3(3.2, 2.4, 1.2), vec3(2.4, .7, .1), lag * 1.8), (1. - lag * 1.6) * uPower);
+    }
+    """, own, .Add)
+    let _ = s.particles(group, 1500, """
+    ${TIMES}
+    ${FIRE}
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float a = s.x * 6.28318;
+      if (uAge < IMPACT) {
+        float life = fract(s.y + uAge * (.55 + s.w * .5));
+        float r = mix(7.5, .8, life);
+        p = vec3(cos(a + life * 1.4) * r, .45 + life * life * (2. + s.w * 7.), ${fixed(FOCUS.z, 1)} + sin(a + life * 1.4) * r);
+        size = .06;
+        color = vec4(vec3(2.6, .55, .10), life * smoothstep(LOCK - .3, LOCK + .2, uAge) * uPower * step(s.z, .35));
+        return;
+      }
+      float t = uAge - IMPACT;
+      if (s.z < .55) {
+        float life = t / (.6 + s.w * 1.5);
+        if (life > 1.) { color = vec4(0.); return; }
+        float speed = 4. + s.y * 17.;
+        float out_ = 1.8 + speed * (1. - exp(-t * 2.)) / 2.;
+        p = vec3(cos(a) * out_, max(.42, .6 + t * (3. + s.w * 12.) - t * t * 6.), ${fixed(FOCUS.z, 1)} + sin(a) * out_);
+        size = mix(.20, .05, life);
+        color = vec4(fire(1. - life * .75), (1. - life * life) * uPower);
+        return;
+      }
+      float birth = s.y * 1.6;
+      float cycle = 2.4 + s.w * 2.2;
+      float life = fract(max(t - birth, 0.) / cycle);
+      float r = sqrt(fract(s.z * 31.7)) * 5.;
+      p = vec3(cos(a) * r + sin(uTime * .9 + s.x * 30.) * .4, .4 + life * (3. + s.w * 5.), ${fixed(FOCUS.z, 1)} + sin(a) * r);
+      size = mix(.13, .05, life);
+      color = vec4(fire(.92 - life * .5), step(birth, t) * smoothstep(0., .1, life) * (1. - life) * uPower * mix(1., .45, smoothstep(2., 4.5, t)));
+    }
+    """, own, .Add)
+    let _ = s.particles(group, 260, """
+    ${TIMES}
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float t = uAge - FADE + .5 - s.y * 1.4;
+      float life = t / (1.6 + s.w * 1.8);
+      if (life < 0. || life > 1.) { color = vec4(0.); return; }
+      float a = s.x * 6.28318;
+      float r = sqrt(s.z) * 3.6;
+      p = vec3(cos(a) * r + life * 1.2, .5 + life * (3. + s.w * 3.), ${fixed(FOCUS.z, 1)} + sin(a) * r);
+      size = .25 + life * .6;
+      color = vec4(vec3(.07, .05, .08) + uLightColor * .014, (1. - life) * smoothstep(0., .12, life) * .5 * uPower);
+    }
+    """, own, .Alpha)
+    SunStrike { group, age, power, burn, dread, open, rage, gaze, beam, aim, wall_power, monster, beams, laser, wall, brood, rubble }
+}
+
+pub fn SunStrike.update(u: SunStrike, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    let struck = age >= SUN_IMPACT
+    let clock = if struck { most(SUN_IMPACT, age - SUN_FREEZE) } else { age }
+    let after = clock - SUN_IMPACT
+    let frozen = struck && after <= 0.0
+    let dread = ramp(clock, SUN_CALL + 0.1, SUN_OPEN + 0.35)
+    let calm = ramp(clock, SUN_FADE + 0.1, SUN_FADE + 1.5)
+    let locked = ramp(clock, SUN_LOCK - 0.06, SUN_LOCK + 0.04)
+    let spent = ramp(clock, SUN_FADE - 0.25, SUN_FADE + 0.3)
+    let live = if struck && !frozen { overshoot(after / 0.14) * (1.0 - spent) } else { 0.0 }
+
+    s.set(u.age, clock)
+    s.set(u.power, power)
+    s.set(u.dread, dread * (1.0 - calm) * power)
+    s.set(u.open, ramp(clock, SUN_OPEN, SUN_OPEN + 0.28) * (1.0 + locked * 0.12) * (1.0 - ramp(clock, SUN_FADE, SUN_FADE + 0.45)))
+    s.set(u.rage, if struck { 1.0 - spent * 0.8 } else { locked * 0.12 })
+    let search = -0.3 * ramp(clock, SUN_OPEN + 0.24, SUN_OPEN + 0.32) + 0.58 * ramp(clock, SUN_OPEN + 0.5, SUN_OPEN + 0.57)
+    s.set2(u.gaze, search * (1.0 - locked), -0.13 * locked)
+    s.set(u.aim, if struck { 0.0 } else { ramp(clock, SUN_LOCK, SUN_LOCK + 0.12) * power })
+    s.set(u.beam, least(1.0, live) * (0.88 + sin(age * 83.0) * 0.12) * power)
+    s.set(u.burn, if struck { 0.4 * ramp(after, 0.12, 0.7) } else { 0.0 })
+    s.set(u.wall_power, exp(-most(0.0, after - 0.15) * 3.0) * power)
+
+    u.monster.pose(mut s, clock, after)
+    s.nodes[u.monster.root].size = same(most(0.001, power))
+    let width = most(0.001, live)
+    for beam in u.beams {
+        s.nodes[beam].visible = live > 0.002
+        s.nodes[beam].size = v3(width, 1.0, width)
+    }
+    s.nodes[u.laser].visible = !struck && locked > 0.0
+    s.nodes[u.wall].visible = after > 0.0 && after < 1.5
+    let front = 3.0 + 24.0 * (1.0 - exp(-most(0.0, after) * 1.5))
+    s.nodes[u.wall].size = v3(front, 3.6 * exp(-most(0.0, after) * 1.1), front)
+    s.nodes[u.rubble].visible = clock > SUN_LOCK && after < 3.4
+    s.nodes[u.brood].visible = after < 0.8
+
+    let white = rgb(0xfff0cf)
+    let blaze = rgb(0xc8701c)
+    out.shock_at = v3(FOCUS.x, 3.6, FOCUS.z)
+    out.rift = 0.35 * dread * (1.0 - calm)
+    if !struck {
+        let beat = wrap(clock * (1.5 + clock * 0.9), 1.0)
+        let pulse = exp(-beat * 5.0) * dread * (1.0 - locked)
+        out.mood = out.mood.lerp(rgb(0x6d1a1c), dread)
+        out.light_at = v3(FOCUS.x, 8.0, FOCUS.z - 5.0)
+        out.light = rgb(0xff5a2c)
+        out.light_power = 1.2 + dread * 5.0 + pulse * 2.0 + locked * 4.0
+        out.dim = dread * (0.5 + locked * 0.42)
+        out.push = dread * 0.35 + locked * 0.9 * ramp(clock, SUN_LOCK, SUN_IMPACT)
+        out.zoom = pulse * 0.006 + ramp(clock, SUN_LOCK, SUN_IMPACT) * 0.05
+        out.shake = pulse * 0.08 + squared(ramp(clock, SUN_LOCK + 0.1, SUN_IMPACT)) * 0.2
+        out.wind = 0.15 + dread * 0.5 - locked * 0.6
+        out.pace = 1.0 - locked * 0.75
+        out.cast = ramp(clock, SUN_CALL - 0.35, SUN_CALL)
+        return
+    }
+    if frozen {
+        out.mood = blaze
+        out.light = white
+        out.light_power = 30.0
+        out.impact = 1.0
+        out.push = 1.25
+        out.zoom = 0.05
+        out.pace = 0.0
+        out.cast = 1.0
+        return
+    }
+    let hit = exp(-after * 4.0)
+    out.mood = blaze.lerp(rgb(0xa26a3c), calm)
+    out.light_at = v3(FOCUS.x, 4.2 - calm * 1.6, FOCUS.z)
+    out.light = rgb(0xff9a3a).lerp(white, 0.75 * (1.0 - spent))
+    out.light_power = 3.4 + live * (9.0 + sin(age * 47.0) * 1.5) + hit * 8.0
+    out.cast = 1.0 - ramp(clock, SUN_FADE - 0.4, SUN_FADE + 0.2)
+    out.brace = exp(-after * 2.4)
+    out.shake = most(hit * 1.25, live * 0.26)
+    out.flash = 0.34 * exp(-after * 9.0)
+    out.dim = 0.3 * (1.0 - spent)
+    out.push = 1.25 * (1.0 - ramp(after, 0.0, 0.12)) - 1.7 * ramp(after, 0.0, 0.12) * exp(-after * 1.5)
+    out.zoom = -0.07 * exp(-after * 2.4)
+    out.roll = 0.045 * exp(-after * 3.0) * cos(after * 14.0)
+    out.wind = 0.3 + 2.0 * exp(-after * 1.5)
+    out.blast = if after < 1.7 { after * 17.0 } else { -100.0 }
+    out.shock_radius = after * 1.05
+    out.shock_power = 1.1 * exp(-after * 2.8)
+    out.quake_radius = 30.0 * (1.0 - exp(-after * 1.7))
+    out.quake_power = 1.6 * exp(-after * 1.4)
+    out.pace = 0.35 + 0.65 * ramp(after, 0.15, 0.8)
+}

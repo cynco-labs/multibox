@@ -1,0 +1,50 @@
+/// Changes to the page, written as lines of tab-separated fields: what to do, the elements it
+/// applies to, a name and a value. The page carries them out in order and decides nothing.
+namespace landing
+
+pub struct Edits { pub text: str = "" }
+
+pub fn Edits.line(mut e: Edits, what: str, where: str, name: str, value: str) { e.text.push("$what\t$where\t$name\t$value\n") }
+
+/// Sets an attribute.
+pub fn Edits.set(mut e: Edits, where: str, name: str, value: str) { e.line("set", where, name, value) }
+
+pub fn Edits.drop(mut e: Edits, where: str, name: str) { e.line("drop", where, name, "") }
+
+/// Sets an attribute that carries no value, or removes it.
+pub fn Edits.mark(mut e: Edits, where: str, name: str, on: bool) { if on { e.set(where, name, "true") } else { e.drop(where, name) } }
+
+/// Replaces what is inside an element.
+pub fn Edits.fill(mut e: Edits, where: str, html: str) { e.line("fill", where, "", html) }
+
+/// Adds an element as the child at a position.
+pub fn Edits.place(mut e: Edits, where: str, at: u64, html: str) { e.line("place", where, "$at", html) }
+
+pub fn Edits.cut(mut e: Edits, where: str) { e.line("cut", where, "", "") }
+
+/// Puts an element back as new, so that its animations start again.
+pub fn Edits.renew(mut e: Edits, where: str) { e.line("renew", where, "", "") }
+
+/// Pushes a key cap down for a moment.
+pub fn Edits.press(mut e: Edits, key: str) { e.line("press", "[data-key=\"$key\"]", "", "") }
+
+/// Asks to be woken in so many milliseconds, instead of any time asked for before. 0 is never.
+pub fn Edits.wait(mut e: Edits, ms: u64) { e.line("wait", "", "", "$ms") }
+
+/// Starts a new sound, fading the one before.
+pub fn Edits.hush(mut e: Edits) { e.line("hush", "", "", "") }
+
+/// Knocks the page's words by so many pixels for so many milliseconds. A charged blow also splits their
+/// colours.
+pub fn Edits.jolt(mut e: Edits, id: SpellId) {
+    let (pixels, ms, charged): (u64, u64, bool) = match id {
+        .Meteor => (16, 900, false)
+        .Tornado => (13, 800, false)
+        .Emp => (9, 900, true)
+        .DeafeningBlast => (12, 520, true)
+        .SunStrike => (12, 640, false)
+        .ForgeSpirits => (4, 260, false)
+        _ => (6, 360, false)
+    }
+    e.line("jolt", ".lp-header, .lp-hero > *, .lp-chapter-text, .lp-evidence, .lp-codex-text, .lp-console", if charged { "charged" } else { "" }, "$pixels $ms")
+}

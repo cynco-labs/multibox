@@ -1,0 +1,656 @@
+/// The clearing: sky, ground, stones, grass and the wizard who stands in it.
+namespace landing
+
+priv const GROUND: str = """
+vec3 groundAlbedo(vec3 p) {
+  float patches = fbm(p.xz * .22);
+  vec3 grass = mix(vec3(.030, .100, .115), vec3(.075, .190, .165), smoothstep(.3, .7, patches));
+  grass = mix(grass, vec3(.15, .12, .20), smoothstep(.62, .8, fbm(p.xz * .5 + 9.)) * .7);
+  vec3 meadow = mix(vec3(.10, .27, .10), vec3(.30, .47, .13), smoothstep(.3, .7, patches));
+  meadow = mix(meadow, vec3(.50, .40, .56), smoothstep(.62, .8, fbm(p.xz * .5 + 9.)) * .55);
+  grass = mix(grass, meadow, uDay);
+  float frost = 1. - smoothstep(uFrost - 1.6, uFrost, length(p.xz - vec2(0., -12.)) + noise2(p.xz * 1.6) * 1.6);
+  return mix(grass, mix(vec3(.22, .42, .56), vec3(.62, .84, 1.), uDay) * (.7 + .5 * noise2(p.xz * 3.)), frost * step(.01, uFrost));
+}
+"""
+
+priv const INSTANCED_VERTEX: str = """
+varying vec3 vP;
+varying vec3 vL;
+varying float vSeed;
+void main() {
+  vL = position;
+  vSeed = hash31(instanceMatrix[3].xyz);
+  vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.);
+  vP = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}
+"""
+
+priv fn ground_height(x: f64, z: f64) -> f64 {
+    let lift = clamp01((hypot(x, z + 12.0) - 15.0) / 26.0)
+    let waves = sin(x * 0.17 + 1.3) * cos(z * 0.13) * 1.6 + sin(x * 0.07 - z * 0.09) * 2.4 + 1.4
+    waves * lift * if z > -12.0 { clamp01(x.abs() / 9.0) } else { 1.0 }
+}
+
+priv fn add_sky(mut s: Scene, parent: u64) {
+    let look = s.paint(Paint {
+        side: .Back
+        depth_test: false
+        depth_write: .Some(false)
+        vertex: """
+        varying vec3 vDir;
+        void main() {
+          vDir = position;
+          vec4 clip = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.);
+          gl_Position = clip.xyww;
+        }
+        """
+        fragment: """
+        varying vec3 vDir;
+        float ridge(float a, float scale, float seed) {
+          float n = 0., amp = .6;
+          for (int i = 0; i < 4; i++) {
+            n += amp * (1. - abs(noise3(vec3(sin(a), cos(a), 0.) * scale + seed) * 2. - 1.));
+            scale *= 2.1; amp *= .46;
+          }
+          return n;
+        }
+        void main() {
+          vec3 d = normalize(vDir);
+          float up = max(d.y, 0.);
+          vec3 glow = mix(vec3(.10, .065, .22), uMood, .55) * .62;
+          vec3 color = mix(glow, vec3(.022, .017, .062), smoothstep(-.02, .27, up));
+          color = mix(color, vec3(.005, .005, .015), smoothstep(.18, .75, up));
+
+          vec2 polar = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1., 1.)));
+          vec2 cell = polar * 46.;
+          vec2 id = floor(cell);
+          float pick = hash21(id);
+          vec2 offset = vec2(hash21(id + 3.1), hash21(id + 7.7)) * .7 + .15;
+          float star = step(length(fract(cell) - offset), .09 + .07 * step(.985, pick)) * step(.86, pick);
+          float twinkle = .55 + .45 * sin(uTime * (1. + pick * 3.) + pick * 90.);
+          float band = smoothstep(.35, .75, fbm3(vec3(sin(polar.x) * 2.4, polar.y * 5. + sin(polar.x) * 2.2, cos(polar.x) * 2.4) * 1.2));
+          color += band * vec3(.030, .020, .075) * smoothstep(.08, .5, up);
+          color += star * twinkle * (1. - uDay) * mix(vec3(.65, .7, 1.), vec3(1., .85, .7), hash21(id + 1.)) * smoothstep(.03, .25, up) * 1.1;
+
+          float fall = mod(uTime, 8.);
+          float omen = floor(uTime / 8.);
+          vec2 heading = normalize(vec2(-1., -.42));
+          vec2 tail = polar - vec2(hash11(omen) * 1.5 - .5, .40 + hash11(omen + 9.) * .22) - heading * fall * 1.25;
+          float behind = -dot(tail, heading);
+          float streak = step(abs(dot(tail, vec2(-heading.y, heading.x))), .0032) * step(0., behind) * smoothstep(.26, 0., behind);
+          color += streak * smoothstep(.75, .35, fall) * (1. - uDay) * vec3(1.1, 1.2, 1.7);
+
+          vec3 morning = mix(vec3(.96, .86, .86), vec3(.34, .60, 1.06), smoothstep(-.02, .26, up));
+          morning = mix(morning, vec3(.11, .29, .80), smoothstep(.16, .80, up));
+          morning = mix(morning, uMood * 1.4, .08 + uStorm * .30) * (1. - uStorm * .30);
+          color = mix(color, morning, uDay);
+          float dusk = 4. * uDay * (1. - uDay);
+          color = mix(color, mix(vec3(1.35, .42, .20), vec3(.42, .16, .48), smoothstep(0., .34, up)), dusk * .8 * smoothstep(.62, .0, up));
+
+          vec3 m = normalize(vec3(.225, .285 - uDay * .8, -1.));
+          vec3 right = normalize(cross(vec3(0., 1., 0.), m));
+          vec3 top = cross(m, right);
+          float angle = acos(clamp(dot(d, m), -1., 1.));
+          float radius = .118;
+          vec2 q = vec2(dot(d, right), dot(d, top)) / radius;
+          float disc = step(dot(q, q), 1.) * step(0., dot(d, m));
+          float craters = fbm(q * 2.3 + 4.) * .7 + noise2(q * 6. + 2.) * .3;
+          float terminator = smoothstep(1.25, -.2, length(q - vec2(-.38, .32)));
+          vec3 moon = mix(vec3(.40, .35, .62), vec3(.92, .86, 1.10), smoothstep(.34, .58, craters)) * mix(.10, 1.0, terminator);
+          color += vec3(.42, .36, .85) * exp(-angle * 7.5) * .30 * (1. - uDay);
+
+          vec3 s = normalize(vec3(.225, .295 - (1. - uDay) * .8, -1.));
+          float sunAngle = acos(clamp(dot(d, s), -1., 1.));
+          vec3 sunRight = normalize(cross(vec3(0., 1., 0.), s));
+          vec2 ray = vec2(dot(d, sunRight), dot(d, cross(s, sunRight)));
+          float beams = step(.5, fract(atan(ray.y, ray.x) / 6.28318 * 12. + uTime * .02));
+          float sunny = smoothstep(0., .3, uDay) * (1. - uStorm * .7);
+          color += vec3(1.1, .80, .42) * exp(-sunAngle * 6.) * .42 * sunny;
+          color += vec3(1.1, .85, .50) * beams * smoothstep(.34, .10, sunAngle) * .10 * sunny;
+          color = mix(color, vec3(1.75, 1.45, .92), step(sunAngle, .128) * .45 * sunny * (1. - uStorm));
+          color = mix(color, vec3(3.0, 2.5, 1.55), step(sunAngle, .096) * smoothstep(0., .2, uDay) * (1. - uStorm * .45));
+
+          vec2 sheet = d.xz / (up + .16) * 1.15 + vec2(uTime * .012 + uDay * 2.2, 0.);
+          float warp = fbm(sheet * .8 + uTime * .006);
+          float cloud = fbm(sheet * 1.3 + warp * 1.7);
+          float mask = smoothstep(.46, .74, cloud) * smoothstep(.02, .16, up) * smoothstep(1., .35, up);
+          vec3 focusDir = normalize(vec3(0., 26., -12.) - cameraPosition);
+          float hole = smoothstep(.55, .12, acos(clamp(dot(d, focusDir), -1., 1.))) * uRift;
+          color = mix(color, moon, disc);
+          float lit = exp(-angle * 3.4);
+          vec3 cloudColor = mix(vec3(.017, .014, .046), vec3(.30, .25, .62), lit * smoothstep(.85, .48, cloud));
+          cloudColor += uMood * .10 * smoothstep(.4, .0, up);
+          vec3 fluff = mix(vec3(.66, .70, .92), vec3(1.86, 1.78, 1.74), smoothstep(.86, .56, cloud));
+          fluff = mix(fluff, uMood * 1.1 + .10, uStorm * .30) * (1. - uStorm * .32);
+          cloudColor = mix(cloudColor, fluff, uDay) + vec3(.9, .30, .14) * dusk * .5;
+          color = mix(color, cloudColor, mask * (1. - hole) * mix(.9, .62, disc));
+          color += uMood * hole * (.6 + 1.3 * smoothstep(.45, .75, fbm(sheet * 3. - uTime * .3)));
+
+          float far = .035 + .125 * ridge(polar.x, 1.7, 4.);
+          float near = -.02 + .105 * ridge(polar.x, 2.6, 19.);
+          float dim = 1. - uStorm * .28;
+          vec3 farHill = mix(glow * .8, vec3(.020, .016, .055), smoothstep(-.01, .15, d.y));
+          farHill = mix(farHill, mix(vec3(.60, .70, .92), vec3(.34, .46, .78), smoothstep(-.01, .15, d.y)) * dim, uDay);
+          vec3 nearHill = mix(glow * .55, vec3(.010, .009, .028), smoothstep(-.02, .08, d.y));
+          nearHill = mix(nearHill, mix(vec3(.42, .60, .62), vec3(.16, .34, .40), smoothstep(-.02, .08, d.y)) * dim, uDay);
+          color = mix(color, farHill, step(d.y, far));
+          color = mix(color, nearHill, step(d.y, near));
+          gl_FragColor = vec4(color, 0.);
+        }
+        """
+    })
+    let shape = s.solid(sphere(10.0, 24, 16))
+    let _ = s.add(parent, shape, look, Node { culled: false, order: -10 })
+}
+
+priv fn add_terrain(mut s: Scene, parent: u64) {
+    let g = floor_plane(150.0, 150.0, 130, 130).moved(0.0, 0.0, -20.0)
+    for i in 0..g.count() {
+        let p = g.vertex(i)
+        g.place(i, v3(p.x, ground_height(p.x, p.z), p.z))
+    }
+    g.smooth()
+    let shape = s.solid(g)
+    let look = s.paint(Paint { fragment: """
+    varying vec3 vP;
+    varying vec3 vN;
+    ${GROUND}
+    void main() {
+      vec3 n = normalize(vN + vec3(noise2(vP.xz * 2.) - .5, 0., noise2(vP.zx * 2. + 5.) - .5) * .35);
+      float wave = ripple(vP.xz);
+      gl_FragColor = vec4(fogged(shade(groundAlbedo(vP), n, vP) * (1. + wave * uDay) + uGlyph * wave * .8, vP), .5);
+    }
+    """ })
+    let _ = s.mesh(parent, shape, look)
+}
+
+priv fn add_dais(mut s: Scene, parent: u64) {
+    let look = s.paint(Paint { fragment: """
+    varying vec3 vP;
+    varying vec3 vN;
+    float line(float d, float w) { return smoothstep(w, w * .35, abs(d)); }
+    float segment(vec2 p, vec2 a, vec2 b) {
+      vec2 pa = p - a, ba = b - a;
+      return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.));
+    }
+    void main() {
+      vec2 q = vP.xz - vec2(0., -12.);
+      float r = length(q);
+      float a = atan(q.y, q.x);
+      float ring = floor(r / 1.55);
+      float count = 6. + ring * 6.;
+      float along = (a / 6.28318 + .5) * count + hash11(ring) * 5.;
+      float tile = hash21(vec2(floor(along), ring));
+      float joint = min(min(fract(along), 1. - fract(along)) * r * 6.28 / count, min(mod(r, 1.55), 1.55 - mod(r, 1.55)));
+      vec3 albedo = mix(vec3(.22, .205, .32), vec3(.62, .57, .62), uDay) * (.68 + .5 * tile) * (.8 + .4 * noise2(q * 4.));
+      albedo *= mix(.38, 1., smoothstep(.02, .10, joint));
+      float frost = (1. - smoothstep(uFrost - 1.6, uFrost, r + noise2(q * 1.6) * 1.6)) * step(.01, uFrost);
+      albedo = mix(albedo, vec3(.24, .46, .62) * (.6 + .6 * noise2(q * 3.)), frost * .85);
+      vec3 color = shade(albedo, normalize(vN), vP);
+
+      float top = step(.9, vN.y);
+      float glyph = line(r - 8.1, .085) + line(r - 6.5, .085) + line(r - 2.1, .075);
+      vec2 p0 = vec2(0., -6.5), p1 = vec2(5.629, 3.25), p2 = vec2(-5.629, 3.25);
+      glyph += line(min(min(segment(q, p0, p1), segment(q, p1, p2)), segment(q, p2, p0)), .08);
+      float nodes = min(min(length(q - p0), length(q - p1)), length(q - p2));
+      glyph += line(nodes - .72, .085) + smoothstep(.34, .22, nodes);
+      float tick = floor((a / 6.28318 + .5) * 72.);
+      float tickLine = step(fract((a / 6.28318 + .5) * 72.), .34) * step(6.8, r) * step(r, 7.05 + .75 * hash11(tick));
+      glyph += tickLine * step(.3, hash11(tick + 40.));
+      float flow = .62 + .38 * sin(uTime * 1.6 - r * .9 + a * 2.);
+      float lit = clamp(glyph, 0., 1.) * top;
+      vec2 near = vP.xz - uTouch.xy;
+      float wake = 1. + uTouch.z * 2.2 * exp(-dot(near, near) * .16);
+      color = color * (1. - lit * uDay * .85) + uGlyph * lit * flow * wake * mix(5.5, 2.1, uDay);
+      float wave = ripple(vP.xz) * top;
+      color = color * (1. + wave * uDay * .8) + uGlyph * wave * mix(3., 1.2, uDay);
+      gl_FragColor = vec4(fogged(color, vP), 1.);
+    }
+    """ })
+    let disc = s.solid(cylinder(8.7, 8.7, DAIS_TOP, 48, 1))
+    let _ = s.add(parent, disc, look, Node { at: v3(FOCUS.x, DAIS_TOP / 2.0, FOCUS.z) })
+    let step = s.solid(cylinder(9.6, 9.7, 0.18, 48, 1))
+    let _ = s.add(parent, step, look, Node { at: v3(FOCUS.x, 0.09, FOCUS.z) })
+}
+
+/// Roughens a shape. Corners that share a place share a seed, so no seam opens.
+priv fn jitter(move g: Geometry, amount: f64, seed: i64) -> Geometry {
+    for i in 0..g.count() {
+        let p = g.vertex(i)
+        let random = Rng.from(std.f64.floor((p.x * 73.1 + p.y * 179.3 + p.z * 283.7) * 100.0 + 0.5).to_i64() + seed)
+        let x = p.x + (random.next() - 0.5) * amount
+        let y = p.y + (random.next() - 0.5) * amount
+        let z = p.z + (random.next() - 0.5) * amount
+        g.place(i, v3(x, y, z))
+    }
+    g
+}
+
+const MONOLITHS: u64 = 11
+const ROCKS: u64 = 70
+
+priv fn add_stones(mut s: Scene, parent: u64) -> u64 {
+    let group = s.group(parent, Node {})
+    let look = s.paint(Paint { vertex: INSTANCED_VERTEX, fragment: """
+    varying vec3 vP;
+    varying vec3 vL;
+    varying float vSeed;
+    ${FACE_NORMAL}
+    void main() {
+      vec3 albedo = mix(vec3(.215, .20, .31), vec3(.56, .52, .60), uDay) * (.7 + .55 * noise3(vP * 1.4));
+      albedo = mix(albedo, mix(vec3(.10, .20, .18), vec3(.20, .38, .14), uDay), smoothstep(.55, .75, noise3(vP * .9 + 4.)) * .7);
+      vec3 color = shade(albedo, faceNormal(vP), vP);
+      float groove = step(abs(vL.x), .045) * step(-.18, vL.y) * step(vL.y, .30);
+      float notch = step(abs(vL.x), .19) * step(abs(fract(vL.y * 6. + vSeed) - .5), .16) * step(-.1, vL.y) * step(vL.y, .26) * step(.35, hash11(floor(vL.y * 6. + vSeed) + vSeed * 20.));
+      float rune = max(groove, notch);
+      color = color * (1. - rune * uDay * .85) + uGlyph * rune * (.8 + .5 * sin(uTime * 1.4 + vSeed * 20.)) * mix(5., 2.1, uDay);
+      gl_FragColor = vec4(fogged(color, vP), 1.);
+    }
+    """ })
+    let random = Rng.from(11)
+    let places: Vec<Mat4> = []
+    for i in 0..MONOLITHS {
+        let angle = i.to_f64() / MONOLITHS.to_f64() * PI * 2.0 + 0.28
+        let height = 2.6 + random.next() * 2.4
+        let scale = if sin(angle) > 0.72 { 0.0 } else { 1.0 }
+        let turn = Quat.around(UP, PI / 2.0 - angle + (random.next() - 0.5) * 0.4)
+        places.push(Mat4.compose(
+            v3(FOCUS.x + cos(angle) * 12.2, height * 0.42, FOCUS.z + sin(angle) * 12.2),
+            turn,
+            v3(1.25 * scale, height * scale, 1.2 * scale),
+        ))
+    }
+    let monoliths = s.copies(jitter(block_of(1.0, 1.0, 0.55, 2, 4, 2), 0.16, 3), places)
+    let _ = s.add(group, monoliths, look, Node { culled: false })
+    places.clear()
+    for _ in 0..ROCKS {
+        let angle = random.next() * PI * 2.0
+        let radius = 11.0 + random.next() * 32.0
+        let x = cos(angle) * radius
+        let z = FOCUS.z + sin(angle) * radius
+        let size = if x.abs() < 6.0 && z > -3.0 { 0.0 } else {
+            let a = random.next()
+            0.15 + a * random.next() * 1.5
+        }
+        let turn = Quat.around(UP, random.next() * 6.0)
+        places.push(Mat4.compose(v3(x, ground_height(x, z) + size * 0.2, z), turn, v3(size * 1.3, size, size)))
+    }
+    let rocks = s.copies(jitter(dodecahedron(1.0), 0.3, 9), places)
+    let _ = s.add(group, rocks, look, Node { culled: false })
+    let perch = s.solid(jitter(cylinder(1.7, 2.5, 0.9, 11, 2), 0.35, 5))
+    let moss = s.paint(Paint { fragment: """
+    varying vec3 vP;
+    ${FACE_NORMAL}
+    void main() {
+      vec3 n = faceNormal(vP);
+      vec3 albedo = mix(mix(vec3(.20, .185, .29), vec3(.54, .50, .58), uDay), mix(vec3(.085, .185, .165), vec3(.24, .42, .13), uDay), smoothstep(.75, .95, n.y) * .8) * (.7 + .5 * noise3(vP * 2.));
+      gl_FragColor = vec4(fogged(shade(albedo, n, vP), vP), 1.);
+    }
+    """ })
+    let _ = s.add(group, perch, moss, Node { at: v3(CASTER.x, 0.12, CASTER.z) })
+    group
+}
+
+priv fn add_grass(mut s: Scene, parent: u64, count: u64) {
+    let blade = Geometry {
+        position: [-0.5, 0.0, 0.0, 0.5, 0.0, 0.0, -0.32, 0.55, 0.0, 0.32, 0.55, 0.0, 0.0, 1.0, 0.0]
+        index: [0, 1, 2, 1, 3, 2, 2, 3, 4]
+    }
+    let roots: Vec<f32> = []
+    let random = Rng.from(77)
+    while roots.len() < count * 4 {
+        let spread = std.f64.pow(random.next(), 0.62) * 46.0
+        let angle = random.next() * PI * 2.0
+        let x = cos(angle) * spread
+        let z = -8.0 + sin(angle) * spread
+        if hypot(x, z + 12.0) < 9.9 || hypot(x, z - CASTER.z) < 1.9 { continue }
+        for value in [x, ground_height(x, z), z, random.next()] { roots.push(value.to_f32()) }
+    }
+    let shape = s.shape(blade, [Extra { slot: SEED, size: 4, each: true, data: move roots }], count)
+    let look = s.paint(Paint { vertex: """
+    attribute vec4 seed;
+    varying vec3 vP;
+    varying float vTip;
+    varying float vSeed;
+    void main() {
+      vec3 base = seed.xyz;
+      float height = .32 + seed.w * .55 + smoothstep(.55, .8, fbm(base.xz * .3)) * .4;
+      float gust = noise2(base.xz * .16 - vec2(uTime * .9, uTime * .35));
+      vec2 lean = vec2(.7, .25) * (gust * .75 + .12 * sin(uTime * 3. + seed.w * 20.));
+      vec2 away = base.xz - uWind.xz;
+      float reach = length(away) + .001;
+      vec2 swirl = vec2(-away.y, away.x) / reach;
+      lean += (swirl - away / reach * .5) * uWind.w * exp(-reach * .045);
+      float front = reach - uBlast;
+      lean += away / reach * 1.9 * exp(-front * front * .22);
+      vec2 touch = base.xz - uTouch.xy;
+      float brush = exp(-dot(touch, touch) * .42) * uTouch.z;
+      lean += (touch / (length(touch) + .2) * 1.1 + uTouchMove) * brush;
+      vec2 rippled = base.xz - uRipple.xy;
+      float crest = length(rippled) - uRipple.z;
+      lean += rippled / (length(rippled) + .2) * 1.5 * exp(-crest * crest * .6) * uRipple.w;
+      lean += rippled / (length(rippled) + .2) * smoothstep(0., -5., crest) * uRipple.w * .55;
+      float bend = position.y * position.y;
+      vec3 side = normalize(cross(vec3(0., 1., 0.), cameraPosition - base));
+      vec3 p = base + side * position.x * (.075 + .02 * reach * .1) + vec3(0., position.y * height, 0.);
+      p.xz += lean * bend * height;
+      p.y -= dot(lean, lean) * bend * height * .22;
+      vP = p;
+      vTip = position.y;
+      vSeed = seed.w;
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+    }
+    """, fragment: """
+    varying vec3 vP;
+    varying float vTip;
+    varying float vSeed;
+    ${GROUND}
+    void main() {
+      vec3 albedo = groundAlbedo(vP) * mix(.8, 1.75, vTip * vTip);
+      vec3 color = shade(albedo, normalize(vec3(.1, 1., .1)), vP);
+      float flower = step(mix(.982, .945, uDay), vSeed) * step(.72, vTip);
+      vec3 bloom = mix(mix(vec3(.65, .5, 1.1), vec3(1.05, .95, 1.15), uDay), mix(vec3(.3, .95, 1.1), vec3(1.25, .62, .16), uDay), step(mix(.991, .972, uDay), vSeed));
+      color *= 1. + ripple(vP.xz) * vTip * mix(1.6, .9, uDay);
+      color = mix(color, bloom * mix(1., 1. - uStorm * .4, uDay), flower);
+      gl_FragColor = vec4(fogged(color, vP), .5);
+    }
+    """ })
+    let _ = s.add(parent, shape, look, Node { culled: false })
+}
+
+const NECK: f64 = 1.2
+const SKIN: u32 = 0xde8d5d
+const INK: u32 = 0x100d1b
+
+@derive(Copy)
+priv struct Lock { way: V3, length: f64, width: f64, droop: f64 }
+
+priv fn lock(x: f64, y: f64, z: f64, length: f64, width: f64, droop: f64) -> Lock { Lock { way: v3(x, y, z), length, width, droop } }
+
+priv fn hair_locks() -> Vec<Lock> {
+    let locks: Vec<Lock> = [
+        lock(0.08, 1.0, -0.05, 0.72, 0.4, 0.0)
+        lock(0.0, 0.45, 0.8, 0.7, 0.46, 0.42)
+        lock(0.0, -0.35, 0.7, 0.66, 0.4, 0.2)
+        lock(0.0, 0.5, -0.8, 0.66, 0.36, 0.2)
+    ]
+    for side in [-1.0f64, 1.0] {
+        locks.push(lock(side * 0.55, 0.9, 0.0, 0.78, 0.4, 0.06))
+        locks.push(lock(side, 0.52, 0.05, 0.98, 0.42, 0.24))
+        locks.push(lock(side, 0.2, 0.12, 1.2, 0.4, 0.36))
+        locks.push(lock(side * 0.9, -0.12, 0.3, 0.86, 0.36, 0.24))
+        locks.push(lock(side * 0.55, 0.3, 0.75, 0.72, 0.44, 0.4))
+        locks.push(lock(side * 0.42, -0.4, 0.6, 0.7, 0.38, 0.18))
+        locks.push(lock(side * 0.5, 0.5, -0.72, 0.66, 0.32, 0.22))
+        locks.push(lock(side * 0.66, -0.3, -0.5, 0.7, 0.12, 0.3))
+    }
+    locks
+}
+
+priv fn lock_shape(l: Lock) -> Geometry {
+    let g = cone(l.width, l.length, 6, 4).moved(0.0, l.length / 2.0, 0.0).turned(Quat.between(UP, l.way.unit()))
+    for i in 0..g.count() {
+        let p = g.vertex(i)
+        let reach = p.length() / l.length
+        g.place(i, v3(p.x, p.y - l.droop * reach * reach, p.z))
+    }
+    g
+}
+
+priv fn turn_z(angle: f64) -> Quat { Quat.around(v3(0.0, 0.0, 1.0), angle) }
+
+/// A flat colour that can change by day. `skin` keeps faces and hands bright in sunlight.
+priv fn plain(mut s: Scene, night: u32, day: u32, glow: f64) -> u64 {
+    let uniforms = [s.vector("uColor", rgb(night)), s.vector("uDayColor", rgb(day)), s.number("uGlow", glow), s.number("uSkin", if day == SKIN { 0.5 } else { 0.0 })]
+    s.paint(Paint { uniforms: uniforms.to_vec(), fragment: """
+    varying vec3 vP;
+    varying vec3 vN;
+    uniform vec3 uColor;
+    uniform vec3 uDayColor;
+    uniform float uGlow;
+    uniform float uSkin;
+    void main() {
+      vec3 paint = mix(uColor, uDayColor, smoothstep(.35, .65, uDay));
+      if (uGhost > .5 && uGlow < .5 && hash21(floor(gl_FragCoord.xy)) > .5) discard;
+      gl_FragColor = vec4(mix(shade(paint, normalize(vN), vP), paint * 1.6, max(uGlow, uSkin * uDay)), 1.);
+    }
+    """ })
+}
+
+priv fn add_hair(mut s: Scene, parent: u64) -> u64 {
+    let hair = s.group(parent, Node { at: v3(0.0, 1.58 - NECK, -0.04) })
+    let look = s.paint(Paint { fragment: """
+    varying vec3 vP;
+    ${FACE_NORMAL}
+    void main() {
+      if (uGhost > .5 && hash21(floor(gl_FragCoord.xy)) > .5) discard;
+      vec3 n = faceNormal(vP);
+      vec3 lock = mix(vec3(.74, .68, .84), vec3(1., .95, .87), step(-.12, n.y + n.x * .3));
+      gl_FragColor = vec4(shade(lock, n, vP) * 1.34, 1.);
+    }
+    """ })
+    let cap = s.solid(icosahedron(0.5, 1))
+    let _ = s.add(hair, cap, look, Node { at: v3(0.0, 0.06, 0.06), size: v3(1.14, 0.84, 0.98) })
+    for l in hair_locks() {
+        let shape = s.solid(lock_shape(l))
+        let _ = s.mesh(hair, shape, look)
+    }
+    let skin = plain(mut s, SKIN, SKIN, 0.0)
+    let ink = plain(mut s, INK, INK, 0.0)
+    let ear = s.solid(cone(0.1, 0.36, 4, 1).moved(0.0, 0.18, 0.0))
+    let brow = s.solid(block(0.2, 0.05, 0.05))
+    for side in [-1.0f64, 1.0] {
+        let _ = s.add(hair, ear, skin, Node { at: v3(side * 0.32, -0.14, -0.1), turn: turn_z(side * -1.25) })
+        let _ = s.add(hair, brow, ink, Node { at: v3(side * 0.16, 0.0, -0.49), turn: turn_z(side * 0.3) })
+    }
+    let smirk = s.solid(block(0.16, 0.035, 0.05))
+    let _ = s.add(hair, smirk, ink, Node { at: v3(0.05, -0.3, -0.46), turn: turn_z(-0.15) })
+    hair
+}
+
+@derive(Copy, Eq)
+priv enum Cloth { Cloak, Hood, Sleeve }
+
+priv fn cloth(mut s: Scene, part: Cloth) -> u64 {
+    let shape = match part {
+        .Cloak => """
+            float drop = 1. - clamp(p.y / 1.42, 0., 1.);
+            p.xz *= 1. + .11 * sin(a * 7. + 1.) * drop;
+            float flap = drop * drop * (.5 + uWind.w * .5);
+            p.x += flap * (.30 * sin(uTime * 2.3 + p.y * 3.4) + .24);
+            p.z += flap * (.22 * sin(uTime * 1.9 + p.y * 2.6 + a) + .18);
+            """
+        .Hood => """
+            float down = smoothstep(.35, .62, uDay);
+            p.y *= mix(1., .20, down);
+            p.xz *= mix(1., 1.16, down);
+            float k = clamp((p.y - .42) / .85, 0., 1.) * (1. - down);
+            p.x -= k * k * .62 + .05 * sin(uTime * 2.1) * k;
+            p.y -= k * k * k * .42;
+            p.z += k * k * .22;
+            """
+        .Sleeve => ""
+    }
+    let hem = match part { .Cloak => ".085", .Hood => ".07", .Sleeve => "-.24" }
+    s.paint(Paint {
+        vertex: """
+            varying vec3 vP;
+            varying vec3 vL;
+            varying vec3 vN;
+            void main() {
+              vec3 p = position;
+              float a = atan(p.x, p.z);
+              $shape
+              vL = position;
+              vec4 world = modelMatrix * vec4(p, 1.);
+              vP = world.xyz;
+              vN = normalize(mat3(modelMatrix) * normal);
+              gl_Position = projectionMatrix * viewMatrix * world;
+            }
+            """
+        fragment: """
+            varying vec3 vP;
+            varying vec3 vL;
+            varying vec3 vN;
+            void main() {
+              vec3 view = normalize(cameraPosition - vP);
+              vec3 n = normalize(vN);
+              if (dot(n, view) < 0.) n = -n;
+              float a = atan(vL.x, vL.z);
+              float fold = smoothstep(-.9, 1.1, sin(a * 7. + 1. + vL.y * .8) + sin(a * 3. - vL.y * 2.) * .6);
+              vec3 albedo = mix(mix(vec3(.13, .07, .25), vec3(.26, .15, .45), fold), mix(vec3(.17, .035, .125), vec3(.42, .11, .32), fold), uDay);
+              albedo = mix(albedo, vec3(.72, .56, .98), step(vL.y, $hem));
+              vec3 color = shade(albedo, n, vP);
+              float rim = smoothstep(.52, .86, 1. - max(dot(n, view), 0.));
+              color += rim * (mix(vec3(.30, .23, .56), vec3(.34, .20, .34), uDay) + uLightColor * .12);
+              float ghost = uGhost;
+              if (ghost > .01) {
+                float shimmer = step(.5 + .3 * sin(vP.y * 9. - uTime * 5.), hash21(floor(gl_FragCoord.xy)) );
+                if (shimmer * ghost > .42) discard;
+                color = mix(color, vec3(.12, .55, .72) + rim * vec3(.5, 1.6, 2.), ghost * .8);
+              }
+              gl_FragColor = vec4(color, 1.);
+            }
+            """
+    })
+}
+
+/// The wizard's moving parts.
+@derive(Copy)
+pub struct Wizard { group: u64, arms: [u64; 2], laptop: u64, lid: u64, head: u64, eyes: u64, hair: u64 }
+
+priv fn profile(radii: [f64], width: f64, height: f64) -> Vec<V2> {
+    let points: Vec<V2> = []
+    for i in 0..radii.len() { points.push(v2(radii[i] * width, i.to_f64() / 9.0 * height)) }
+    points
+}
+
+priv fn add_wizard(mut s: Scene, parent: u64) -> Wizard {
+    let group = s.group(parent, Node { at: CASTER })
+    let cloak = s.solid(lathe(profile([0.98, 0.93, 0.8, 0.68, 0.58, 0.5, 0.44, 0.4, 0.34, 0.2], 0.86, 1.42), 28))
+    let cloak_look = cloth(mut s, .Cloak)
+    let _ = s.mesh(group, cloak, cloak_look)
+
+    let head = s.group(group, Node { at: v3(0.0, NECK, 0.0) })
+    let hood = s.solid(lathe(profile([0.5, 0.52, 0.49, 0.44, 0.37, 0.29, 0.21, 0.13, 0.05, 0.001], 1.0, 1.22), 20))
+    let hood_look = cloth(mut s, .Hood)
+    let _ = s.add(head, hood, hood_look, Node { at: v3(0.0, 1.16 - NECK, 0.0) })
+    let face = s.solid(sphere(0.4, 12, 10))
+    let face_look = plain(mut s, 0x07050d, SKIN, 0.0)
+    let _ = s.add(head, face, face_look, Node { at: v3(0.0, 1.46 - NECK, -0.16), size: v3(0.92, 0.82, 1.0) })
+    let eyes = s.group(head, Node { at: v3(0.0, 1.47 - NECK, 0.0) })
+    let eye = s.solid(block(0.105, 0.15, 0.05))
+    let eye_look = plain(mut s, 0xdffbff, 0xdffbff, 1.0)
+    for x in [-0.15f64, 0.15] { let _ = s.add(eyes, eye, eye_look, Node { at: v3(x, 0.0, -0.545) }) }
+
+    let sleeve = s.solid(tube_wall(0.1, 0.23, 0.66, 10, 1))
+    let sleeve_look = cloth(mut s, .Sleeve)
+    let glove = s.solid(block(0.15, 0.17, 0.15))
+    let glove_look = plain(mut s, 0xe8e6ef, SKIN, 0.0)
+    let arms: [u64; 2] = [0, 0]
+    for i in 0..2 {
+        let arm = s.group(group, Node { at: v3(if i == 0 { -0.36 } else { 0.36 }, 1.18, -0.1) })
+        let _ = s.add(arm, sleeve, sleeve_look, Node { at: v3(0.0, -0.3, 0.0) })
+        let _ = s.add(arm, glove, glove_look, Node { at: v3(0.0, -0.68, 0.0) })
+        arms[i] = arm
+    }
+
+    let laptop = s.group(group, Node { at: v3(0.0, 0.92, -0.78) })
+    let base = s.solid(block(0.92, 0.05, 0.58))
+    let base_look = plain(mut s, 0xcfc8d6, 0xcfc8d6, 0.0)
+    let _ = s.mesh(laptop, base, base_look)
+    let lid = s.group(laptop, Node { at: v3(0.0, 0.03, -0.29) })
+    let shell = s.solid(block(0.92, 0.6, 0.045))
+    let shell_look = s.paint(Paint { fragment: """
+    varying vec3 vP;
+    varying vec3 vN;
+    varying vec2 vUv;
+    void main() {
+      vec3 color = shade(mix(vec3(.72, .69, .76), vec3(.075, .068, .10), uDay), normalize(vN), vP);
+      if (vN.z < -.2 || vN.y > .4) {
+        vec2 g = floor(vUv * vec2(18., 12.));
+        float x = g.x - 5., y = g.y - 3.;
+        float chevron = step(0., x) * step(x, 3.) * step(0., y) * step(y, 6.) * step(abs(abs(y - 3.) + x - 3.), .6);
+        float cursor = step(9., g.x) * step(g.x, 12.) * step(3., g.y) * step(g.y, 3.);
+        color = mix(color, mix(vec3(.03, .025, .06), vec3(1.6), uDay), max(chevron, cursor) * step(abs(vN.x), .5));
+      }
+      if (vN.z > .2) color = vec3(.55, .75, 1.15) * (.7 + .3 * step(.5, fract(vUv.y * 9.)));
+      gl_FragColor = vec4(color, 1.);
+    }
+    """ })
+    let _ = s.add(lid, shell, shell_look, Node { at: v3(0.0, 0.3, 0.0) })
+    let hair = add_hair(mut s, head)
+    Wizard { group, arms, laptop, lid, head, eyes, hair }
+}
+
+pub fn Wizard.pose(w: Wizard, mut s: Scene, time: f64, out: Output, lid_open: f64, gaze: V2) {
+    let cast = out.cast
+    let thrust = out.thrust
+    let calm = (1.0 - cast) * (1.0 - thrust)
+    s.nodes[w.group].at.y = CASTER.y + sin(time * 1.6) * 0.03 + cast * 0.42
+    s.nodes[w.group].turn = Quat.xyz(cast * 0.1 - thrust * 0.2, 0.0, 0.0)
+    s.nodes[w.group].size = v3(1.0 + out.brace * 0.12, 1.0 - out.brace * 0.16, 1.0 + out.brace * 0.12)
+    for i in 0..2 {
+        let side = if i == 0 { -1.0 } else { 1.0 }
+        let k = i.to_f64()
+        let typing = calm * lid_open * sin(time * 13.0 + k * 2.4) * 0.07
+        s.nodes[w.arms[i]].turn = Quat.xyz(
+            1.02 * calm + 0.35 * cast + 1.62 * thrust + typing,
+            0.0,
+            side * (0.12 * calm + 2.25 * cast + 0.2 * thrust + sin(time * 5.0 + k) * 0.05 * cast),
+        )
+    }
+    s.nodes[w.lid].turn = Quat.xyz(1.5 * (1.0 - lid_open) - 0.22 * lid_open, 0.0, 0.0)
+    s.nodes[w.laptop].at.y = 0.92 + sin(time * 1.9) * 0.025
+    s.nodes[w.head].turn = Quat.yxz(gaze.y * (1.0 - cast * 0.7), gaze.x * (1.0 - cast * 0.7), 0.0)
+    s.nodes[w.eyes].size.y = if sin(time * 0.9) > 0.985 { 0.1 } else { 1.0 }
+    let day = s.shared.day
+    s.nodes[w.hair].visible = day > 0.48
+    s.nodes[w.hair].size = same(most(0.001, overshoot((day - 0.48) / 0.4)))
+    s.nodes[w.hair].turn = turn_z(sin(time * 1.7) * 0.02)
+}
+
+priv fn add_atmosphere(mut s: Scene, parent: u64) {
+    let uniforms = [s.number("uAge", 1.0), s.number("uPower", 1.0)]
+    let _ = s.particles(parent, 260, """
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float t = uTime * (.05 + s.w * .08);
+      p = vec3((s.x - .5) * 44. + sin(t * 7. + s.y * 30.) * 1.4, .4 + fract(s.y + t * .6) * 7., -24. + s.z * 34. + cos(t * 5. + s.x * 20.));
+      size = .055;
+      float blink = smoothstep(.35, 1., sin(uTime * (1. + s.w) + s.x * 60.));
+      vec3 petal = mix(vec3(1.5, 1.35, 1.0), vec3(1.6, .95, 1.25), step(.6, s.w));
+      color = vec4(mix(mix(vec3(.45, .35, 1.), uMood * 2. + .2, s.w) * 1.5, petal, uDay), mix(blink * .85, .8, uDay));
+    }
+    """, uniforms, .Add)
+    let mist = s.paint(Paint { blend: .Alpha, fragment: """
+    varying vec3 vP;
+    varying vec2 vUv;
+    void main() {
+      float n = fbm(vec2(vP.x * .10 + uTime * .05, vP.y * .32 - uTime * .02 + vP.z));
+      float edge = smoothstep(0., .25, vUv.x) * smoothstep(1., .75, vUv.x) * smoothstep(1., .15, vUv.y);
+      vec3 color = mix(vec3(.060, .045, .145), uMood * .6, .5) + uLightColor * .008;
+      color = mix(color, mix(vec3(.92, .94, 1.08), uMood * 1.2, uStorm * .35) * (1. - uStorm * .22), uDay);
+      gl_FragColor = vec4(color, smoothstep(.34, .85, n) * edge * mix(.8, .5, uDay));
+    }
+    """ })
+    for place in [v2(-25.0, 7.0), v2(-34.0, 11.0), v2(-19.5, 3.2)] {
+        let sheet = s.solid(plane(90.0, place.y))
+        let _ = s.add(parent, sheet, mist, Node { at: v3(0.0, place.y * 0.42, place.x) })
+    }
+}
+
+/// Builds the clearing below `parent`.
+pub fn add_world(mut s: Scene, parent: u64, grass: u64) -> Wizard {
+    add_sky(mut s, parent)
+    add_terrain(mut s, parent)
+    add_dais(mut s, parent)
+    let stones = add_stones(mut s, parent)
+    add_grass(mut s, parent, grass)
+    let wizard = add_wizard(mut s, parent)
+    s.cast_shadows(stones)
+    s.cast_shadows(wizard.group)
+    add_atmosphere(mut s, parent)
+    wizard
+}

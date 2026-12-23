@@ -1,0 +1,364 @@
+/// SVG paths, turned into the outlines and the solid shapes they describe. Points fall where
+/// three.js's SVGLoader and ShapePath put them (MIT, copyright three.js authors).
+namespace landing
+
+@derive(Copy)
+priv struct Arc { centre: V2, rx: f64, ry: f64, from: f64, sweep: f64, tilt: f64 }
+
+@derive(Copy)
+priv enum Curve { Line(V2, V2), Quadratic(V2, V2, V2), Cubic(V2, V2, V2, V2), Round(Arc) }
+
+pub struct Outline { curves: Vec<Curve> = [], closed: bool = false, pen: V2 }
+
+@inline
+priv fn V2.sub(a: V2, b: V2) -> V2 { v2(a.x - b.x, a.y - b.y) }
+
+@inline
+pub fn V2.is(a: V2, b: V2) -> bool { a.x == b.x && a.y == b.y }
+
+priv fn quadratic(t: f64, a: f64, b: f64, c: f64) -> f64 {
+    let k = 1.0 - t
+    k * k * a + 2.0 * k * t * b + t * t * c
+}
+
+priv fn cubic(t: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    let k = 1.0 - t
+    k * k * k * a + 3.0 * k * k * t * b + 3.0 * k * t * t * c + t * t * t * d
+}
+
+priv fn Curve.at(c: Curve, t: f64) -> V2 {
+    match c {
+        .Line(a, b) => if t == 1.0 { b } else { v2((b.x - a.x) * t + a.x, (b.y - a.y) * t + a.y) }
+        .Quadratic(a, b, d) => v2(quadratic(t, a.x, b.x, d.x), quadratic(t, a.y, b.y, d.y))
+        .Cubic(a, b, d, e) => v2(cubic(t, a.x, b.x, d.x, e.x), cubic(t, a.y, b.y, d.y, e.y))
+        .Round(r) => {
+            let angle = r.from + t * r.sweep
+            let x = r.rx * cos(angle)
+            let y = r.ry * sin(angle)
+            v2(x * cos(r.tilt) - y * sin(r.tilt) + r.centre.x, x * sin(r.tilt) + y * cos(r.tilt) + r.centre.y)
+        }
+    }
+}
+
+priv fn Outline.line_to(mut o: Outline, to: V2) {
+    o.curves.push(.Line(o.pen, to))
+    o.pen = to
+}
+
+priv fn Outline.bend_to(mut o: Outline, a: V2, b: V2, to: V2) {
+    o.curves.push(.Cubic(o.pen, a, b, to))
+    o.pen = to
+}
+
+priv fn Outline.arc_to(mut o: Outline, arc: Arc) {
+    let curve: Curve = .Round(arc)
+    let first = curve.at(0.0)
+    if o.curves.len() > 0 && !first.is(o.pen) { o.line_to(first) }
+    o.curves.push(curve)
+    o.pen = curve.at(1.0)
+}
+
+/// The outline as points. Each curve is cut into `pieces`, and each arc into twice as many.
+/// `shut` ends it where it began when the path says so.
+pub fn Outline.points(o: Outline, pieces: u64, shut: bool) -> Vec<V2> {
+    let points: Vec<V2> = []
+    for c in o.curves {
+        let steps = match c { .Line(_, _) => 1, .Round(_) => pieces * 2, _ => pieces }
+        for i in 0..steps + 1 {
+            let p = c.at(i.to_f64() / steps.to_f64())
+            if points.len() > 0 && points[points.len() - 1].is(p) { continue }
+            points.push(p)
+        }
+    }
+    if shut && o.closed && points.len() > 1 && !points[points.len() - 1].is(points[0]) { points.push(points[0]) }
+    points
+}
+
+/// Reads the numbers and letters of a path one at a time.
+priv struct Reader { text: str, at: u64 = 0 }
+
+priv fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
+
+priv fn Reader.skip(mut r: Reader) {
+    while r.at < r.text.len() {
+        let b = r.text.byte(r.at)
+        if b != 32 && b != 44 && b != 10 && b != 9 && b != 13 { return }
+        r.at += 1
+    }
+}
+
+priv fn Reader.has_number(mut r: Reader) -> bool {
+    r.skip()
+    if r.at >= r.text.len() { return false }
+    let b = r.text.byte(r.at)
+    is_digit(b) || b == 45 || b == 43 || b == 46
+}
+
+priv fn Reader.command(mut r: Reader) -> u8 {
+    r.skip()
+    if r.at >= r.text.len() { return 0 }
+    r.at += 1
+    r.text.byte(r.at - 1)
+}
+
+/// The logos carry at most 15 digits a number, so the whole and the power of ten are both exact.
+priv fn Reader.number(mut r: Reader) -> f64 {
+    r.skip()
+    let below = r.text.byte(r.at) == 45
+    if below || r.text.byte(r.at) == 43 { r.at += 1 }
+    let whole: u64 = 0
+    let tens: f64 = 1.0
+    let pointed = false
+    while r.at < r.text.len() {
+        let b = r.text.byte(r.at)
+        if b == 46 && !pointed {
+            pointed = true
+        } else if is_digit(b) {
+            whole = whole * 10 + (b - 48).to_u64()
+            if pointed { tens *= 10.0 }
+        } else {
+            break
+        }
+        r.at += 1
+    }
+    let size = whole.to_f64() / tens
+    if below { -size } else { size }
+}
+
+/// An arc's flags may stand against the number after them.
+priv fn Reader.on(mut r: Reader) -> bool {
+    r.skip()
+    r.at += 1
+    r.text.byte(r.at - 1) == 49
+}
+
+priv fn Reader.point(mut r: Reader, from: V2) -> V2 {
+    let x = r.number()
+    let y = r.number()
+    v2(from.x + x, from.y + y)
+}
+
+priv fn angle_between(a: V2, b: V2) -> f64 {
+    let along = (a.x * b.x + a.y * b.y) / (std.f64.sqrt(a.x * a.x + a.y * a.y) * std.f64.sqrt(b.x * b.x + b.y * b.y))
+    let angle = std.f64.acos(most(-1.0, least(1.0, along)))
+    if a.x * b.y - a.y * b.x < 0.0 { -angle } else { angle }
+}
+
+/// An SVG arc by its centre. The page's arcs all have a size.
+priv fn Reader.arc(mut r: Reader, from: V2, base: V2) -> (Arc, V2) {
+    let rx = r.number().abs()
+    let ry = r.number().abs()
+    let tilt = r.number() * PI / 180.0
+    let large = r.on()
+    let sweeps = r.on()
+    let to = r.point(base)
+    let dx = (from.x - to.x) / 2.0
+    let dy = (from.y - to.y) / 2.0
+    let x = cos(tilt) * dx + sin(tilt) * dy
+    let y = -sin(tilt) * dx + cos(tilt) * dy
+    let reach = x * x / (rx * rx) + y * y / (ry * ry)
+    if reach > 1.0 {
+        rx *= std.f64.sqrt(reach)
+        ry *= std.f64.sqrt(reach)
+    }
+    let spread = rx * rx * y * y + ry * ry * x * x
+    let q = std.f64.sqrt(most(0.0, (rx * rx * ry * ry - spread) / spread))
+    if large == sweeps { q = -q }
+    let cx = q * rx * y / ry
+    let cy = -q * ry * x / rx
+    let centre = v2(cos(tilt) * cx - sin(tilt) * cy + (from.x + to.x) / 2.0, sin(tilt) * cx + cos(tilt) * cy + (from.y + to.y) / 2.0)
+    let start = v2((x - cx) / rx, (y - cy) / ry)
+    let first = angle_between(v2(1.0, 0.0), start)
+    let sweep = angle_between(start, v2((-x - cx) / rx, (-y - cy) / ry))
+    if sweep < 0.0 { sweep += PI * 2.0 }
+    if !sweeps { sweep -= PI * 2.0 }
+    (Arc { centre, rx, ry, from: first, sweep, tilt }, to)
+}
+
+/// The outlines of a path's `d` text.
+pub fn read_path(move d: str) -> Vec<Outline> {
+    let r = Reader { text: move d }
+    let done: Vec<Outline> = []
+    let now = Outline { pen: V2 {} }
+    let at = V2 {}
+    let first = V2 {}
+    let handle = V2 {}
+    let shut = false
+    let command: u8 = 0
+    while true {
+        if !r.has_number() || command == 0 {
+            command = r.command()
+            if command == 0 { break }
+        }
+        let relative = command >= 97
+        let base = if relative { at } else { V2 {} }
+        let kind = if relative { command - 32 } else { command }
+        if kind == 90 {
+            now.closed = true
+            at = first
+            shut = true
+            command = 0
+            continue
+        }
+        if kind == 77 {
+            at = r.point(base)
+            first = at
+            handle = at
+            if now.curves.len() > 0 { done.push(std.mem.replace(mut now, Outline { pen: at })) }
+            now.pen = at
+            shut = false
+            command = if relative { 108 } else { 76 }
+            continue
+        }
+        if shut {
+            done.push(std.mem.replace(mut now, Outline { pen: first }))
+            shut = false
+        }
+        match kind {
+            72 => {
+                at.x = base.x + r.number()
+                handle = at
+                now.line_to(at)
+            }
+            86 => {
+                at.y = base.y + r.number()
+                handle = at
+                now.line_to(at)
+            }
+            67 | 83 => {
+                let a = if kind == 67 { r.point(base) } else { v2(at.x - (handle.x - at.x), at.y - (handle.y - at.y)) }
+                handle = r.point(base)
+                at = r.point(base)
+                now.bend_to(a, handle, at)
+            }
+            81 | 84 => {
+                handle = if kind == 81 { r.point(base) } else { v2(at.x - (handle.x - at.x), at.y - (handle.y - at.y)) }
+                let to = r.point(base)
+                now.curves.push(.Quadratic(now.pen, handle, to))
+                now.pen = to
+                at = to
+            }
+            65 => {
+                let (arc, to) = r.arc(at, base)
+                now.arc_to(arc)
+                at = to
+                handle = to
+            }
+            _ => {
+                at = r.point(base)
+                handle = at
+                now.line_to(at)
+            }
+        }
+    }
+    if now.curves.len() > 0 { done.push(move now) }
+    done
+}
+
+pub fn area_of(points: [V2]) -> f64 {
+    let sum: f64 = 0.0
+    let p = points[points.len() - 1]
+    for q in points {
+        sum += p.x * q.y - q.x * p.y
+        p = q
+    }
+    sum * 0.5
+}
+
+priv fn is_inside(p: V2, ring: [V2]) -> bool {
+    let inside = false
+    let b = ring[ring.len() - 1]
+    for a in ring {
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { inside = !inside }
+        b = a
+    }
+    inside
+}
+
+/// Some point strictly inside a ring that doesn't cross itself.
+priv fn inner_point(ring: [V2], low: V2, high: V2) -> V2 {
+    let p = v2((low.x + high.x) * 0.5, (low.y + high.y) * 0.5)
+    if is_inside(p, ring) { return p }
+    let left = std.f64.INFINITY
+    let next = std.f64.INFINITY
+    for i in 0..ring.len() {
+        let a = ring[i]
+        let b = ring[(i + 1) % ring.len()]
+        if (a.y > p.y) == (b.y > p.y) { continue }
+        let x = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)
+        if x < left {
+            next = left
+            left = x
+        } else if x < next {
+            next = x
+        }
+    }
+    if next < std.f64.INFINITY { v2((left + next) / 2.0, p.y) } else { p }
+}
+
+/// A filled area: its rim, and the rims of the holes in it.
+pub struct Shape2 { pub rim: Vec<V2>, pub holes: Vec<Vec<V2>> = [] }
+
+priv struct Ring {
+    outline: u64
+    points: Vec<V2>
+    low: V2
+    high: V2
+    inner: V2
+    area: f64
+    winding: i64
+    within: u64 = NOTHING
+    dropped: bool = false
+    hole: bool = false
+    shape: u64 = NOTHING
+}
+
+priv fn fills(winding: i64, evenodd: bool) -> bool { if evenodd { winding % 2 != 0 } else { winding != 0 } }
+
+/// Sorts a path's outlines into areas and holes by its fill rule.
+pub fn shapes_of(outlines: [Outline], evenodd: bool, pieces: u64) -> Vec<Shape2> {
+    let rings: Vec<Ring> = []
+    for i in 0..outlines.len() {
+        let points = outlines[i].points(12, true)
+        if points.len() < 3 { continue }
+        let area = area_of(points)
+        if area == 0.0 { continue }
+        let low = points[0]
+        let high = points[0]
+        for p in points {
+            low = v2(least(low.x, p.x), least(low.y, p.y))
+            high = v2(most(high.x, p.x), most(high.y, p.y))
+        }
+        let inner = inner_point(points, low, high)
+        rings.push(Ring { outline: i, points: move points, low, high, inner, area: area.abs(), winding: if area < 0.0 { -1 } else { 1 } })
+    }
+    std.slice.sort_by(mut rings) { a, b => b.area.cmp(a.area) }
+    for i in 0..rings.len() {
+        let around: i64 = 0
+        let j = i
+        while j > 0 {
+            j -= 1
+            let covers = rings[j].low.x <= rings[i].low.x && rings[i].high.x <= rings[j].high.x && rings[j].low.y <= rings[i].low.y && rings[i].high.y <= rings[j].high.y
+            if !covers || !is_inside(rings[i].inner, rings[j].points) { continue }
+            rings[i].within = if rings[j].dropped { rings[j].within } else { j }
+            around = rings[j].winding
+            rings[i].winding += around
+            break
+        }
+        rings[i].dropped = fills(rings[i].winding, evenodd) == fills(around, evenodd)
+        if rings[i].dropped { continue }
+        let within = rings[i].within
+        rings[i].hole = within != NOTHING && !rings[within].hole
+    }
+    let shapes: Vec<Shape2> = []
+    for i in 0..rings.len() {
+        if rings[i].dropped || rings[i].hole { continue }
+        rings[i].shape = shapes.len()
+        shapes.push(Shape2 { rim: outlines[rings[i].outline].points(pieces, false) })
+    }
+    for ring in rings {
+        if ring.dropped || !ring.hole { continue }
+        shapes[rings[ring.within].shape].holes.push(outlines[ring.outline].points(pieces, false))
+    }
+    shapes
+}

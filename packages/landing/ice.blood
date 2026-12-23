@@ -1,0 +1,197 @@
+/// Ice shared by the two cold spells, and Cold Snap itself.
+namespace landing
+
+priv const ICE_VERTEX: str = """
+varying vec3 vP;
+varying float vHeight;
+varying float vSeed;
+void main() {
+  vHeight = position.y;
+  vSeed = hash21(instanceMatrix[3].xz);
+  vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.);
+  vP = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}
+"""
+
+@derive(Copy)
+pub struct Shard { pub x: f64, pub z: f64, pub height: f64, pub width: f64, pub lean_x: f64, pub lean_z: f64, pub delay: f64 }
+
+pub struct Crystals { shape: u64, shards: Vec<Shard>, rise: f64 }
+
+/// Plants `shards` below `parent`. `head` and `body` extend the ice's fragment shader.
+pub fn Crystals.open(mut s: Scene, parent: u64, move shards: Vec<Shard>, rise: f64, head: str, body: str, uniforms: [u64]) -> Crystals {
+    let crystal = cylinder(0.62, 1.0, 0.74, 6, 1).moved(0.0, 0.37, 0.0).unshared()
+    crystal.append(cone(0.62, 0.26, 6, 1).moved(0.0, 0.87, 0.0).unshared())
+    crystal.normal.clear()
+    crystal.uv.clear()
+    let places = [IDENTITY for _ in shards]
+    let shape = s.copies(crystal, places)
+    let look = s.paint(Paint { uniforms: uniforms.to_vec(), vertex: ICE_VERTEX, fragment: """
+    varying vec3 vP;
+    varying float vHeight;
+    varying float vSeed;
+    ${FACE_NORMAL}
+    ${head}
+    void main() {
+      vec3 view = normalize(cameraPosition - vP);
+      vec3 n = faceNormal(vP);
+      float fresnel = pow(1. - max(dot(n, view), 0.), 2.);
+      float vein = abs(noise3(vP * vec3(1.6, .8, 1.6) + vSeed * 9.) - .5);
+      vec3 body = mix(vec3(.03, .14, .32), vec3(.20, .56, .76), smoothstep(.1, 1., vHeight) * .8 + n.y * .25);
+      vec3 color = shade(body, n, vP);
+      color += vec3(.06, .50, .80) * fresnel * .8;
+      color += vec3(.10, .60, .85) * smoothstep(.03, .0, vein) * .5;
+      color += vec3(.03, .20, .34) * (1. - vHeight);
+      float glint = step(.985, noise3(floor(vP * 9.) + floor(uTime * 3.) * .37));
+      color += glint * vec3(1.2, 1.7, 2.);
+      ${body}
+      gl_FragColor = vec4(fogged(color, vP), 1.);
+    }
+    """ })
+    let _ = s.add(parent, shape, look, Node { culled: false })
+    Crystals { shape, shards, rise }
+}
+
+pub fn Crystals.grow(c: Crystals, mut s: Scene, age: f64, power: f64) {
+    let places: Vec<Mat4> = []
+    for shard in c.shards {
+        let grown = if age <= shard.delay { 0.0 } else { overshoot((age - shard.delay) / c.rise) * power }
+        let lean = Quat.between(UP, v3(shard.lean_x, 1.0, shard.lean_z).unit())
+        let width = shard.width * least(1.0, grown * 1.4)
+        places.push(Mat4.compose(v3(shard.x, DAIS_TOP - 0.2, shard.z), lean, v3(width, most(0.0001, shard.height * grown), width)))
+    }
+    s.place(c.shape, places)
+}
+
+pub fn Scene.snow(mut s: Scene, parent: u64, count: u64, uniforms: [u64]) {
+    let _ = s.particles(parent, count, """
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float slow = uAge < 1. ? uAge * 2.2 : 2.2 + (uAge - 1.) * .16;
+      float y = 1. - fract(s.y + slow * (.10 + s.w * .10));
+      p = vec3((s.x - .5) * 26. + sin(slow * 2. + s.z * 20.) * .7, y * 9., -12. + (s.z - .5) * 24.);
+      size = s.w > .85 ? .10 : .055;
+      color = vec4(vec3(.75, 1.05, 1.3), uPower * smoothstep(0., .12, y) * (.45 + .5 * s.w));
+    }
+    """, uniforms, .Add)
+}
+
+pub struct ColdSnap { pub group: u64, age: u64, power: u64, crystals: Crystals, core: u64, shell: u64 }
+
+pub fn ColdSnap.open(mut s: Scene, group: u64) -> ColdSnap {
+    let age = s.number("uAge", 0.0)
+    let power = s.number("uPower", 0.0)
+    let own = [age, power]
+    let random = Rng.from(21)
+    let shards: Vec<Shard> = []
+    for i in 0..46 {
+        let angle = i.to_f64() * 2.39996
+        let radius = 1.7 + std.f64.sqrt(i.to_f64() / 46.0) * 5.4
+        let height = most(0.6, 3.9 - radius * 0.42 + (random.next() - 0.4) * 1.7)
+        let width = 0.22 + random.next() * 0.32
+        let lean_x = cos(angle) * (0.25 + random.next() * 0.35)
+        let lean_z = sin(angle) * (0.25 + random.next() * 0.35)
+        let delay = 0.12 + (radius - 1.7) * 0.1 + random.next() * 0.08
+        shards.push(Shard { x: cos(angle) * radius, z: FOCUS.z + sin(angle) * radius, height, width, lean_x, lean_z, delay })
+    }
+    let crystals = Crystals.open(mut s, group, move shards, 0.42, "", "", [])
+    let core_shape = s.solid(block(1.25, 1.25, 1.25))
+    let core_look = s.paint(Paint { uniforms: own.to_vec(), fragment: """
+    uniform float uAge;
+    varying vec3 vP;
+    varying vec3 vN;
+    varying vec2 vUv;
+    void main() {
+      vec3 n = normalize(vN);
+      float tone = n.y > .55 ? 1.9 : n.x > 0. ? .7 : 1.15;
+      vec2 e = min(vUv, 1. - vUv);
+      float lines = step(.62, fract(vUv.y * 5.)) * step(.16, vUv.x) * step(vUv.x, .35 + .5 * hash11(floor(vUv.y * 5.)));
+      vec3 color = vec3(.02, .50, .72) * tone + step(min(e.x, e.y), .07) * vec3(.1, .9, 1.1) + lines * vec3(.5, 1.2, 1.4) * step(n.y, .5);
+      gl_FragColor = vec4(color, 1.);
+    }
+    """ })
+    let core = s.mesh(group, core_shape, core_look)
+    let shell_shape = s.solid(icosahedron(1.9, 0).stretched(0.95, 1.25, 0.95))
+    let shell_look = s.paint(Paint { blend: .Add, uniforms: own.to_vec(), fragment: """
+    uniform float uPower;
+    varying vec3 vP;
+    ${FACE_NORMAL}
+    void main() {
+      vec3 n = faceNormal(vP);
+      float f = pow(1. - max(dot(n, normalize(cameraPosition - vP)), 0.), 1.6);
+      gl_FragColor = vec4(vec3(.12, .62, .85) * (.22 + f * 1.3), uPower * .9);
+    }
+    """ })
+    let shell = s.mesh(group, shell_shape, shell_look)
+    let _ = s.decal(group, 26.0, """
+    uniform float uAge;
+    uniform float uPower;
+    varying vec2 vUv;
+    void main() {
+      float r = length(vUv - .5) * 26.;
+      float front = max(uAge - ${fixed(COLD_SNAP, 2)}, 0.) * 19.;
+      float wave = smoothstep(1.4, 0., abs(r - front)) * smoothstep(13., 6., r) * step(.1, front);
+      gl_FragColor = vec4(vec3(.35, 1.1, 1.4), wave * uPower);
+    }
+    """, own)
+    s.snow(group, 520, own)
+    let _ = s.debris(group, 150, """
+    uniform float uAge;
+    uniform float uPower;
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float t = max(uAge - ${fixed(COLD_SNAP, 2)}, 0.);
+      float a = s.x * 6.28318;
+      float speed = 5. + s.z * 13.;
+      p = vec3(0., 2.4, -12.) + vec3(sin(a), 0., cos(a)) * speed * (1. - exp(-t * 1.6)) / 1.6;
+      p.y += t * (5. + s.y * 9.) - t * t * 9.;
+      float down = step(p.y, .45);
+      p.y = max(p.y, .45);
+      size = vec3(.10 + s.y * .14, .25 + s.z * .6, .10 + s.w * .14) * step(.0001, t) * uPower * smoothstep(3.6, 2.2, t);
+      spin = vec2(mix(s.w * 9. + t * 7., 1.57, down), a + t * 5. * (1. - down));
+    }
+    """, """
+    void main() { gl_FragColor = vec4(shade(mix(vec3(.10, .55, .75), vec3(.55, .95, 1.1), vPick), normalize(vN), vP) + vec3(.03, .22, .30), 1.); }
+    """, own)
+    ColdSnap { group, age, power, crystals, core, shell }
+}
+
+pub fn ColdSnap.update(c: ColdSnap, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    s.set(c.age, age)
+    s.set(c.power, power * ramp(age, 0.0, 0.3))
+    c.crystals.grow(mut s, most(0.0, age - COLD_SNAP + 0.1), power)
+    let at = v3(FOCUS.x, 2.5 + sin(age * 0.8) * 0.06, FOCUS.z)
+    s.nodes[c.core].size = same(most(0.001, overshoot(age / 0.5) * power))
+    s.nodes[c.core].at = at
+    s.nodes[c.core].turn = Quat.xyz(0.32, 0.6 + least(age, 0.8) * 4.0, 0.0)
+    s.nodes[c.shell].at = at
+    s.nodes[c.shell].size = same(most(0.001, if age > 0.35 { overshoot((age - 0.35) / 0.35) * power } else { 0.001 }))
+    out.light_at = v3(FOCUS.x, 2.6, FOCUS.z + 2.2)
+    out.light = rgb(0x4fdcff)
+    let after = age - COLD_SNAP
+    let snap = if after < 0.0 { 0.0 } else { exp(-after * 4.0) }
+    out.light_power = 5.4 + 12.0 * exp(-age * 5.0) + 26.0 * snap
+    out.mood = rgb(0x1c86b8)
+    out.shock_at = at
+    if after < 0.0 {
+        out.push = 1.2 * squared(age / COLD_SNAP)
+        out.dim = 0.6 * age / COLD_SNAP
+        out.shake = 0.15 * age / COLD_SNAP
+        out.shock_radius = 0.14
+        out.shock_power = -0.6 * age / COLD_SNAP
+    } else {
+        out.frost = 24.0 * (1.0 - exp(-after * 2.4)) * power
+        out.impact = if after < 0.06 { 1.0 } else { 0.0 }
+        out.push = -0.9 * exp(-after * 2.6)
+        out.zoom = -0.05 * exp(-after * 3.0)
+        out.roll = -0.03 * exp(-after * 3.2) * cos(after * 15.0)
+        out.shake = 0.8 * snap
+        out.flash = 0.3 * snap * snap
+        out.shock_radius = after * 1.4
+        out.shock_power = 1.1 * exp(-after * 3.0)
+        out.quake_radius = 30.0 * (1.0 - exp(-after * 1.8))
+        out.quake_power = 1.4 * exp(-after * 1.4)
+        out.brace = exp(-after * 4.0) * 0.8
+    }
+    out.cast = 1.0 - ramp(age, 0.7, 1.3)
+    out.wind = -0.2
+}

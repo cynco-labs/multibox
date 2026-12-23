@@ -1,0 +1,8 @@
+/// Kael's landing page: its markup, its interaction logic and its 3D scene.
+Package {
+    name: "landing"
+    entry: "landing.open"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["kael_*"] }
+}

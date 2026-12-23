@@ -1,0 +1,410 @@
+/// Forge Spirits: two little smiths hammer a cube together while a third, the pilot, conducts.
+/// When the last block is in they all leap, bring everything down at once, and dance.
+namespace landing
+
+/// Where each stands around the cube, how big it is, and how far it turns from the reader.
+priv const PLACES: [V3; 3] = [V3 { x: -2.4, y: 0.0, z: 0.7 }, V3 { x: 2.5, y: 0.0, z: 0.1 }, V3 { x: 1.7, y: 0.0, z: 3.1 }]
+const SIZES: [f64; 3] = [1.2, 1.08, 0.86]
+const FACINGS: [f64; 3] = [0.5, -0.5, -0.3]
+const PILOT: u64 = 2
+const GRID: u64 = 4
+const BLOCKS: u64 = 64
+const BEAT: f64 = 0.98
+const BLOW: f64 = 0.42
+/// How the pieces of one round are timed, counted from `FORGE_START`.
+const WORK_ENDS: f64 = FORGE_LEAP - 0.45
+
+@derive(Copy)
+priv struct Spirit { root: u64, body: u64, arm: u64, wave: u64, hair: [u64; 3], face: u64, mood: u64, look: u64, feet: [u64; 2] }
+
+@derive(Copy)
+pub struct Forge { pub group: u64, age: u64, power: u64, strike: u64, clock: u64, spirits: [Spirit; 3], blocks: u64 }
+
+/// What a face is doing.
+const AWAKE: f64 = 0.0
+const HAPPY: f64 = 1.0
+const EFFORT: f64 = 2.0
+const BLINK: f64 = 3.0
+const AMAZED: f64 = 4.0
+
+pub fn Forge.open(mut s: Scene, group: u64) -> Forge {
+    let age = s.number("uAge", 0.0)
+    let power = s.number("uPower", 0.0)
+    let strike = s.number("uStrike", 0.0)
+    let clock = s.number("uClock", 0.0)
+    let own = [age, power, strike, clock]
+    let lava = s.paint(Paint { vertex: """
+    varying vec3 vP;
+    varying vec3 vN;
+    varying vec3 vL;
+    void main() {
+      vL = position;
+      vec4 world = modelMatrix * vec4(position, 1.);
+      vP = world.xyz;
+      vN = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * world;
+    }
+    """, fragment: """
+    varying vec3 vP;
+    varying vec3 vN;
+    varying vec3 vL;
+    void main() {
+      vec3 n = normalize(vN);
+      float light = floor(clamp(n.y * .45 + n.x * .22 + n.z * .30 + .5, 0., 1.) * 4. + .5) / 4.;
+      vec3 color = mix(vec3(.42, .045, .012), vec3(.92, .22, .022), light);
+      color = mix(color, vec3(1.05, .48, .06), smoothstep(.12, .52, vL.y) * .6);
+      float drift = noise3(vL * 4.2 + vec3(0., -uTime * .5, 0.));
+      color += vec3(.9, .30, .03) * smoothstep(.10, .0, abs(drift - .5)) * .4 * smoothstep(.1, -.3, vL.y);
+      gl_FragColor = vec4(color, 1.);
+    }
+    """ })
+    let flame = s.paint(Paint { blend: .Add, side: .Front, fragment: """
+    varying vec3 vP;
+    varying vec2 vUv;
+    ${FIRE}
+    void main() {
+      float n = noise2(vec2(vUv.x * 8., vUv.y * 3.4 - uTime * 5.));
+      float heat = n * .75 - vUv.y * .75 + .72;
+      gl_FragColor = vec4(fire(heat), smoothstep(.25, .5, heat));
+    }
+    """ })
+    let dark = s.paint(Paint { fragment: """
+    varying vec3 vP;
+    varying vec3 vN;
+    void main() { gl_FragColor = vec4(shade(vec3(.20, .17, .26), normalize(vN), vP) + .02, 1.); }
+    """ })
+    let hot = s.paint(Paint { uniforms: [strike], fragment: """
+    uniform float uStrike;
+    varying vec3 vP;
+    varying vec3 vN;
+    void main() { gl_FragColor = vec4(shade(vec3(.30, .24, .34), normalize(vN), vP) + vec3(1.7, .55, .06) * (.18 + uStrike) * step(.5, abs(normalize(vN).y)), 1.); }
+    """ })
+    let gold = s.paint(Paint { fragment: """
+    varying vec3 vP;
+    varying vec3 vN;
+    void main() { gl_FragColor = vec4(vec3(1.7, 1.02, .16) * (.65 + .5 * max(normalize(vN).y + normalize(vN).z * .5, 0.)), 1.); }
+    """ })
+    let spark = s.paint(Paint { fragment: """
+    varying vec3 vP;
+    void main() { gl_FragColor = vec4(vec3(2.6, 2.2, 1.2) * (.85 + .25 * sin(uTime * 9.)), 1.); }
+    """ })
+
+    let body_shape = s.solid(rounded_block(1.12, 1.04, 1.0, 4, 0.3))
+    let hair_shape = s.solid(tube_wall(0.0, 0.40, 1.25, 10, 6).moved(0.0, 0.62, 0.0))
+    let face_shape = s.solid(plane(1.08, 0.81))
+    let foot_shape = s.solid(rounded_block(0.34, 0.24, 0.46, 2, 0.1))
+    let hand_shape = s.solid(rounded_block(0.27, 0.27, 0.27, 2, 0.1))
+    let handle_shape = s.solid(block(0.13, 1.1, 0.13))
+    let head_shape = s.solid(rounded_block(0.52, 0.5, 0.92, 2, 0.08))
+    let crown_shape = s.solid(tube_wall(0.46, 0.40, 0.2, 10, 1))
+    let point_shape = s.solid(cone(0.1, 0.24, 4, 1))
+    let tip_shape = s.solid(rounded_block(0.2, 0.2, 0.2, 2, 0.07))
+    let spirits: [Spirit; 3] = [Spirit { root: 0, body: 0, arm: 0, wave: 0, hair: [0, 0, 0], face: 0, mood: 0, look: 0, feet: [0, 0] }; 3]
+    for i in 0..3 {
+        let root = s.group(group, Node { at: v3(FOCUS.x + PLACES[i].x, DAIS_TOP, FOCUS.z + PLACES[i].z) })
+        let body = s.group(root, Node {})
+        let _ = s.add(body, body_shape, lava, Node { at: v3(0.0, 0.78, 0.0) })
+        let mood = s.number("uFace", 0.0)
+        let look = s.pair("uLook", 0.0, 0.0)
+        let paint = s.paint(Paint { blend: .Alpha, uniforms: [mood, look], fragment: FACE })
+        let face = s.add(body, face_shape, paint, Node { at: v3(0.0, 0.80, 0.512) })
+        let hair: [u64; 3] = [0, 0, 0]
+        for k in 0..3 {
+            let side = k.to_f64() - 1.0
+            hair[k] = s.add(body, hair_shape, flame, Node { at: v3(side * 0.24, 1.18 - side.abs() * 0.08, -0.12), size: same(1.0 - side.abs() * 0.34) })
+        }
+        let feet: [u64; 2] = [0, 0]
+        for k in 0..2 { feet[k] = s.add(root, foot_shape, dark, Node { at: v3(k.to_f64() * 0.56 - 0.28, 0.12, 0.08) }) }
+        let arm = s.group(body, Node { at: v3(0.66, 0.84, 0.12) })
+        let wave = s.group(body, Node { at: v3(-0.64, 0.78, 0.12) })
+        let _ = s.add(wave, hand_shape, lava, Node { at: v3(-0.06, 0.2, 0.0) })
+        let _ = s.add(arm, hand_shape, lava, Node { at: v3(0.0, 0.16, 0.0) })
+        if i == PILOT {
+            let _ = s.add(body, crown_shape, gold, Node { at: v3(0.0, 1.36, 0.02) })
+            for k in 0..5 {
+                let angle = k.to_f64() / 5.0 * PI * 2.0
+                let _ = s.add(body, point_shape, gold, Node { at: v3(sin(angle) * 0.43, 1.54, 0.02 + cos(angle) * 0.43) })
+            }
+            let _ = s.add(arm, handle_shape, dark, Node { at: v3(0.0, 0.5, 0.0), size: v3(0.55, 0.75, 0.55) })
+            let _ = s.add(arm, tip_shape, spark, Node { at: v3(0.0, 0.98, 0.0) })
+        } else {
+            let _ = s.add(arm, handle_shape, dark, Node { at: v3(0.0, 0.52, 0.0) })
+            let _ = s.add(arm, head_shape, hot, Node { at: v3(0.0, 1.12, 0.0) })
+        }
+        spirits[i] = Spirit { root, body, arm, wave, hair, face, mood, look, feet }
+    }
+
+    let plinth = s.solid(cylinder(1.35, 1.7, 0.6, 8, 1))
+    let _ = s.add(group, plinth, dark, Node { at: v3(FOCUS.x, DAIS_TOP + 0.3, FOCUS.z) })
+    let blocks = s.copies(block(0.42, 0.42, 0.42), [IDENTITY; 64])
+    let blocks_look = s.paint(Paint { uniforms: own.to_vec(), vertex: """
+    varying vec3 vP;
+    varying vec3 vN;
+    varying float vPick;
+    void main() {
+      vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.);
+      vP = world.xyz;
+      vN = normalize(mat3(instanceMatrix) * normal);
+      vPick = hash11(float(gl_InstanceID) + 3.);
+      gl_Position = projectionMatrix * viewMatrix * world;
+    }
+    """, fragment: """
+    varying vec3 vP;
+    varying vec3 vN;
+    varying float vPick;
+    uniform float uStrike;
+    uniform float uClock;
+    void main() {
+      vec3 n = normalize(vN);
+      float tone = n.y > .55 ? 1.6 : n.x > .3 ? .6 : 1.;
+      vec3 color = vPick < .36 ? vec3(.30, .17, .86) : vPick < .7 ? vec3(.01, .56, .78) : vec3(.90, .42, .05);
+      float whole = smoothstep(${fixed(FORGE_SLAM, 2)}, ${fixed(FORGE_SLAM + 0.15, 2)}, uClock);
+      float sweep = smoothstep(.35, 0., abs(fract((vP.x + vP.y) * .16 - uClock * .9) - .5) - .12) * whole;
+      gl_FragColor = vec4(color * tone * (.8 + uStrike * .8 + whole * .6) + sweep * vec3(.9, .85, 1.1), 1.);
+    }
+    """ })
+    let _ = s.add(group, blocks, blocks_look, Node { at: v3(FOCUS.x, DAIS_TOP + 0.62, FOCUS.z), culled: false })
+    let slam = fixed(FORGE_SLAM, 2)
+    let burst = fixed(FORGE_BURST, 2)
+    let _ = s.decal(group, 30.0, """
+    uniform float uClock;
+    uniform float uPower;
+    varying vec2 vUv;
+    ${FIRE}
+    void main() {
+      vec2 q = (vUv - .5) * 30.;
+      float r = length(q);
+      float t = max(uClock - $slam, 0.);
+      float struck = step($slam, uClock);
+      float ring = smoothstep(.9, 0., abs(r - t * 17.)) * exp(-t * 2.4) + smoothstep(.5, 0., abs(r - t * 9.)) * exp(-t * 2.8);
+      float ray = step(.55, noise2(vec2(atan(q.y, q.x) * 9., 2.))) * smoothstep(t * 17., t * 6., r) * exp(-t * 3.5);
+      float heat = (ring + ray * .7) * struck + exp(-r * r * .10) * .34;
+      gl_FragColor = vec4(fire(heat), smoothstep(.10, .4, heat) * uPower * smoothstep(15., 11., r));
+    }
+    """, own)
+    let left = glsl(v3(PLACES[0].x * 0.40, 1.95, FOCUS.z + PLACES[0].z * 0.4 + 0.3))
+    let right = glsl(v3(PLACES[1].x * 0.40, 1.95, FOCUS.z + PLACES[1].z * 0.4 + 0.3))
+    let _ = s.particles(group, 520, """
+    uniform float uClock;
+    ${FIRE}
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float who = step(.5, s.x);
+      float t = mod(uClock - who * ${fixed(BEAT * 0.5, 3)}, ${fixed(BEAT, 2)});
+      float strike = t - ${fixed(BLOW, 2)};
+      float life = strike / (.25 + s.w * .5);
+      if (life < 0. || life > 1. || uClock < .3 || uClock > ${fixed(WORK_ENDS, 2)}) { color = vec4(0.); return; }
+      float a = s.y * 6.283;
+      p = mix($left, $right, who) + vec3(sin(a), .9 + s.z * 1.6, cos(a)) * strike * (3. + s.w * 5.);
+      p.y = max(p.y - strike * strike * 9., .42);
+      size = .07;
+      color = vec4(fire(1. - life * .6), (1. - life) * uPower);
+    }
+    """, own, .Add)
+    let _ = s.particles(group, 900, """
+    uniform float uClock;
+    ${FIRE}
+    vec3 party(float x) { return x < .25 ? vec3(.8, .5, 2.4) : x < .5 ? vec3(.1, 1.5, 2.) : x < .75 ? vec3(2.4, 1.1, .12) : vec3(2.3, .45, .9); }
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float up = step(.45, s.z);
+      float t = uClock - mix($slam, $burst, up);
+      float life = t / (mix(.7, 1.3, up) + s.w * .7);
+      if (life < 0. || life > 1.) { color = vec4(0.); return; }
+      float a = s.x * 6.283, e = s.y * 2. - 1.;
+      vec3 dir = mix(vec3(cos(a), .35 + s.y * .8, sin(a)), vec3(cos(a) * sqrt(1. - e * e), e + .5, sin(a) * sqrt(1. - e * e)), up);
+      vec3 from = mix(vec3(0., .7, -12.), vec3(0., 4.4, -12.), up);
+      p = from + dir * (6. + s.w * 9.) * (1. - exp(-t * 2.2)) / 2.2 * mix(1.9, 1.3, up);
+      p.y = max(p.y - t * t * mix(3.4, 2.2, up), .42);
+      p.xz += vec2(sin(t * 7. + s.x * 40.), cos(t * 6. + s.y * 40.)) * .10;
+      size = .07 + s.w * .05;
+      color = vec4(mix(fire(1. - life * .7), party(fract(s.w * 7.7)), up), (1. - life * life) * uPower);
+    }
+    """, own, .Add)
+    let _ = s.particles(group, 200, """
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float life = fract(s.y + uTime * (.14 + s.w * .2));
+      float a = s.x * 6.283;
+      p = vec3(cos(a) * (1. + s.z * 5.) + sin(life * 8. + s.x * 9.) * .3, .4 + life * 6., -12. + sin(a) * (1. + s.z * 5.));
+      size = .055;
+      color = vec4(vec3(2.1, .85, .16), sin(life * 3.14159) * uPower * .9);
+    }
+    """, own, .Add)
+    Forge { group, age, power, strike, clock, spirits, blocks }
+}
+
+/// A face drawn in cells, sixteen by twelve, so it stays crisp however small it gets.
+priv const FACE: str = """
+uniform float uFace;
+uniform vec2 uLook;
+varying vec2 vUv;
+float at(vec2 c, vec2 low, vec2 high) { vec2 k = step(low - .01, c) * step(c, high + .01); return k.x * k.y; }
+void main() {
+  vec2 cell = floor(vUv * vec2(16., 12.));
+  vec2 c = vec2(min(cell.x, 15. - cell.x), cell.y);
+  float left = step(cell.x, 7.5);
+  vec2 seen = cell - floor(uLook + .5);
+  float ink = 0., white = 0., tongue = 0.;
+  if (uFace < .5 || uFace > 3.5) {
+    float tall = uFace > 3.5 ? 9. : 8.;
+    ink = max(at(seen, vec2(3., 5.), vec2(5., tall)), at(seen, vec2(10., 5.), vec2(12., tall)));
+    white = max(max(at(seen, vec2(3., tall - 1.), vec2(4., tall)), at(seen, vec2(10., tall - 1.), vec2(11., tall))), max(at(seen, vec2(5., 5.), vec2(5.)), at(seen, vec2(12., 5.), vec2(12., 5.))));
+  } else if (uFace < 1.5) {
+    ink = max(max(at(c, vec2(3., 6.), vec2(3., 6.)), at(c, vec2(4., 7.), vec2(4., 7.))), at(c, vec2(5., 6.), vec2(5., 6.)));
+    ink = max(ink, at(c, vec2(2., 5.), vec2(2., 5.)));
+  } else if (uFace < 2.5) {
+    ink = max(max(at(c, vec2(3., 8.), vec2(3., 8.)), at(c, vec2(4., 7.), vec2(5., 7.))), at(c, vec2(3., 6.), vec2(3., 6.)));
+  } else {
+    ink = at(c, vec2(3., 6.), vec2(5., 6.));
+  }
+  if (uFace > .5 && uFace < 1.5) { ink = max(ink, at(cell, vec2(6., 3.), vec2(9., 4.))); tongue = at(cell, vec2(7., 3.), vec2(8., 3.)); }
+  else if (uFace > 3.5) ink = max(ink, at(cell, vec2(7., 2.), vec2(8., 3.)));
+  else if (uFace > 1.5 && uFace < 2.5) ink = max(ink, at(cell, vec2(6., 3.), vec2(9., 3.)));
+  else ink = max(ink, max(at(cell, vec2(7., 3.), vec2(8., 3.)), at(c, vec2(6., 4.), vec2(6., 4.))));
+  float blush = at(c, vec2(1., 3.), vec2(2., 4.));
+  vec3 color = mix(vec3(1.0, .07, .10), vec3(.012, .004, .012), ink);
+  color = mix(color, vec3(1.15, 1.1, 1.), white);
+  color = mix(color, vec3(.95, .09, .08), tongue);
+  gl_FragColor = vec4(color, max(max(ink, white), blush * .75));
+}
+"""
+
+/// The jump of something thrown up at 0 that lands at 1.
+priv fn arc(t: f64) -> f64 { if t <= 0.0 || t >= 1.0 { 0.0 } else { 4.0 * t * (1.0 - t) } }
+
+/// A squash that starts at 0 and wobbles out.
+priv fn wobble(t: f64) -> f64 { if t < 0.0 { 0.0 } else { exp(-t * 7.0) * cos(t * 19.0) } }
+
+pub fn Forge.update(f: Forge, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    let clock = if age < FORGE_START { 0.0 } else { wrap(age - FORGE_START, FORGE_LOOP) }
+    let since = clock - FORGE_SLAM
+    let slammed = if since > 0.0 { exp(-since * 3.2) } else { 0.0 }
+    let party = since > 0.25 && clock < FORGE_BURST + 0.45
+    let working = age > FORGE_START && clock < WORK_ENDS
+    let flight = clamp01((clock - FORGE_LEAP) / (FORGE_SLAM - FORGE_LEAP))
+    let ring: f64 = 0.0
+    for i in 0..3 {
+        let k = i.to_f64()
+        let spirit = f.spirits[i]
+        let born = age - 0.12 - k * 0.24
+        let appear = overshoot(clamp01(born / 0.32)) * power
+        let landed = born - 0.62
+        let y = arc(born / 0.62) * 2.1
+        let squash = wobble(landed) * 0.34
+        let yaw = FACINGS[i] + (1.0 - clamp01(born / 0.62)) * 4.0
+        let sway: f64 = 0.0
+        let swing: f64 = 0.0
+        let raise: f64 = 0.25
+        let mood = if wrap(age * (0.9 + k * 0.13) + k * 1.7, 3.1) < 0.13 { BLINK } else { AWAKE }
+        let glance = v2(sin(age * 0.9 + k * 2.0) * 1.2, 0.0)
+        if working {
+            if i == PILOT {
+                let tempo = clock / (BEAT * 0.5) * PI
+                y += sin(tempo).abs() * 0.24
+                squash += -cos(tempo * 2.0) * 0.05
+                sway = sin(tempo) * 0.13
+                swing = 0.30 + sin(tempo * 2.0) * 0.24
+                raise = 1.7 + sin(tempo) * 0.7
+                glance = v2(if sin(tempo) > 0.0 { 1.0 } else { -1.0 }, 1.0)
+            } else {
+                let t = wrap(clock - k * 0.5 * BEAT + BEAT, BEAT)
+                swing = if t < BLOW { -0.35 * ramp(t, 0.0, 0.22) + 1.35 * cubed(ramp(t, 0.24, BLOW)) } else { 1.0 - ramp(t, BLOW + 0.06, 0.9) }
+                squash += if t < BLOW { -0.10 * ramp(t, 0.0, 0.25) } else { wobble(t - BLOW) * 0.2 }
+                sway = -FACINGS[i] * 0.5 * swing
+                if t > BLOW - 0.12 && t < BLOW + 0.16 { mood = EFFORT }
+                ring = most(ring, if t > BLOW { exp(-(t - BLOW) * 11.0) } else { 0.0 })
+                glance = v2(sign(FACINGS[i]) * 1.4, 0.0)
+            }
+        } else if age > FORGE_START && clock < FORGE_LEAP {
+            squash += 0.32 * ramp(clock, WORK_ENDS, FORGE_LEAP - 0.05)
+            swing = -0.35
+            raise = 0.0
+            mood = EFFORT
+        } else if age > FORGE_START && clock < FORGE_SLAM {
+            let turn = flight * flight * (3.0 - 2.0 * flight)
+            y += arc(flight) * (2.1 + k * 0.3)
+            yaw += turn * PI * 2.0
+            squash -= 0.22 * arc(flight)
+            swing = -0.45 + 1.45 * cubed(ramp(flight, 0.55, 1.0))
+            raise = 2.4
+            mood = if flight < 0.75 { AMAZED } else { EFFORT }
+        } else if age > FORGE_START {
+            squash += wobble(since) * 0.42
+            swing = 1.0 - ramp(since, 0.15, 0.5) * 1.15
+            if party {
+                let step = (since - 0.25) / 0.42 + k * 0.33
+                y += sin(step * PI).abs() * 0.62
+                squash -= cos(step * PI * 2.0) * 0.07
+                sway = sin(step * PI) * 0.26
+                yaw *= 0.3
+                raise = 2.2 + sin(step * PI * 2.0) * 0.5
+                swing = -0.15 + sin(step * PI * 2.0) * 0.16
+                mood = HAPPY
+            } else if clock >= FORGE_BURST {
+                mood = AMAZED
+            }
+            glance = v2(0.0, 1.0)
+        }
+        let wide = 1.0 + squash * 0.6
+        s.nodes[spirit.root].size = same(most(0.001, appear * SIZES[i]))
+        s.nodes[spirit.root].at.y = DAIS_TOP + y
+        s.nodes[spirit.root].turn = Quat.around(UP, yaw)
+        s.nodes[spirit.body].size = v3(wide, 1.0 - squash, wide)
+        s.nodes[spirit.body].turn = Quat.xyz(swing * 0.16, 0.0, sway)
+        s.nodes[spirit.arm].turn = Quat.xyz(-0.35 + swing * 1.75, 0.0, if party { -0.35 } else { 0.0 })
+        s.nodes[spirit.wave].turn = Quat.xyz(0.0, 0.0, raise * 0.55)
+        s.nodes[spirit.wave].at.y = 0.70 + raise * 0.13
+        for j in 0..2 {
+            let side = j.to_f64() * 2.0 - 1.0
+            s.nodes[spirit.feet[j]].turn = Quat.xyz(if y > 0.1 { 0.5 * side * sin(age * 16.0) + 0.3 } else { 0.0 }, side * 0.2, 0.0)
+        }
+        for j in 0..3 {
+            let side = j.to_f64() - 1.0
+            let lick = sin(age * 9.0 + k * 2.0 + side * 1.9)
+            s.nodes[spirit.hair[j]].turn = Quat.xyz(-swing * 0.25, 0.0, -side * 0.34 - sway * 1.4 + lick * 0.09)
+            s.nodes[spirit.hair[j]].size = v3(1.0, 1.0 + lick * 0.12 + slammed * 0.6 + most(0.0, -squash) * 0.8, 1.0).scale(1.0 - side.abs() * 0.34)
+        }
+        s.set(spirit.mood, mood)
+        s.set2(spirit.look, glance.x, glance.y)
+    }
+    let shine = most(ring, slammed)
+    s.set(f.age, age)
+    s.set(f.power, power)
+    s.set(f.strike, shine)
+    s.set(f.clock, if age < FORGE_START { 0.0 } else { clock })
+
+    let built = if age < FORGE_START { 0.0 } else { clock * BLOCKS.to_f64() / (WORK_ENDS - 0.35) }
+    let floated = overshoot(clamp01((since - 0.12) / 0.7))
+    let raised = if since > 0.12 { floated * 2.5 + sin(since * 3.0) * 0.12 } else { 0.0 }
+    let spin = Quat.xyz(raised * 0.16, squared(most(0.0, since - 0.12)) * 1.7, 0.0)
+    let flown = most(0.0, clock - FORGE_BURST)
+    let places: [Mat4; 64] = [IDENTITY; 64]
+    for i in 0..BLOCKS {
+        let x = (i % GRID).to_f64()
+        let z = (i / GRID % GRID).to_f64()
+        let y = (i / (GRID * GRID)).to_f64()
+        let arrive = clamp01(built - i.to_f64())
+        let from_middle = v3(x - 1.5, y - 1.5, z - 1.5)
+        let thrown = from_middle.unit().scale(9.0 * (1.0 - exp(-flown * 2.6)))
+        let place = from_middle.scale(0.46 * (1.0 + slammed * 0.16)).add(thrown).turn(spin)
+        let left = arrive * power * (1.0 - ramp(flown, 0.1, 0.6))
+        places[i] = Mat4.compose(v3(place.x, place.y + 0.91 + raised + (1.0 - arrive) * 2.2 - flown * flown * 3.0, place.z), spin, same(most(0.001, left)))
+    }
+    s.place(f.blocks, places)
+
+    out.light_at = v3(FOCUS.x + 0.6, 3.2 + raised, FOCUS.z + 1.6)
+    out.light = rgb(0xff9a3c)
+    out.light_power = 6.0 + ring * 7.0 + slammed * 22.0 + (if flown > 0.0 { 16.0 * exp(-flown * 4.0) } else { 0.0 })
+    out.mood = rgb(0x8a4a2a)
+    out.shake = ring * 0.03 + slammed * slammed * 0.55
+    out.cast = 1.0 - ramp(age, 0.9, 1.5)
+    out.flash = 0.2 * exp(-age * 8.0) + slammed * slammed * 0.14
+    if since > 0.0 && since < 1.6 {
+        out.shock_at = FOCUS
+        out.shock_radius = since * 0.9
+        out.shock_power = 0.55 * exp(-since * 3.2)
+        out.quake_radius = 22.0 * (1.0 - exp(-since * 1.9))
+        out.quake_power = exp(-since * 1.8)
+        out.push = -0.5 * exp(-since * 3.5)
+    } else if age > FORGE_START && clock > FORGE_LEAP - 0.3 && clock < FORGE_SLAM {
+        out.push = 0.5 * ramp(clock, FORGE_LEAP - 0.3, FORGE_SLAM)
+    }
+}

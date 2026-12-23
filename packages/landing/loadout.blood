@@ -1,0 +1,120 @@
+/// What a visitor is holding, and how it fills up to the three things a spell takes.
+namespace landing
+
+/// The item of each kind that was picked last, or -1.
+@derive(Copy, Eq)
+pub struct LastPicked { model: i64 = -1, sandbox: i64 = -1, tools: i64 = -1 }
+
+pub fn LastPicked.of(l: LastPicked, r: Reagent) -> i64 { match r { .Model => l.model, .Sandbox => l.sandbox, .Tools => l.tools } }
+
+pub fn LastPicked.note(mut l: LastPicked, c: Choice) {
+    match c.reagent {
+        .Model => l.model = c.index.to_i64()
+        .Sandbox => l.sandbox = c.index.to_i64()
+        .Tools => l.tools = c.index.to_i64()
+    }
+}
+
+pub fn Reagent.count(r: Reagent) -> u64 { match r { .Model => 6, .Sandbox => 7, .Tools => 5 } }
+
+/// The next item of a kind after `last` that isn't already held. Three are held at most, and every
+/// kind has more than that.
+pub fn next_choice(reagent: Reagent, taken: Vec<Choice>, last: i64) -> Choice {
+    let count = reagent.count().to_i64()
+    for step in 1..count + 1 {
+        let choice = Choice { reagent, index: ((last + step) % count).to_u64() }
+        if !taken.contains(choice) { return choice }
+    }
+    Choice { reagent, index: 0 }
+}
+
+priv fn same_kinds(a: [Reagent], b: [Reagent]) -> bool {
+    for kind in REAGENTS {
+        let balance: i64 = 0
+        for x in a { if x == kind { balance += 1 } }
+        for x in b { if x == kind { balance -= 1 } }
+        if balance != 0 { return false }
+    }
+    true
+}
+
+/// The items for a recipe, using what is held first.
+pub fn equip(recipe: [Reagent], owned: [Choice], last: LastPicked) -> Vec<Choice> {
+    let held = [c.reagent for c in owned]
+    if same_kinds(held, recipe) { return owned.to_vec() }
+    let result: Vec<Choice> = []
+    for reagent in recipe {
+        let mine: Option<Choice> = .None
+        for c in owned { if mine is .None && c.reagent == reagent && !result.contains(c) { mine = .Some(c) } }
+        let after = last.of(reagent)
+        result.push(mine ?? next_choice(reagent, result, if after > 0 { after - 1 } else { -1 }))
+    }
+    result
+}
+
+/// What is held, filled up to three with one of each missing kind.
+pub fn complete(loadout: [Choice], last: LastPicked) -> Vec<Choice> {
+    let kinds = [c.reagent for c in loadout]
+    let fill: [Reagent; 3] = [.Sandbox, .Model, .Tools]
+    for reagent in fill { if kinds.len() < 3 && !kinds.contains(reagent) { kinds.push(reagent) } }
+    equip(kinds, loadout, last)
+}
+
+pub fn recipe_of(loadout: [Choice]) -> [Reagent; 3] { [loadout[0].reagent, loadout[1].reagent, loadout[2].reagent] }
+
+priv fn picked() -> Vec<Choice> { [Choice { reagent: .Sandbox, index: 1 }, Choice { reagent: .Model, index: 0 }, Choice { reagent: .Tools, index: 2 }] }
+
+priv fn distinct(loadout: [Choice]) -> bool {
+    for i in 0..loadout.len() { for j in 0..i { if loadout[i] == loadout[j] { return false } } }
+    true
+}
+
+test "the counts match the marks" { for kind in REAGENTS { assert(marks_of(kind).len() == kind.count()) } }
+
+test "repeated presses never hold the same item twice" {
+    for kind in REAGENTS {
+        let held: Vec<Choice> = []
+        let last: i64 = -1
+        for press in 0..20 {
+            if held.len() == 3 { let _ = held.remove(0) ?? Choice { reagent: kind, index: 0 } }
+            let choice = next_choice(kind, held, last)
+            if press == 0 { assert(choice.index == 0) }
+            held.push(choice)
+            last = choice.index.to_i64()
+            assert(distinct(held))
+        }
+    }
+}
+
+test "casting with all three picked keeps exactly those three" {
+    let last = LastPicked { sandbox: 1, model: 0, tools: 2 }
+    assert(complete(picked(), last) == picked())
+}
+
+test "casting early keeps the picks and fills the empty slots" {
+    let fresh = complete([], LastPicked {})
+    assert(fresh == [Choice { reagent: .Sandbox, index: 0 }, Choice { reagent: .Model, index: 0 }, Choice { reagent: .Tools, index: 0 }])
+    let filled = complete([picked()[1]], LastPicked { model: 0 })
+    assert(filled.len() == 3 && filled[0] == picked()[1])
+}
+
+test "every recipe reuses the picks and holds three different items" {
+    for id in SPELL_IDS {
+        let recipe = id.info().recipe
+        let loadout = equip(recipe, picked(), LastPicked { sandbox: 1, model: 0, tools: 2 })
+        let kinds = [c.reagent for c in loadout]
+        assert(same_kinds(kinds, recipe))
+        assert(distinct(loadout))
+        for mine in picked() { if recipe.to_vec().contains(mine.reagent) { assert(loadout.contains(mine)) } }
+    }
+}
+
+test "every way to pick three casts a spell, and each recipe casts its own" {
+    let cast: Vec<SpellId> = []
+    for a in REAGENTS { for b in REAGENTS { for c in REAGENTS {
+        let id = spell_for([a, b, c])
+        if !cast.contains(id) { cast.push(id) }
+    } } }
+    assert(cast.len() == SPELL_IDS.len())
+    for id in SPELL_IDS { assert(spell_for(id.info().recipe) == id) }
+}

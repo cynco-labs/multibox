@@ -1,0 +1,232 @@
+/// The great rock itself, the cloud it comes down through, and what is left when it lands.
+namespace landing
+
+pub const CRASH_POINT: V3 = V3 { x: 10.0, y: 3.0, z: -46.0 }
+const TITAN: f64 = 19.0
+const HEIGHT: f64 = 56.0
+const CLOUDS: f64 = 32.0
+
+@derive(Copy)
+pub struct Titan { fall: u64, boom: u64, rock: u64, clouds: u64, dome: u64, crown: u64, dust: u64, chunks: u64 }
+
+/// Slowly enough to dread at first, and then all at once.
+priv fn titan_at(age: f64) -> V3 {
+    let p = clamp01(age / METEOR_CRASH)
+    let left = 1.0 - (0.58 * p + 0.42 * cubed(p) * squared(p))
+    CRASH_POINT.add(v3(left * 7.0, left * HEIGHT, left * -10.0))
+}
+
+pub fn Titan.open(mut s: Scene, group: u64, age: u64, power: u64) -> Titan {
+    let fall = s.number("uFall", 0.0)
+    let boom = s.number("uBoom", 0.0)
+    let own = [age, power, fall, boom]
+    let rock = s.add(group, s.solid(sphere(1.0, 112, 80)), s.paint(Paint { uniforms: own.to_vec(), vertex: """
+    uniform float uFall;
+    varying vec3 vP;
+    varying vec3 vL;
+    varying float vDeep;
+    float crag(vec3 d) {
+      float big = fbm3(d * 1.7 + 4.);
+      float ridge = 1. - abs(fbm3(d * 3.6 + 11.) * 2. - 1.);
+      float pit = smoothstep(.34, .10, abs(noise3(d * 4.6 + 21.) - .22) * 2.);
+      return (big - .5) * .62 + (ridge - .8) * .34 - pit * .07;
+    }
+    void main() {
+      vec3 d = normalize(position);
+      vDeep = crag(d);
+      vL = d;
+      vec4 world = modelMatrix * vec4(d * (1. + vDeep), 1.);
+      vP = world.xyz;
+      gl_Position = projectionMatrix * viewMatrix * world;
+    }
+    """, fragment: """
+    uniform float uFall;
+    uniform float uBoom;
+    varying vec3 vP;
+    varying vec3 vL;
+    varying float vDeep;
+    ${FACE_NORMAL}
+    ${FIRE}
+    void main() {
+      vec3 n = faceNormal(vP);
+      vec3 toEye = normalize(cameraPosition - vP);
+      float grain = fbm3(vL * 9.);
+      float key = max(dot(n, uKeyDir), 0.);
+      vec3 stone = mix(vec3(.022, .015, .024), vec3(.115, .078, .085), grain) * mix(1., 2.2, uDay);
+      vec3 color = stone * (.35 + floor(key * 4. + .5) / 4. * vec3(.9, .85, 1.2) * 1.4);
+      float under = smoothstep(.35, -.85, n.y);
+      color += stone * under * vec3(9., 2.1, .4) * (.35 + uFall);
+      color *= 1. - .55 * smoothstep(.02, -.16, vDeep);
+      float wide = .010 + .040 * uFall * uFall;
+      float seams = smoothstep(wide, .0, abs(fbm3(vL * 3.1 + 2.) - .5));
+      float fine = smoothstep(wide * .7, .0, abs(fbm3(vL * 7. + 5.) - .5)) * smoothstep(-.02, -.12, vDeep);
+      float glow = max(seams, fine) * (.42 + .45 * uFall + .15 * sin(uTime * 4. + grain * 20.));
+      color += fire(glow) * max(seams, fine) * (.8 + uFall);
+      float entry = pow(1. - max(dot(n, toEye), 0.), 2.) * smoothstep(.25, -.7, vL.y);
+      float lick = fbm(vec2(atan(vL.z, vL.x) * 5., vL.y * 4. + uTime * 3.));
+      color += fire(entry * (.5 + lick * .9) + uFall * .2) * smoothstep(.12, .5, entry * (.6 + lick)) * (.7 + uFall);
+      color = mix(color, uMood * .30 + vec3(.02, .008, .012), .16 * (1. - uFall));
+      color = mix(color, vec3(3.4, 2.4, 1.3), smoothstep(0., .16, uBoom));
+      gl_FragColor = vec4(color, 1.);
+    }
+    """ }), Node { culled: false })
+
+    let clouds = s.add(group, s.solid(floor_plane(300.0, 240.0, 1, 1)), s.paint(Paint { blend: .Alpha, uniforms: own.to_vec(), fragment: """
+    uniform float uAge;
+    uniform float uPower;
+    uniform float uFall;
+    uniform float uBoom;
+    varying vec3 vP;
+    ${FIRE}
+    void main() {
+      float left = 1. - uFall;
+      vec2 eye = ${glsl(CRASH_POINT)}.xz + vec2(left * 7., left * -10.);
+      vec2 q = vP.xz - eye;
+      float r = length(q);
+      float height = ${fixed(CRASH_POINT.y, 1)} + left * ${fixed(HEIGHT, 1)};
+      float through = smoothstep(${fixed(CLOUDS + TITAN + 3.0, 1)}, ${fixed(CLOUDS + 2.0, 1)}, height);
+      float turn = atan(q.y, q.x) + 14. / max(r, 6.) + uAge * .25;
+      vec2 curl = vec2(cos(turn), sin(turn)) * r;
+      float n = fbm(curl * .055 + uAge * .06);
+      float torn = through * 18. + smoothstep(.55, 1., uFall) * 10. + uBoom * 75.;
+      float hole = smoothstep(torn - 2., torn + 7., r + (n - .5) * 12.);
+      float thick = smoothstep(.30, .62, n) * hole;
+      float lit = smoothstep(46., 6., r) * (.35 + uFall * 1.2);
+      vec3 color = mix(mix(vec3(.030, .018, .040), vec3(.20, .16, .22), uDay), vec3(.24, .05, .03), .5);
+      color += fire(.30 + lit * .55 * n) * lit * 1.1;
+      color += fire(.9) * smoothstep(5., 0., abs(r - torn - 3.)) * through * .8;
+      gl_FragColor = vec4(color, thick * uPower * smoothstep(0., .7, uAge) * smoothstep(115., 60., r) * exp(-uBoom * 1.1) * .96);
+    }
+    """ }), Node { at: v3(CRASH_POINT.x, CLOUDS, CRASH_POINT.z), culled: false })
+
+    let dome = s.add(group, s.solid(sphere(1.0, 48, 32)), s.paint(Paint { blend: .Add, uniforms: own.to_vec(), fragment: """
+    uniform float uPower;
+    uniform float uBoom;
+    varying vec3 vP;
+    varying vec3 vN;
+    ${FIRE}
+    void main() {
+      vec3 n = normalize(vN);
+      float rim = pow(1. - abs(dot(n, normalize(cameraPosition - vP))), 1.6);
+      float n3 = fbm3(n * 4.5 + vec3(0., -uBoom * 1.6, 0.));
+      float body = exp(-uBoom * 2.6);
+      float heat = body * 1.2 + n3 * .75 * exp(-uBoom * .9) + rim * .35 - .22;
+      gl_FragColor = vec4(fire(heat), smoothstep(.16, .5, heat) * (body * .9 + rim * .8) * exp(-uBoom * 1.5) * uPower);
+    }
+    """ }), Node { at: CRASH_POINT, culled: false })
+
+    let crown = s.add(group, s.solid(tube_wall(1.9, 1.0, 1.0, 72, 14).moved(0.0, 0.5, 0.0)), s.paint(Paint { blend: .Alpha, uniforms: own.to_vec(), fragment: """
+    uniform float uPower;
+    uniform float uBoom;
+    varying vec3 vP;
+    varying vec2 vUv;
+    ${FIRE}
+    void main() {
+      float x = vUv.x * 6.28318;
+      vec2 round = vec2(cos(x), sin(x));
+      float spike = noise2(round * 7. + 3.) * .55 + noise2(round * 17. + 8.) * .45;
+      float n = fbm3(vec3(round * 3.4, vUv.y * 3.2 - uBoom * 1.1));
+      float top = .30 + spike * .85;
+      float body = smoothstep(top, top - .22, vUv.y) * smoothstep(.18, .46, n + (1. - vUv.y) * .35 - uBoom * .06);
+      float heat = (1. - vUv.y) * 1.25 * exp(-uBoom * .42) + n * .5 - .30;
+      vec3 soot = mix(vec3(.05, .032, .045), vec3(.30, .23, .22), uDay) * (.5 + n);
+      vec3 color = soot + fire(heat) * smoothstep(.18, .55, heat);
+      gl_FragColor = vec4(color, body * uPower * smoothstep(5.2, 2.2, uBoom));
+    }
+    """ }), Node { at: v3(CRASH_POINT.x, -1.0, CRASH_POINT.z), culled: false })
+
+    let dust = s.add(group, s.solid(tube_wall(1.04, 1.0, 1.0, 96, 8).moved(0.0, 0.5, 0.0)), s.paint(Paint { blend: .Alpha, uniforms: own.to_vec(), fragment: """
+    uniform float uPower;
+    uniform float uBoom;
+    varying vec3 vP;
+    varying vec2 vUv;
+    ${FIRE}
+    void main() {
+      float x = vUv.x * 6.28318;
+      vec3 q = vec3(cos(x) * 9., sin(x) * 9., vUv.y * 2.2 - uBoom * 2.4);
+      float n = fbm3(q) * .7 + noise3(q * 3.7) * .3;
+      float body = smoothstep(.95, .25, vUv.y + (n - .5) * .9) * smoothstep(.25, .55, n + .18);
+      float heat = (1. - vUv.y) * .95 * exp(-uBoom * 1.1) + (n - .5) * .8;
+      vec3 color = mix(vec3(.10, .055, .06), vec3(.62, .46, .40), uDay) * (.45 + n * .9) + fire(heat) * smoothstep(.28, .7, heat);
+      float close = smoothstep(2., 14., distance(vP, cameraPosition));
+      gl_FragColor = vec4(color, body * uPower * exp(-uBoom * .75) * close * .95);
+    }
+    """ }), Node { at: v3(CRASH_POINT.x, -0.4, CRASH_POINT.z), culled: false })
+
+    let chunks = s.debris(group, 170, """
+    uniform float uBoom;
+    uniform float uPower;
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float t = max(uBoom - s.w * .22, 0.);
+      float a = s.x * 6.28318;
+      float speed = 6. + s.z * 24.;
+      p = ${glsl(CRASH_POINT)} + vec3(sin(a), 0., cos(a)) * (6. + speed * t);
+      p.y += 4. + t * (17. + s.y * 25.) - t * t * 11.;
+      float down = step(p.y, .3);
+      p.y = max(p.y, .15);
+      size = vec3(.5 + s.y * 1.5, .5 + s.z * 1.2, .5 + s.w * 1.5) * step(.0001, uBoom) * uPower * mix(1., smoothstep(6., 4.4, uBoom), down);
+      spin = vec2(s.w * 9. + t * (3. + s.y * 6.) * (1. - down), a + t * 3. * (1. - down));
+    }
+    """, """
+    uniform float uBoom;
+    ${FIRE}
+    void main() {
+      vec3 color = shade(mix(vec3(.10, .07, .10), vec3(.30, .23, .25), uDay), normalize(vN), vP);
+      float hot = exp(-uBoom * (.25 + vPick * .6));
+      gl_FragColor = vec4(color + fire(.35 + hot * .55) * hot * (.45 + vPick), 1.);
+    }
+    """, own)
+
+    let _ = s.particles(group, 1500, """
+    uniform float uFall;
+    uniform float uBoom;
+    ${FIRE}
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      if (s.z < .42) {
+        if (uBoom > 0. || uAge < .25) { color = vec4(0.); return; }
+        float life = fract(s.x + uAge * (.7 + s.w * .7));
+        float a = s.y * 6.283, tilt = s.w * 2.4 - .9;
+        float left = 1. - uFall;
+        vec3 rock = ${glsl(CRASH_POINT)} + vec3(left * 7., left * ${fixed(HEIGHT, 1)}, left * -10.);
+        p = rock + vec3(cos(a) * cos(tilt), sin(tilt), sin(a) * cos(tilt)) * ${fixed(TITAN * 1.05, 2)} * (1. + life * .25);
+        p.y += life * (12. + uFall * 34.);
+        size = .55 * (1. - life * .6);
+        color = vec4(fire(1. - life * .8), (1. - life) * uPower * smoothstep(.25, .8, uAge) * .9);
+        return;
+      }
+      if (uBoom <= 0.) { color = vec4(0.); return; }
+      float t = uBoom - s.w * 1.4;
+      float life = t / (3.4 + s.y * 3.);
+      if (life < 0. || life > 1.) { color = vec4(0.); return; }
+      p = vec3((s.x - .5) * 52., 21. * (1. - life) * (.4 + s.y), mix(-44., 9., fract(s.z * 9.1)));
+      p.xz += vec2(sin(t * 1.3 + s.x * 40.), cos(t * 1.1 + s.y * 40.)) * (.5 + t * .3);
+      p.y = max(p.y, .42);
+      size = .05 + s.w * .08;
+      float blink = .55 + .45 * sin(t * 9. + s.x * 60.);
+      color = vec4(fire(.95 - life * .6), sin(life * 3.14159) * blink * uPower);
+    }
+    """, own, .Add)
+    Titan { fall, boom, rock, clouds, dome, crown, dust, chunks }
+}
+
+pub fn Titan.update(t: Titan, mut s: Scene, age: f64, power: f64) {
+    let boom = most(0.0, age - METEOR_CRASH - METEOR_CRASH_FREEZE)
+    let at = titan_at(age)
+    s.set(t.fall, 1.0 - (at.y - CRASH_POINT.y) / HEIGHT)
+    s.set(t.boom, boom)
+    s.nodes[t.rock].at = at
+    s.nodes[t.rock].turn = Quat.xyz(0.5 + age * 0.10, 0.8, age * 0.14)
+    s.nodes[t.rock].size = same(most(0.001, TITAN * (1.0 + boom * 1.6) * power))
+    s.nodes[t.rock].visible = boom < 0.2
+    s.nodes[t.clouds].visible = boom < 3.5
+    let burst = boom > 0.0
+    for node in [t.dome, t.crown, t.dust, t.chunks] { s.nodes[node].visible = burst }
+    s.nodes[t.dome].size = same(12.0 + 50.0 * (1.0 - exp(-boom * 1.7)))
+    s.nodes[t.dome].visible = burst && boom < 3.0
+    let wide = 9.0 + 11.0 * (1.0 - exp(-boom * 1.2))
+    s.nodes[t.crown].size = v3(wide, most(0.01, 46.0 * (1.0 - exp(-boom * 2.3)) * exp(-boom * 0.28)), wide)
+    s.nodes[t.crown].visible = burst && boom < 5.2
+    let front = 12.0 + 62.0 * (1.0 - exp(-boom * 1.15))
+    s.nodes[t.dust].size = v3(front, 5.0 + boom * 5.0, front)
+    s.nodes[t.dust].visible = burst && boom < 4.0
+}

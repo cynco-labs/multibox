@@ -1,0 +1,466 @@
+/// Surfaces lit by a room: metal, plastic and lacquer, glowing strips and printed labels. The
+/// lighting is three.js's physical material and environment filter, cut down to what the relics use
+/// (MIT, copyright three.js authors).
+namespace landing
+
+priv const LEVELS: u32 = 6
+priv const ROOM_SIZE: u32 = 256
+
+priv const SURFACE_VERTEX: str = """
+varying vec3 vView;
+varying vec3 vNormal;
+void main() {
+  vec4 at = vec4(position, 1.);
+  vec3 n = normal;
+  #ifdef COPIES
+    at = instanceMatrix * at;
+    n = mat3(instanceMatrix) * n;
+  #endif
+  vNormal = normalize(normalMatrix * n);
+  vec4 view = modelViewMatrix * at;
+  vView = -view.xyz;
+  gl_Position = projectionMatrix * view;
+}
+"""
+
+priv const TO_SCREEN: str = """
+vec3 toScreen(vec3 c) { return mix(pow(c, vec3(.41666)) * 1.055 - .055, c * 12.92, vec3(lessThanEqual(c, vec3(.0031308)))); }
+"""
+
+priv const SURFACE: str = """
+#define PI 3.141592653589793
+#define RECIPROCAL_PI .3183098861837907
+#define saturate(a) clamp(a, 0., 1.)
+precision highp samplerCube;
+varying vec3 vView;
+varying vec3 vNormal;
+uniform vec3 uColor;
+uniform vec3 uGlow;
+uniform vec2 uFinish;
+uniform vec3 uFront;
+uniform vec3 uRim;
+uniform vec3 uAmbient;
+uniform float uRoom;
+uniform samplerCube tRoom;
+uniform sampler2D tSpecular;
+$TO_SCREEN
+float pow2(float x) { return x * x; }
+vec3 fresnel(vec3 f0, float d) {
+  float f = exp2((-5.55473 * d - 6.98316) * d);
+  return f0 * (1. - f) + f;
+}
+vec3 gloss(vec3 f0, float rough, vec3 light, vec3 v, vec3 n) {
+  float a2 = pow2(pow2(rough));
+  vec3 h = normalize(light + v);
+  float nl = saturate(dot(n, light)), nv = saturate(dot(n, v)), nh = saturate(dot(n, h)), vh = saturate(dot(v, h));
+  float shadow = nl * sqrt(a2 + (1. - a2) * pow2(nv)) + nv * sqrt(a2 + (1. - a2) * pow2(nl));
+  float spread = pow2(nh) * (a2 - 1.) + 1.;
+  return fresnel(f0, vh) * (.5 / max(shadow, 1e-6) * (RECIPROCAL_PI * a2 / pow2(spread)));
+}
+void scatter(vec2 split, vec3 f0, out vec3 once, out vec3 again) {
+  once = f0 * split.x + split.y;
+  float lost = 1. - (split.x + split.y);
+  vec3 average = f0 + (1. - f0) * .047619;
+  again = once * average / (1. - lost * average) * lost;
+}
+vec3 room(vec3 v, vec3 n, float rough) {
+  vec3 r = normalize(mix(reflect(-v, n), n, pow2(pow2(rough))));
+  return textureLod(tRoom, r, 5. * rough * (2. - rough)).rgb * uRoom;
+}
+vec3 neutral(vec3 c) {
+  float x = min(c.r, min(c.g, c.b));
+  c -= x < .08 ? x - 6.25 * x * x : .04;
+  float peak = max(c.r, max(c.g, c.b));
+  if (peak < .76) return c;
+  float shown = 1. - .24 * .24 / (peak + .24 - .76);
+  c *= shown / peak;
+  return mix(c, vec3(shown), 1. - 1. / (.15 * (peak - shown) + 1.));
+}
+void main() {
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(vView);
+  vec3 bend = max(abs(dFdx(n)), abs(dFdy(n)));
+  float widen = max(max(bend.x, bend.y), bend.z);
+  float metal = uFinish.x;
+  float rough = min(max(uFinish.y, .045) + widen, 1.);
+  vec3 body = RECIPROCAL_PI * (uColor * (1. - metal));
+  vec3 f0 = mix(vec3(.04), uColor, metal);
+  float facing = saturate(dot(n, v));
+  vec2 split = textureLod(tSpecular, vec2(rough, facing), 0.).rg;
+  vec3 gain = 1. + f0 * (1. / (split.x + split.y) - 1.);
+  vec3 lights[2] = vec3[2](normalize(vec3(3., 6., 7.)), normalize(vec3(-6., 2., -5.)));
+  vec3 colors[2] = vec3[2](uFront, uRim);
+  vec3 color = uGlow;
+  for (int i = 0; i < 2; i++) {
+    vec3 light = saturate(dot(n, lights[i])) * colors[i];
+    color += light * gloss(f0, rough, lights[i], v, n) * gain;
+    color += light * body * (1. - fresnel(vec3(.04), saturate(dot(v, normalize(lights[i] + v)))));
+  }
+  vec3 plainOnce, plainAgain, metalOnce, metalAgain;
+  scatter(split, vec3(.04), plainOnce, plainAgain);
+  scatter(split, uColor, metalOnce, metalAgain);
+  vec3 around = uAmbient + PI * textureLod(tRoom, n, 5.).rgb * uRoom;
+  color += around * body * (1. - plainOnce - plainAgain);
+  color += (uAmbient * RECIPROCAL_PI + room(v, n, rough)) * (mix(plainOnce, metalOnce, metal) + mix(plainAgain, metalAgain, metal));
+  #ifdef LACQUER
+    float smoothed = min(.45 + widen, 1.);
+    vec3 coat = vec3(0.);
+    for (int i = 0; i < 2; i++) coat += saturate(dot(n, lights[i])) * colors[i] * gloss(vec3(.04), smoothed, lights[i], v, n);
+    vec2 thin = textureLod(tSpecular, vec2(smoothed, facing), 0.).rg;
+    coat += (uAmbient * RECIPROCAL_PI + room(v, n, smoothed)) * (.04 * thin.x + thin.y);
+    color = color * (1. - .3 * fresnel(vec3(.04), facing)) + coat * .3;
+  #endif
+  gl_FragColor = vec4(toScreen(neutral(color)), 1.);
+}
+"""
+
+/// How much light a rough surface returns, by roughness and angle: 16 by 16 pairs of half floats.
+priv const SPECULAR: [u32; 256] = [
+    0x3ad130b5, 0x3a4d314c, 0x391c33d2, 0x382835ef, 0x36a637f3, 0x353938d1, 0x34103979, 0x325239f8,
+    0x30f03a53, 0x2fc93a94, 0x2e353abf, 0x2d053ada, 0x2c1f3ae8, 0x2ae03aed, 0x29d13aea, 0x28ff3ae1,
+    0x38e43638, 0x38ce364a, 0x385e3699, 0x372c374e, 0x35a43839, 0x346238dc, 0x32c4396e, 0x313439de,
+    0x30033a2b, 0x2e3a3a59, 0x2ce13a6d, 0x2bba3a6e, 0x2a333a5f, 0x290a3a49, 0x28263a2d, 0x26e83a0a,
+    0x36d73894, 0x36c93897, 0x367538a3, 0x35ac38bc, 0x349c38ee, 0x3332393e, 0x31863997, 0x303839e2,
+    0x2e753a13, 0x2cf53a29, 0x2bac3a2d, 0x29ff3a21, 0x28bc3a04, 0x279039dc, 0x261a39ad, 0x24fa3978,
+    0x34a839ac, 0x34a339ac, 0x348039ae, 0x342339ae, 0x330e39b1, 0x31a939c2, 0x306339e0, 0x2eb539fc,
+    0x2d1d3a0c, 0x2bcf3a14, 0x29ff3a07, 0x28a339e9, 0x273c39be, 0x25b33989, 0x2488394a, 0x23453907,
+    0x32233a77, 0x321f3a76, 0x32043a73, 0x31b33a6a, 0x31143a58, 0x303b3a45, 0x2eb63a34, 0x2d313a26,
+    0x2bef3a1e, 0x2a0d3a0b, 0x28a139ec, 0x271b39c0, 0x25803987, 0x24493944, 0x22bd38fa, 0x215538ac,
+    0x2fca3b07, 0x2fca3b06, 0x2fb83b00, 0x2f7c3af4, 0x2eea3adb, 0x2e003ab4, 0x2cec3a85, 0x2bc53a5e,
+    0x2a003a36, 0x28993a0d, 0x270739dc, 0x256239a0, 0x2424395a, 0x2268390b, 0x20fd38b7, 0x1fd1385f,
+    0x2cb93b69, 0x2cbb3b68, 0x2cbb3b62, 0x2cae3b56, 0x2c783b3b, 0x2c0a3b0d, 0x2ae33acf, 0x29983a92,
+    0x28673a54, 0x26d03a17, 0x253c39d3, 0x24023989, 0x22263935, 0x20bd38dc, 0x1f54387d, 0x1db3381d,
+    0x296b3ba9, 0x296f3ba8, 0x297b3ba3, 0x29873b98, 0x29763b7f, 0x29273b4e, 0x28953b0e, 0x27b73ac2,
+    0x263b3a73, 0x24e73a23, 0x239b39d0, 0x21d93976, 0x207e3917, 0x1ee738b2, 0x1d53384b, 0x1c1e37c7,
+    0x25cb3bd2, 0x25d33bd1, 0x25f03bcd, 0x261f3bc2, 0x26453bad, 0x262d3b7d, 0x25c43b3e, 0x250f3aec,
+    0x243a3a93, 0x22ce3a32, 0x215b39d0, 0x202a3969, 0x1e6e38fe, 0x1cf1388f, 0x1b9b381f, 0x19dd3762,
+    0x21ab3be9, 0x21b73be9, 0x21e53be5, 0x22413bdd, 0x22a73bc9, 0x22ec3ba0, 0x22cd3b62, 0x22473b0f,
+    0x21753aae, 0x20883a44, 0x1f4939d4, 0x1dbe3960, 0x1c7738e9, 0x1ae83870, 0x195337f1, 0x181b3708,
+    0x1cea3bf6, 0x1cfb3bf6, 0x1d383bf3, 0x1dbd3bec, 0x1e7c3bda, 0x1f253bb7, 0x1f793b7d, 0x1f4c3b2c,
+    0x1ea63ac6, 0x1dbb3a55, 0x1cbd39da, 0x1b9d395a, 0x1a0038d8, 0x18ac3855, 0x173c37ab, 0x159836b7,
+    0x17363bfc, 0x17593bfc, 0x17e73bf9, 0x18963bf4, 0x19973be4, 0x1aa83bc6, 0x1b843b91, 0x1bd23b43,
+    0x1b8a3ade, 0x1acd3a65, 0x19d339e2, 0x18cd3957, 0x17b338ca, 0x1613383e, 0x14bf376d, 0x135e366f,
+    0x101b3bff, 0x10393bff, 0x10c83bfc, 0x12263bf9, 0x14283bea, 0x15843bcf, 0x16c53b9f, 0x179a3b54,
+    0x17ce3af0, 0x17713a76, 0x16a439ea, 0x15a73956, 0x14a738bf, 0x13793829, 0x11ea3735, 0x10a1362d,
+    0x061b3c00, 0x066a3c00, 0x081c3bfe, 0x0a4c3bfa, 0x0d163bed, 0x0fb33bd5, 0x114d3ba9, 0x127c3b63,
+    0x132f3b01, 0x13443a85, 0x12d239f4, 0x120d3957, 0x112238b5, 0x103c3817, 0x0ed33703, 0x0d6d35f0,
+    0x007a3c00, 0x00893c00, 0x011d3bfe, 0x027c3bfb, 0x04fa3bf0, 0x08813bda, 0x0acd3bb1, 0x0c973b6f,
+    0x0d7b3b10, 0x0df13a93, 0x0def39fe, 0x0d8a3959, 0x0ce938af, 0x0c313808, 0x0af036d5, 0x09a335b9,
+    0x00003c00, 0x00013c00, 0x00153bff, 0x00593bfb, 0x00fd3bf2, 0x01df3bdd, 0x031c3bb7, 0x047c3b79,
+    0x05d43b1d, 0x06d53aa0, 0x075a3a08, 0x075e395d, 0x06f738aa, 0x064837f4, 0x057636ac, 0x049f3586
+]
+
+/// The light every surface shares, and the room it reflects.
+pub struct Lighting { room: u64, specular: u64, front: u64, rim: u64, ambient: u64, strength: u64 }
+
+pub fn Lighting.open(mut s: Scene) -> Lighting {
+    let specular = s.handle()
+    s.out.word(OP_TABLE)
+    s.out.count(specular)
+    s.out.word(16)
+    s.out.word(16)
+    for w in SPECULAR { s.out.word(w) }
+    let l = Lighting {
+        room: filtered_room(mut s)
+        specular
+        front: s.vector("uFront", V3 {})
+        rim: s.vector("uRim", rgb(0x8f7bff).scale(2.6))
+        ambient: s.vector("uAmbient", V3 {})
+        strength: s.number("uRoom", 0.0)
+    }
+    l.set(mut s, 0.0)
+    l
+}
+
+pub fn Lighting.set(l: Lighting, mut s: Scene, day: f64) {
+    s.set3(l.front, rgb(0xfff8f0).scale(2.4 + day * 1.4))
+    s.set3(l.ambient, rgb(0x8d8a9c).scale(0.35 + day * 1.4))
+    s.set(l.strength, 1.3 + day * 0.7)
+}
+
+@derive(Copy)
+pub struct Substance {
+    pub color: V3
+    pub metal: f64
+    pub rough: f64
+    pub glow: f64 = 0.0
+    pub lacquer: bool = false
+    /// Worn by a shape that is drawn many times.
+    pub copies: bool = false
+}
+
+pub fn Scene.surface(mut s: Scene, l: Lighting, f: Substance) -> u64 {
+    let uniforms = [s.vector("uColor", f.color), s.vector("uGlow", f.color.scale(f.glow)), s.pair("uFinish", f.metal, f.rough), l.front, l.rim, l.ambient, l.strength]
+    s.look(Paint {
+        vertex: if f.copies { "#define COPIES\n$SURFACE_VERTEX" } else { SURFACE_VERTEX }
+        fragment: if f.lacquer { "#define LACQUER\n$SURFACE" } else { SURFACE }
+        uniforms: uniforms.to_vec()
+        side: .Front
+        textures: ["tRoom", "tSpecular"]
+        bound: [l.room, l.specular]
+    })
+}
+
+priv const FLAT_VERTEX: str = """
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }
+"""
+
+/// One colour, whatever the light.
+pub fn Scene.lamp(mut s: Scene, color: V3) -> u64 {
+    let shown = s.vector("uColor", color)
+    s.look(Paint {
+        vertex: FLAT_VERTEX
+        fragment: """
+        uniform vec3 uColor;
+        $TO_SCREEN
+        void main() { gl_FragColor = vec4(toScreen(uColor), 1.); }
+        """
+        uniforms: [shown]
+        side: .Front
+    })
+}
+
+pub const LABEL_WIDTH: u32 = 1024
+pub const LABEL_HEIGHT: u32 = 176
+
+/// Words on a clear ground, drawn by the page in its own font.
+pub fn Scene.label(mut s: Scene, words: str) -> u64 {
+    let texture = s.handle()
+    s.out.word(OP_WORDS)
+    s.out.count(texture)
+    s.out.word(LABEL_WIDTH)
+    s.out.word(LABEL_HEIGHT)
+    s.out.word(6)
+    s.out.text("600 104px \"Space Grotesk Variable\", system-ui, sans-serif")
+    s.out.text("#f2f0f7")
+    s.out.text(words)
+    s.look(Paint {
+        vertex: FLAT_VERTEX
+        fragment: """
+        varying vec2 vUv;
+        uniform sampler2D tWords;
+        $TO_SCREEN
+        void main() { vec4 ink = texture2D(tWords, vUv); gl_FragColor = vec4(toScreen(ink.rgb), ink.a); }
+        """
+        blend: .Over
+        side: .Front
+        textures: ["tWords"]
+        bound: [texture]
+    })
+}
+
+/// A cube map's six faces: where each looks, and which way is up in it.
+priv const FACES: [(V3, V3); 6] = [
+    (V3 { x: 1.0 }, V3 { y: 1.0 }),
+    (V3 { x: -1.0 }, V3 { y: 1.0 }),
+    (V3 { y: 1.0 }, V3 { z: -1.0 }),
+    (V3 { y: -1.0 }, V3 { z: 1.0 }),
+    (V3 { z: 1.0 }, V3 { y: 1.0 }),
+    (V3 { z: -1.0 }, V3 { y: 1.0 }),
+]
+
+priv fn cube(mut s: Scene, levels: u32, depth: bool) -> u64 {
+    let id = s.handle()
+    s.out.word(OP_CUBE)
+    s.out.count(id)
+    s.out.word(ROOM_SIZE)
+    s.out.word(levels)
+    s.out.flag(depth)
+    id
+}
+
+/// Draws what is below `root` into the six faces of one level of a cube.
+priv fn draw_faces(mut s: Scene, cube: u64, level: u32, root: u64, near: f64, far: f64) {
+    for i in 0..6 {
+        let (way, up) = FACES[i]
+        let z = way.scale(-1.0)
+        let x = up.cross(z)
+        let y = z.cross(x)
+        let inverse = Mat4 { e: [x.x, y.x, z.x, 0.0, x.y, y.y, z.y, 0.0, x.z, y.z, z.z, 0.0, 0.0, 0.0, 0.0, 1.0] }
+        s.out.word(OP_FACE)
+        s.out.count(cube)
+        s.out.count(i)
+        s.out.word(level)
+        s.out.word(ROOM_SIZE >> level)
+        s.draw(root, View { projection: Mat4.perspective(-90.0, 1.0, near, far, 1.0), inverse, eye: V3 {} }, false)
+    }
+}
+
+priv const FILTER_VERTEX: str = """
+varying vec3 vWay;
+void main() {
+  vWay = normalize(position);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  gl_Position.z = gl_Position.w;
+}
+"""
+
+priv const FILTER_HEAD: str = """
+#define PI 3.141592653589793
+precision highp samplerCube;
+varying vec3 vWay;
+uniform samplerCube tFrom;
+"""
+
+/// Softens hard edges by a small angle.
+priv const SOFTEN: str = """
+uniform float uSigma;
+void main() {
+  vec3 n = normalize(vWay);
+  vec3 up = abs(n.z) < .999 ? vec3(0., 0., 1.) : vec3(1., 0., 0.);
+  vec3 tangent = normalize(cross(up, n));
+  vec3 bitangent = cross(n, tangent);
+  float widest = min(3. * uSigma, PI);
+  float kept = 1. - exp(-.5 * widest * widest / (uSigma * uSigma));
+  vec3 color = vec3(0.);
+  float total = 0.;
+  for (int i = 0; i < 20; i++) {
+    float theta = uSigma * sqrt(-2. * log(1. - (float(i) + .5) / 20. * kept));
+    float phi = float(i) * 2.39996322973;
+    vec3 way = cos(theta) * n + sin(theta) * (cos(phi) * tangent + sin(phi) * bitangent);
+    float weight = sin(theta) / theta;
+    color += weight * textureLod(tFrom, way, 0.).rgb;
+    total += weight;
+  }
+  gl_FragColor = vec4(color / total, 1.);
+}
+"""
+
+/// The room as a nearly smooth surface reflects it, from samples of its highlight.
+priv const GATHER_SMOOTH: str = """
+#define SAMPLES 256u
+uniform float uRough;
+uniform float uBias;
+float flipped(uint bits) {
+  bits = (bits << 16u) | (bits >> 16u);
+  bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+  bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+  bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+  bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+  return float(bits) * 2.3283064365386963e-10;
+}
+void main() {
+  vec3 n = normalize(vWay);
+  if (uRough < .001) { gl_FragColor = vec4(textureLod(tFrom, n, 0.).rgb, 1.); return; }
+  float alpha = uRough * uRough;
+  float alpha2 = alpha * alpha;
+  vec3 up = abs(n.z) < .999 ? vec3(0., 0., 1.) : vec3(1., 0., 0.);
+  vec3 tangent = normalize(cross(up, n));
+  vec3 bitangent = cross(n, tangent);
+  vec3 color = vec3(0.);
+  float total = 0.;
+  for (uint i = 0u; i < SAMPLES; i++) {
+    vec2 xi = vec2(float(i) / float(SAMPLES), flipped(i));
+    float q = 1. / (1. - xi.x + alpha2 * xi.x);
+    float nl = (1. - xi.x - alpha2 * xi.x) * q;
+    if (nl <= 0.) continue;
+    float phi = 2. * PI * xi.y;
+    float reach = 2. * alpha * sqrt(xi.x * (1. - xi.x)) * q;
+    vec3 way = n * nl + (tangent * cos(phi) + bitangent * sin(phi)) * reach;
+    color += textureLod(tFrom, way, max(log2(alpha2 * q) + uBias, 0.)).rgb * nl;
+    total += nl;
+  }
+  gl_FragColor = vec4(color / total, 1.);
+}
+"""
+
+/// The room as a rough surface reflects it, from every texel of a small copy.
+priv const GATHER_ROUGH: str = """
+uniform float uRough;
+uniform float uSize;
+uniform float uLevel;
+void main() {
+  vec3 n = normalize(vWay);
+  float alpha = uRough * uRough;
+  float alpha2 = alpha * alpha;
+  int size = int(uSize);
+  vec3 color = vec3(0.);
+  float total = 0.;
+  for (int face = 0; face < 3; face++) for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+    vec2 at = (vec2(x, y) + .5) * (2. / uSize) - 1.;
+    vec3 way = face == 0 ? vec3(1., at) : (face == 1 ? vec3(at.x, 1., at.y) : vec3(at, 1.));
+    float near = inversesqrt(1. + dot(at, at));
+    float nl = dot(n, way);
+    way *= nl < 0. ? -1. : 1.;
+    nl = abs(nl) * near;
+    float d = 1. + alpha2 + (alpha2 - 1.) * nl;
+    float weight = nl * near * near * near / (d * d);
+    color += textureLod(tFrom, way, uLevel).rgb * weight;
+    total += weight;
+  }
+  gl_FragColor = vec4(color / total, 1.);
+}
+"""
+
+priv fn panel(mut s: Scene, room: u64, color: V3, width: f64, height: f64, at: V3) {
+    let shape = s.solid(plane(width, height))
+    let look = unlit(mut s, color)
+    let _ = s.add(room, shape, look, Node { at, turn: Quat.looking(V3 {}, at) })
+}
+
+priv fn unlit(mut s: Scene, color: V3) -> u64 {
+    let shown = s.vector("uColor", color)
+    s.look(Paint { vertex: FLAT_VERTEX, fragment: "uniform vec3 uColor;\nvoid main() { gl_FragColor = vec4(uColor, 1.); }", uniforms: [shown] })
+}
+
+/// A cube to draw through one of the filters above, reading from `source`.
+priv fn filter(mut s: Scene, source: u64, code: str, uniforms: [u64]) -> u64 {
+    let root = s.group(NOTHING, Node {})
+    let shape = s.solid(block(5.0, 5.0, 5.0))
+    let look = s.look(Paint {
+        vertex: FILTER_VERTEX
+        fragment: "$FILTER_HEAD\n$code"
+        uniforms: uniforms.to_vec()
+        side: .Back
+        depth_test: false
+        depth_write: .Some(false)
+        textures: ["tFrom"]
+        bound: [source]
+    })
+    let _ = s.add(root, shape, look, Node { culled: false })
+    root
+}
+
+/// A dark room with five lit panels, as a cube map whose levels go from sharp to rough.
+priv fn filtered_room(mut s: Scene) -> u64 {
+    let room = s.group(NOTHING, Node {})
+    let walls = s.solid(sphere(30.0, 24, 16))
+    let dark = unlit(mut s, rgb(0x0d0a1d))
+    let _ = s.mesh(room, walls, dark)
+    panel(mut s, room, rgb(0xcfd2ff).scale(9.0), 9.0, 5.0, v3(2.0, 11.0, 4.0))
+    panel(mut s, room, rgb(0xffffff).scale(14.0), 1.1, 12.0, v3(-9.0, 3.0, 6.0))
+    panel(mut s, room, rgb(0x8f7bff).scale(5.0), 6.0, 12.0, v3(12.0, 1.0, 2.0))
+    panel(mut s, room, rgb(0xffd9b0).scale(6.0), 1.4, 9.0, v3(8.0, -1.0, 9.0))
+    panel(mut s, room, rgb(0x4b3aa6).scale(3.0), 18.0, 5.0, v3(0.0, -9.0, 4.0))
+
+    let sharp = cube(mut s, 0, true)
+    let filtered = cube(mut s, LEVELS, false)
+    let sigma = s.number("uSigma", 0.02 / std.f64.sqrt(2.0))
+    let soften = filter(mut s, sharp, SOFTEN, [sigma])
+    let soften_back = filter(mut s, filtered, SOFTEN, [sigma])
+    let rough = s.number("uRough", 0.0)
+    let bias = s.number("uBias", 0.0)
+    let size = s.number("uSize", 16.0)
+    let level_read = s.number("uLevel", 4.0)
+    let smooth = filter(mut s, sharp, GATHER_SMOOTH, [rough, bias])
+    let coarse = filter(mut s, sharp, GATHER_ROUGH, [rough, size, level_read])
+    s.settle()
+    draw_faces(mut s, sharp, 0, room, 0.1, 100.0)
+    draw_faces(mut s, filtered, 0, soften, 1.0, 10.0)
+    draw_faces(mut s, sharp, 0, soften_back, 1.0, 10.0)
+    s.out.word(OP_LEVELS)
+    s.out.count(sharp)
+    for level in 0..LEVELS {
+        let r = 1.0 - std.f64.sqrt(1.0 - level.to_f64() / (LEVELS - 1).to_f64())
+        s.set(rough, r)
+        if level > 2 {
+            draw_faces(mut s, filtered, level, coarse, 1.0, 10.0)
+        } else {
+            s.set(bias, if r > 0.0 { 8.5 + 0.5 * std.f64.log2(6.0 / (256.0 * squared(squared(r)))) } else { 0.0 })
+            draw_faces(mut s, filtered, level, smooth, 1.0, 10.0)
+        }
+    }
+    for root in [room, soften, soften_back, smooth, coarse] { s.nodes[root].visible = false }
+    filtered
+}

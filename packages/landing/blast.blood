@@ -1,0 +1,218 @@
+/// Deafening Blast: everything gathers above the wizard, then goes at once.
+namespace landing
+
+const WAVE_REACH: f64 = 32.0
+const WAVE_PACE: f64 = 1.7
+const GATHER_LIGHT: u32 = 0x8f74ff
+const HIT_LIGHT: u32 = 0xefe6ff
+
+priv const CORE: str = "${glsl(OVERHEAD)}"
+
+priv const ACCENT: str = "vec3 accent(float pick) { return pick < .34 ? vec3(.62, .36, 1.9) : pick < .67 ? vec3(.04, .95, 1.35) : vec3(1.9, .74, .08); }"
+
+@derive(Copy)
+pub struct Blast { pub group: u64, age: u64, after: u64, power: u64, heat: u64, core: u64, dome: u64, shards: u64, bolts: u64 }
+
+pub fn Blast.open(mut s: Scene, group: u64) -> Blast {
+    let age = s.number("uAge", 0.0)
+    let after = s.number("uAfter", -1.0)
+    let power = s.number("uPower", 0.0)
+    let heat = s.number("uHeat", 0.0)
+    let own = [age, after, power, heat]
+
+    let core_shape = s.solid(icosahedron(1.0, 3))
+    let core_look = s.paint(Paint { blend: .Add, uniforms: own.to_vec(), fragment: """
+    uniform float uHeat;
+    uniform float uPower;
+    varying vec3 vP;
+    varying vec3 vN;
+    ${ACCENT}
+    void main() {
+      float facing = abs(dot(normalize(vN), normalize(cameraPosition - vP)));
+      float swirl = fract(atan(vN.x, vN.z) / 6.28318 + vN.y * .6 + uTime * 1.7);
+      vec3 color = mix(accent(swirl), vec3(2.6, 2.4, 3.), smoothstep(.45, .95, facing) * uHeat);
+      gl_FragColor = vec4(color, smoothstep(0., .5, facing) * uPower);
+    }
+    """ })
+    let core = s.add(group, core_shape, core_look, Node { at: OVERHEAD })
+    let dome_shape = s.solid(icosahedron(1.0, 4))
+    let dome_look = s.paint(Paint { blend: .Add, uniforms: own.to_vec(), fragment: """
+    uniform float uAfter;
+    uniform float uPower;
+    varying vec3 vP;
+    varying vec3 vN;
+    void main() {
+      float rim = 1. - abs(dot(normalize(vN), normalize(cameraPosition - vP)));
+      float shell = smoothstep(.55, .95, rim);
+      gl_FragColor = vec4(vec3(1.5, 1.35, 2.1), shell * exp(-uAfter * 7.) * uPower * .8);
+    }
+    """ })
+    let dome = s.add(group, dome_shape, dome_look, Node { at: OVERHEAD })
+    let shards = s.debris(group, 110, """
+    uniform float uAfter;
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float t = max(uAfter, 0.);
+      float life = t / (1.5 + s.w * 1.7);
+      float a = s.x * 6.28318;
+      float rise = s.y * 1.15 - .18;
+      float reach = (5. + s.z * 17.) * (1. - exp(-t * 2.3)) / 1.5;
+      p = ${CORE} - vec3(0., .9, 0.) + normalize(vec3(sin(a), rise, cos(a))) * reach;
+      p.y = max(p.y - t * t * (.7 + s.w * 1.3), .25);
+      size = vec3(.22 + s.z * .62, .085, .085) * step(0., uAfter) * smoothstep(1., .7, life);
+      spin.x = (s.w - .5) * 16. * (1. - exp(-t * 1.4)) + s.x * 9.;
+      spin.y = spin.x * .7 + a;
+    }
+    """, """
+    ${ACCENT}
+    void main() {
+      float tone = vN.y > .4 ? 1.25 : vN.x > .3 ? .5 : .82;
+      gl_FragColor = vec4(accent(vPick) * tone, 1.);
+    }
+    """, own)
+
+    let sheet = s.solid(plane_of(1.0, 1.0, 128, 6))
+    for order in 0..3 {
+        let pick = 0.1 + order.to_f64() * 0.4
+        let look = s.paint(Paint { blend: .Add, uniforms: own.to_vec(), vertex: """
+        uniform float uAfter;
+        varying vec2 vUv;
+        varying float vLife;
+        varying float vReach;
+        varying float vNear;
+        void main() {
+          vUv = uv;
+          float t = uAfter - ${fixed(order.to_f64() * 0.09, 2)};
+          vLife = t;
+          float reach = .7 + ${fixed(WAVE_REACH, 1)} * (1. - exp(-max(t, 0.) * ${fixed(WAVE_PACE, 1)}));
+          vReach = reach;
+          float a = uv.x * 6.28318;
+          float tooth = noise2(vec2(cos(a), sin(a)) * 26. + uTime * 2.) * .55 + .45;
+          float height = (1.1 + reach * .13) * tooth;
+          float curl = uv.y * uv.y * (.5 + reach * .05);
+          vec3 p = vec3(sin(a) * (reach - curl), .1 + uv.y * height, ${fixed(CASTER.z, 1)} + cos(a) * (reach - curl));
+          vNear = smoothstep(2.5, 8., distance(p, cameraPosition));
+          gl_Position = t < 0. ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(p, 1.);
+        }
+        """, fragment: """
+        uniform float uPower;
+        varying float vNear;
+        varying vec2 vUv;
+        varying float vLife;
+        varying float vReach;
+        ${ACCENT}
+        void main() {
+          vec2 cell = floor(vec2(vUv.x * vReach * 26., vUv.y * 14.));
+          float grain = hash21(cell + floor(uTime * 18.));
+          float crest = smoothstep(.72, .97, vUv.y) * step(.18 + max(vLife, 0.) * 1.1, noise2(vec2(vUv.x * vReach * 14., uTime * 9.)));
+          float foot = smoothstep(.16, 0., vUv.y);
+          float streak = step(.62, noise2(vec2(vUv.x * vReach * 9., vUv.y * 2. - vLife * 7.)));
+          float fade = exp(-max(vLife, 0.) * 2.6) * smoothstep(.72, .28, vLife) * step(0., vLife) * vNear;
+          float body = streak * step(vUv.y * .85, grain) * .42;
+          gl_FragColor = vec4(accent(${fixed(pick, 1)}) * (1. + crest), (crest * .95 + foot * .55 + body) * fade * uPower);
+        }
+        """ })
+        let _ = s.add(group, sheet, look, Node { culled: false })
+    }
+    let _ = s.particles(group, 1100, """
+    uniform float uAfter;
+    ${ACCENT}
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float arm = floor(s.x * 3.);
+      if (uAfter < 0.) {
+        float k = (uAge - s.y * .52) / .40;
+        if (k <= 0. || k >= 1.) { color = vec4(0.); return; }
+        float reach = mix(4.6 + s.z * 3., 0., k * k);
+        float a = arm * 2.0944 + (s.w - .5) * .55 + k * 2.4 + uAge * 1.6;
+        p = ${CORE} + vec3(sin(a) * reach, (s.z - .62) * 3.4 * (1. - k * k), cos(a) * reach);
+        size = mix(.075, .035, k);
+        color = vec4(accent(arm / 3. + .1) * 1.3, smoothstep(0., .25, k) * uPower);
+        return;
+      }
+      float life = uAfter / (1.3 + s.w * 3.2);
+      if (life > 1.) { color = vec4(0.); return; }
+      float a = s.x * 6.28318 * 7.;
+      float rise = s.y * 1.5 - .35;
+      vec3 way = normalize(vec3(sin(a), rise, cos(a)));
+      float reach = (3. + s.z * 15.) * (1. - exp(-uAfter * 2.8)) / 1.6;
+      p = ${CORE} - vec3(0., .7, 0.) + way * reach;
+      p.x += sin(uAfter * 1.3 + s.w * 40.) * .35 * life;
+      p.y = max(p.y - uAfter * uAfter * (.22 + s.w * .34), .3 + s.z * .3);
+      size = .04 + s.w * .045;
+      float glint = .55 + .45 * step(.4, fract(s.y * 13. + uAfter * 2.6));
+      color = vec4(accent(fract(s.w * 5.7)) * (1. + exp(-uAfter * 5.) * 1.6), (1. - life) * glint * uPower);
+    }
+    """, own, .Add)
+    let bolts = s.lightning(group, power, v3(0.45, 0.22, 1.5), v3(2.6, 2.3, 3.6))
+    Blast { group, age, after, power, heat, core, dome, shards, bolts }
+}
+
+pub fn Blast.update(b: Blast, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    let after = age - BLAST_IMPACT - BLAST_FREEZE
+    let pull = squared(clamp01(age / BLAST_GATHERED))
+    let silent = age >= BLAST_GATHERED && age < BLAST_IMPACT
+    let struck = age >= BLAST_IMPACT
+    s.set(b.age, age)
+    s.set(b.after, after)
+    s.set(b.power, power)
+    s.set(b.heat, pull)
+    s.nodes[b.core].visible = !struck
+    s.nodes[b.core].size = same(if silent { 0.13 } else { 0.02 + pull * (0.4 + sin(age * 70.0) * 0.03) })
+    s.nodes[b.dome].visible = after > 0.0 && after < 0.8
+    s.nodes[b.dome].size = same(most(0.001, 8.0 * (1.0 - exp(-most(0.0, after) * 8.0))))
+    s.nodes[b.shards].visible = after > 0.0 && after < 3.4
+    let sparks = Bolts.at(age)
+    let live = if struck { exp(-most(0.0, after) * 2.2) } else if silent { 0.0 } else { pull }
+    for i in 0..9 {
+        if sparks.random.next() > live { continue }
+        let angle = (i.to_f64() + sparks.random.next()) / 9.0 * PI * 2.0
+        let reach = if struck { 5.0 + sparks.random.next() * 9.0 } else { 1.2 + pull * 2.6 }
+        let tip = v3(OVERHEAD.x + cos(angle) * reach, most(0.4, OVERHEAD.y + (sparks.random.next() - 0.6) * reach), OVERHEAD.z + sin(angle) * reach * (if struck { -0.9 } else { 0.6 }))
+        sparks.strike(OVERHEAD, tip, if struck { 0.12 } else { 0.05 }, 8, struck)
+    }
+    sparks.draw(mut s, b.bolts)
+    out.shock_at = OVERHEAD
+    out.mood = rgb(0x4a38a8)
+    let hit_light = rgb(HIT_LIGHT)
+
+    if !struck {
+        out.light_at = v3(0.0, 4.1, 0.9)
+        out.light = rgb(GATHER_LIGHT)
+        out.light_power = if silent { 1.2 } else { 1.4 + pull * 6.0 }
+        out.cast = ramp(age, 0.05, 0.6)
+        out.wind = if silent { 0.0 } else { -0.9 * pull }
+        out.dim = if silent { 1.0 } else { pull * 0.8 }
+        out.shake = if silent { 0.0 } else { pull * pull * 0.12 }
+        out.push = if silent { 1.5 } else { pull * 1.3 }
+        out.zoom = if silent { 0.09 } else { pull * 0.06 }
+        out.shock_radius = 0.12
+        out.shock_power = -pull * 0.7
+        out.pace = if silent { 0.1 } else { 1.0 }
+        return
+    }
+    if after <= 0.0 {
+        out.cast = 1.0
+        out.impact = 1.0
+        out.pace = 0.0
+        out.push = 1.5
+        out.zoom = 0.09
+        return
+    }
+    out.thrust = ramp(after, 0.0, 0.07) * (1.0 - ramp(after, 0.9, 1.8))
+    out.cast = 1.0 - ramp(after, 0.0, 0.07)
+    out.light_at = v3(0.0, 4.4, 0.2)
+    out.light = hit_light.lerp(rgb(GATHER_LIGHT), ramp(after, 0.1, 1.4))
+    out.light_power = 1.6 + 11.0 * exp(-after * 3.0)
+    out.mood = out.mood.lerp(hit_light, 0.4 * exp(-after * 2.4))
+    out.flash = 0.42 * exp(-after * 9.0)
+    out.shake = 1.3 * exp(-after * 3.0)
+    out.push = -1.6 * exp(-after * 2.4)
+    out.zoom = -0.07 * exp(-after * 3.0)
+    out.roll = 0.07 * exp(-after * 3.2) * cos(after * 15.0)
+    out.brace = exp(-after * 5.5)
+    out.wind = 0.15 + 2.1 * exp(-after * 1.6)
+    out.shock_radius = after * 1.5
+    out.shock_power = 1.3 * exp(-after * 2.6)
+    out.quake_radius = WAVE_REACH * (1.0 - exp(-after * WAVE_PACE))
+    out.quake_power = 2.0 * exp(-after * 1.3)
+    out.pace = 0.35 + 0.65 * ramp(after, 0.3, 1.3)
+}

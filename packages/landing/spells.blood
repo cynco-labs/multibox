@@ -1,0 +1,150 @@
+/// The ten spells: what each is called, what it takes to cast, and what it means.
+namespace landing
+
+@derive(Copy, Eq, Ord)
+pub enum Reagent { Model, Sandbox, Tools }
+
+pub const REAGENTS: [Reagent; 3] = [.Model, .Sandbox, .Tools]
+
+@derive(Copy, Eq)
+pub enum SpellId { Tornado, ColdSnap, IceWall, ForgeSpirits, Meteor, SunStrike, DeafeningBlast, GhostWalk, Emp, Alacrity }
+
+pub const SPELL_IDS: [SpellId; 10] = [.Tornado, .ColdSnap, .IceWall, .ForgeSpirits, .Meteor, .SunStrike, .DeafeningBlast, .GhostWalk, .Emp, .Alacrity]
+
+pub struct SpellInfo { pub slug: str, pub name: str, pub recipe: [Reagent; 3], pub meaning: str }
+
+pub fn SpellId.info(id: SpellId) -> SpellInfo {
+    match id {
+        .Tornado => SpellInfo { slug: "tornado", name: "Tornado", recipe: [.Model, .Model, .Sandbox], meaning: "Lifts your repo onto its own cloud machine and branch." }
+        .ColdSnap => SpellInfo { slug: "cold-snap", name: "Cold Snap", recipe: [.Sandbox, .Sandbox, .Sandbox], meaning: "Freezes a finished setup so later threads start from it." }
+        .IceWall => SpellInfo { slug: "ice-wall", name: "Ice Wall", recipe: [.Sandbox, .Sandbox, .Tools], meaning: "Keeps your API key outside the machine." }
+        .ForgeSpirits => SpellInfo { slug: "forge-spirits", name: "Forge Spirits", recipe: [.Tools, .Tools, .Sandbox], meaning: "Hands work to subagents that run beside the thread." }
+        .Meteor => SpellInfo { slug: "meteor", name: "Meteor", recipe: [.Tools, .Tools, .Model], meaning: "Keeps working on the pull request until CI is green." }
+        .SunStrike => SpellInfo { slug: "sun-strike", name: "Sun Strike", recipe: [.Tools, .Tools, .Tools], meaning: "Sends work from your phone, wherever you are." }
+        .DeafeningBlast => SpellInfo { slug: "deafening-blast", name: "Deafening Blast", recipe: [.Model, .Sandbox, .Tools], meaning: "Opens the pull request, as you." }
+        .GhostWalk => SpellInfo { slug: "ghost-walk", name: "Ghost Walk", recipe: [.Sandbox, .Sandbox, .Model], meaning: "Close the laptop. The thread carries on without it." }
+        .Emp => SpellInfo { slug: "emp", name: "EMP", recipe: [.Model, .Model, .Model], meaning: "Idle machines pause or stop on their own." }
+        .Alacrity => SpellInfo { slug: "alacrity", name: "Alacrity", recipe: [.Model, .Model, .Tools], meaning: "Sets how hard the model thinks, thread by thread." }
+    }
+}
+
+/// The spell that three reagents make, in any order. Every combination makes one.
+pub fn spell_for(recipe: [Reagent; 3]) -> SpellId {
+    let wanted = counts(recipe)
+    for id in SPELL_IDS { if counts(id.info().recipe) == wanted { return id } }
+    .Alacrity
+}
+
+priv fn counts(recipe: [Reagent; 3]) -> [u8; 3] {
+    let n: [u8; 3] = [0, 0, 0]
+    for r in recipe { n[r.index()] += 1 }
+    n
+}
+
+pub fn Reagent.index(r: Reagent) -> u64 { match r { .Model => 0, .Sandbox => 1, .Tools => 2 } }
+
+pub fn SpellId.index(id: SpellId) -> u64 {
+    for i in 0..SPELL_IDS.len() { if SPELL_IDS[i] == id { return i } }
+    0
+}
+
+/// A spell's meshes, once built.
+pub enum Spell {
+    Tornado(Tornado)
+    ColdSnap(ColdSnap)
+    IceWall(IceWall)
+    ForgeSpirits(Forge)
+    Meteor(Meteor)
+    SunStrike(SunStrike)
+    DeafeningBlast(Blast)
+    GhostWalk(GhostWalk)
+    Emp(Emp)
+    Alacrity(Alacrity)
+}
+
+pub fn Spell.open(mut s: Scene, id: SpellId, group: u64) -> Spell {
+    match id {
+        .Tornado => .Tornado(Tornado.open(mut s, group))
+        .ColdSnap => .ColdSnap(ColdSnap.open(mut s, group))
+        .IceWall => .IceWall(IceWall.open(mut s, group))
+        .ForgeSpirits => .ForgeSpirits(Forge.open(mut s, group))
+        .Meteor => .Meteor(Meteor.open(mut s, group))
+        .SunStrike => .SunStrike(SunStrike.open(mut s, group))
+        .DeafeningBlast => .DeafeningBlast(Blast.open(mut s, group))
+        .GhostWalk => .GhostWalk(GhostWalk.open(mut s, group))
+        .Emp => .Emp(Emp.open(mut s, group))
+        .Alacrity => .Alacrity(Alacrity.open(mut s, group))
+    }
+}
+
+pub fn Spell.update(spell: Spell, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    match spell {
+        .Tornado(x) => x.update(mut s, age, power, mut out)
+        .ColdSnap(x) => x.update(mut s, age, power, mut out)
+        .IceWall(x) => x.update(mut s, age, power, mut out)
+        .ForgeSpirits(x) => x.update(mut s, age, power, mut out)
+        .Meteor(x) => x.update(mut s, age, power, mut out)
+        .SunStrike(x) => x.update(mut s, age, power, mut out)
+        .DeafeningBlast(x) => x.update(mut s, age, power, mut out)
+        .GhostWalk(x) => x.update(mut s, age, power, mut out)
+        .Emp(x) => x.update(mut s, age, power, mut out)
+        .Alacrity(x) => x.update(mut s, age, power, mut out)
+    }
+}
+
+pub fn SpellId.duration(id: SpellId) -> f64 {
+    match id {
+        .Tornado => TORNADO_DURATION
+        .ColdSnap => 5.5
+        .IceWall => ICE_DURATION
+        .ForgeSpirits => FORGE_DURATION
+        .Meteor => METEOR_DURATION
+        .SunStrike => SUN_DURATION
+        .DeafeningBlast => BLAST_DURATION
+        .GhostWalk => 6.0
+        .Emp => EMP_DURATION
+        .Alacrity => 5.0
+    }
+}
+
+/// The moment that stands for the whole spell when motion is reduced.
+pub fn SpellId.still_age(id: SpellId) -> f64 {
+    match id {
+        .Tornado => 5.9
+        .ColdSnap => 2.6
+        .IceWall => 4.2
+        .ForgeSpirits => 3.6
+        .Meteor => METEOR_BURST - 0.05
+        .SunStrike => SUN_IMPACT + 0.42
+        .DeafeningBlast => BLAST_IMPACT + BLAST_FREEZE + 0.24
+        .GhostWalk => 2.0
+        .Emp => 2.1
+        .Alacrity => 1.6
+    }
+}
+
+/// Whether the smiths begin their work over again between two ages.
+pub fn SpellId.repeats(id: SpellId, before: f64, after: f64) -> bool {
+    id == .ForgeSpirits && before > FORGE_START && wrap(after - FORGE_START, FORGE_LOOP) < wrap(before - FORGE_START, FORGE_LOOP)
+}
+
+/// Whether a spell's blow lands between two ages.
+pub fn SpellId.strikes(id: SpellId, before: f64, after: f64) -> bool {
+    let hits = blows(id)
+    for hit in hits { if before < hit && after >= hit { return true } }
+    if id == .ForgeSpirits && before > FORGE_START { return wrap(before - FORGE_START, FORGE_LOOP) < FORGE_SLAM && wrap(after - FORGE_START, FORGE_LOOP) >= FORGE_SLAM }
+    false
+}
+
+priv fn blows(id: SpellId) -> Vec<f64> {
+    match id {
+        .Tornado => [TORNADO_TOUCH, TORNADO_RIP, TORNADO_CLOSE]
+        .ColdSnap => [COLD_SNAP]
+        .IceWall => [ICE_IMPACT]
+        .Meteor => [METEOR_CRASH, METEOR_IMPACT]
+        .SunStrike => [SUN_IMPACT]
+        .DeafeningBlast => [BLAST_IMPACT]
+        .Emp => [EMP_CRACK]
+        _ => []
+    }
+}

@@ -65,6 +65,7 @@ pnpm test
 | `apps/mobile` | [Expo app](apps/mobile/README.md) |
 | `packages/agent` | Agent loop, tools and machines |
 | `packages/backend` | Convex schema and functions |
+| `packages/landing` | Landing page: markup, behaviour and 3D scene, written in [Blood](https://github.com/anomalyco/blood). `pnpm --filter @kael/landing generate` rebuilds the committed `landing.wasm` and `page.html` |
 | `packages/shared` | Code shared by web, mobile and backend |
 | `packages/ui` | Shared components and design tokens |
 
