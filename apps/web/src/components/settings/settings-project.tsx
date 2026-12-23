@@ -1,9 +1,13 @@
 import { api } from "@kael/backend/convex/_generated/api";
+import { agentModelKey, selectAgentReasoningEffort, type AgentModelOption } from "@kael/backend/convex/lib/agentModels";
+import { DEFAULT_PROJECT_SETTINGS, storedModelSelection, type ProjectSettings } from "@kael/backend/convex/lib/projectSettings";
+import type { AgentHarness } from "@kael/shared/agent-harnesses";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { ArrowLeft } from "@kael/ui/components/icons";
-import { KaelLoader } from "#/components/kael-loader";
+import { useMemo, useState } from "react";
 
-import { ProjectAgentSettingsForm } from "#/components/project-agent-settings";
+import { BloodScreen } from "#/blood/blood-screen";
+import { AgentModelPicker } from "#/components/agent-model-picker";
+import { AgentReasoningPicker } from "#/components/agent-reasoning-picker";
 import { ENVIRONMENT_DESCRIPTION, SandboxEnvironmentView } from "#/components/thread/sandbox-environment-view";
 import { useModelProviders } from "#/lib/model-providers";
 
@@ -11,59 +15,80 @@ export function SettingsProject({ projectId, onBack }: { projectId: string; onBa
   const { isAuthenticated } = useConvexAuth();
   const project = useQuery(api.projects.get, { projectId });
   const { modelOptions } = useModelProviders(isAuthenticated);
-  const scorecards = useQuery(api.agentMetrics.scorecards, {});
   const updateSettings = useMutation(api.projects.updateAgentSettings);
+  const [edited, setEdited] = useState<ProjectSettings>();
+  const [saving, setSaving] = useState(false);
 
-  return (
-    <div className="flex flex-col gap-8">
-      <div className="min-w-0">
-        <button
-          type="button"
-          onClick={onBack}
-          className="-ml-2 inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
-          All projects
-        </button>
-        {project ? <h2 className="mt-3 truncate font-mono text-[13px] font-medium text-foreground">{project.repoFullName}</h2> : null}
-      </div>
+  const draft = edited ?? project?.agentSettings ?? DEFAULT_PROJECT_SETTINGS;
+  const { model, subAgentsEnabled } = draft;
+  const chosen = storedModelSelection(model);
+  const chosenKey = chosen ? agentModelKey(chosen) : "";
+  const option = modelOptions.find((candidate) => candidate.key === chosenKey);
+  const efforts = chosen ? option?.reasoningEfforts ?? [] : [];
+  const choose = (selected: AgentModelOption, harness: AgentHarness | undefined) => setEdited({
+    ...draft,
+    model: {
+      provider: selected.provider,
+      modelId: selected.modelId,
+      reasoningEffort: selectAgentReasoningEffort(selected, chosen?.reasoningEffort),
+      harness,
+    },
+  });
+  const save = async (settings: ProjectSettings | null) => {
+    setSaving(true);
+    try {
+      await updateSettings({ projectId, settings });
+      setEdited(undefined);
+    } finally {
+      setSaving(false);
+    }
+  };
 
-      {project === undefined ? (
-        <div className="flex min-h-28 items-center justify-center gap-2 text-xs text-muted-foreground">
-          <KaelLoader />
-          Loading project
-        </div>
-      ) : project === null ? (
-        <p className="text-sm text-muted-foreground">Project not found.</p>
-      ) : (
-        <>
-          <section aria-label="New threads" className="flex flex-col gap-4">
-            <div>
-              <h2 className="text-[15px] font-medium text-foreground">New threads</h2>
-              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">Defaults for new threads. Existing threads keep their settings.</p>
-            </div>
-            <ProjectAgentSettingsForm
-              key={projectId}
-              settings={project.agentSettings}
-              models={modelOptions}
-              scorecards={scorecards}
-              onSave={async (settings) => {
-                await updateSettings({ projectId, settings });
-              }}
-            />
-          </section>
+  const found = project ? "here" : project === null ? "missing" : "loading";
+  const repo = project?.repoFullName ?? "";
+  const hasDefaults = Boolean(project?.agentSettings);
+  const isEdited = Boolean(edited);
+  const modelId = model?.modelId ?? "";
+  const available = !model || Boolean(option);
+  const hasReasoning = efforts.length > 0;
+  const facts = useMemo(() => ({
+    environment: ENVIRONMENT_DESCRIPTION,
+    project: { found, repo, hasDefaults },
+    draft: { edited: isEdited, saving, subagents: subAgentsEnabled, model: modelId, available, hasReasoning },
+  }), [available, found, hasDefaults, hasReasoning, isEdited, modelId, repo, saving, subAgentsEnabled]);
 
-          <section aria-label="Environment variables" className="flex flex-col gap-4">
-            <div>
-              <h2 className="text-[15px] font-medium text-foreground">Environment variables</h2>
-              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{ENVIRONMENT_DESCRIPTION}</p>
-            </div>
-            <div className="overflow-hidden rounded-lg border border-border/70 bg-card/40">
-              <SandboxEnvironmentView key={projectId} projectId={projectId} header={null} />
-            </div>
-          </section>
-        </>
-      )}
-    </div>
-  );
+  const asks = {
+    back: onBack,
+    subagents: (state: string) => setEdited({ ...draft, subAgentsEnabled: state === "on" }),
+    appDefault: () => setEdited({ ...draft, model: undefined }),
+    save: () => save(draft),
+    reset: () => save(null),
+  };
+
+  const parts = {
+    model: (
+      <AgentModelPicker
+        models={modelOptions}
+        value={chosenKey}
+        disabled={saving || modelOptions.length === 0}
+        triggerClassName="rounded-md border border-border/80 text-[13px] font-medium"
+        onValueChange={(key) => {
+          const selected = modelOptions.find((candidate) => candidate.key === key);
+          if (selected) choose(selected, chosen?.harness);
+        }}
+        harness={chosen ? { value: chosen.harness, onValueChange: (harness, selected) => choose(selected, harness) } : undefined}
+      />
+    ),
+    reasoning: chosen ? (
+      <AgentReasoningPicker
+        efforts={efforts}
+        value={selectAgentReasoningEffort(option, chosen.reasoningEffort)}
+        disabled={saving}
+        onValueChange={(reasoningEffort) => setEdited({ ...draft, model: { ...chosen, reasoningEffort } })}
+      />
+    ) : null,
+    environment: <SandboxEnvironmentView projectId={projectId} header={null} />,
+  };
+
+  return <BloodScreen name="settings.project" facts={facts} asks={asks} parts={parts} />;
 }

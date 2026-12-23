@@ -10,6 +10,7 @@ pub enum Screen {
     Git(app.git.State)
     Models(app.models.State)
     Mcp(app.mcp.State)
+    Project(app.project.State)
     Projects(app.projects.State)
     Sandboxes(app.sandboxes.State)
     Github(app.github.State)
@@ -25,6 +26,7 @@ pub enum Msg {
     Github(app.github.Msg)
     Models(app.models.Msg)
     Mcp(app.mcp.Msg)
+    Project(app.project.Msg)
     Projects(app.projects.Msg)
     Sandboxes(app.sandboxes.Msg)
 }
@@ -44,6 +46,7 @@ pub fn Page.open(name: str) -> Page {
     if name == "settings.git" { p.screen = .Git(app.git.State.open(mut p.out)) }
     if name == "settings.github" { p.screen = .Github(app.github.State.open(mut p.out)) }
     if name == "settings.mcp" { p.screen = .Mcp(app.mcp.State.open(mut p.out)) }
+    if name == "settings.project" { p.screen = .Project(app.project.State.open(mut p.out)) }
     if name == "settings.projects" { p.screen = .Projects(app.projects.State.open(mut p.out)) }
     if name == "settings.sandboxes" { p.screen = .Sandboxes(app.sandboxes.State.open(mut p.out)) }
     if name == "settings.models" { p.screen = .Models(app.models.State.open(mut p.out)) }
@@ -61,6 +64,7 @@ priv fn Page.show(mut p: Page) {
         .Git(s) => s.show(mut v)
         .Models(s) => s.show(mut v)
         .Mcp(s) => s.show(mut v)
+        .Project(s) => s.show(mut v)
         .Projects(s) => s.show(mut v)
         .Sandboxes(s) => s.show(mut v)
         .Github(s) => s.show(mut v)
@@ -107,6 +111,11 @@ priv fn Page.tell(mut p: Page, msg: Msg, said: view.Said) {
             let next = move s
             if msg is .Mcp(m) { next.on(m, said, mut p.out) }
             p.screen = .Mcp(move next)
+        }
+        .Project(s) => {
+            let next = move s
+            if msg is .Project(m) { next.on(m, said, mut p.out) }
+            p.screen = .Project(move next)
         }
         .Projects(s) => {
             let next = move s
