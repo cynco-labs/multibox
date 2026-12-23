@@ -1,0 +1,19 @@
+/// How numbers read.
+namespace app.numbers
+
+/// The nearest whole number.
+pub fn whole(n: f64) -> i64 { std.f64.floor(n + 0.5).to_i64() }
+
+/// A number that is not negative, with one digit after its point.
+pub fn tenths(n: f64) -> str {
+    let t = whole(n * 10.0)
+    "${t / 10}.${t % 10}"
+}
+
+test "numbers round to the nearest" {
+    assert whole(1.4) == 1
+    assert whole(1.5) == 2
+    assert tenths(0.0) == "0.0"
+    assert tenths(1.96) == "2.0"
+    assert tenths(12.34) == "12.3"
+}

@@ -363,18 +363,12 @@ priv fn State.name_error(s: State, k: Skill) -> str {
 
 priv fn State.ready(s: State, k: Skill) -> bool { !k.saving && k.name.len() > 0 && s.name_error(k).len() == 0 && k.steps.trim().len() > 0 }
 
-/// A number with one digit after its point.
-priv fn tenths(n: f64) -> str {
-    let t = std.f64.floor(n * 10.0 + 0.5).to_i64()
-    "${t / 10}.${t % 10}"
-}
-
 pub fn size(bytes: f64) -> str {
     if bytes < 1024.0 { return "${bytes.to_i64()} B" }
     let kilo = bytes / 1024.0
-    if kilo < 10.0 { return "${tenths(kilo)} KB" }
-    if kilo < 1024.0 { return "${std.f64.floor(kilo + 0.5).to_i64()} KB" }
-    "${tenths(kilo / 1024.0)} MB"
+    if kilo < 10.0 { return "${app.numbers.tenths(kilo)} KB" }
+    if kilo < 1024.0 { return "${app.numbers.whole(kilo)} KB" }
+    "${app.numbers.tenths(kilo / 1024.0)} MB"
 }
 
 priv struct Folder {

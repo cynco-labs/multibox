@@ -1,0 +1,233 @@
+/// Settings, Projects, one project: the defaults for its new threads, and its environment variables.
+/// The page keeps the draft, because the lists of models and reasoning levels in it are the ones
+/// that threads use.
+namespace app.project
+
+pub struct Project {
+    repo: str
+    /// Whether it has defaults of its own to reset.
+    has_defaults: bool
+}
+
+/// The defaults as they are being edited.
+pub struct Draft {
+    /// Whether anything differs from what is saved because the person changed it.
+    edited: bool = false
+    saving: bool = false
+    subagents: bool = true
+    /// The chosen model, or empty for the app's own choice.
+    model: str = ""
+    /// Whether the chosen model can be used now.
+    available: bool = true
+    has_reasoning: bool = false
+}
+
+/// How well a model has done at building here.
+pub struct Score {
+    model: str
+    best: bool
+    summary: str
+}
+
+pub enum Found {
+    Loading
+    Missing
+    Here(Project)
+}
+
+@derive(Copy)
+pub enum Msg {
+    Project
+    Draft
+    Environment
+    Scores
+    Back
+    Subagents
+    AppDefault
+    Reset
+    Save
+    Saved
+    SaveFailed
+}
+
+pub struct State {
+    found: Found = .Loading
+    draft: Draft = Draft {}
+    environment: str = ""
+    scores: Vec<Score> = []
+    saved: bool = false
+    error: str = ""
+}
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.follow("project", .Project(.Project))
+    out.follow("draft", .Project(.Draft))
+    out.follow("environment", .Project(.Environment))
+    out.watch("agentMetrics:scorecards", view.args(), .Project(.Scores))
+    State {}
+}
+
+priv fn Draft.read(n: std.json.Value) -> Draft { Draft { edited: view.flag(n, "edited", false), saving: view.flag(n, "saving", false), subagents: view.flag(n, "subagents", true), model: view.text(n, "model"), available: view.flag(n, "available", true), has_reasoning: view.flag(n, "hasReasoning", false) } }
+
+priv fn seconds(ms: f64) -> str { if ms >= 60000.0 { "${app.numbers.tenths(ms / 60000.0)}m" } else { "${app.numbers.whole(ms / 1000.0)}s" } }
+
+priv fn tokens(n: f64) -> str { if n >= 1000.0 { "${app.numbers.tenths(n / 1000.0)}k" } else { "${app.numbers.whole(n)}" } }
+
+priv fn summary(n: std.json.Value) -> str {
+    let runs = view.number(n, "samples").to_i64()
+    let all = "$runs ${if runs == 1 { "run" } else { "runs" }} · ${seconds(view.number(n, "medianDurationMs"))}"
+    if n.get_view("tokensPerCall").is_some() { all = "$all · ${tokens(view.number(n, "tokensPerCall"))} tok/call" }
+    if n.get_view("readsPerEdit").is_some() { all = "$all · ${app.numbers.tenths(view.number(n, "readsPerEdit"))} reads/edit" }
+    let loops = view.number(n, "fixLoops").to_i64()
+    if loops > 0 { all = "$all · ${view.number(n, "convergedFixLoops").to_i64()}/$loops fix loops green" }
+    all
+}
+
+/// The three best models of those that have built here.
+priv fn read_scores(n: std.json.Value) -> Vec<Score> {
+    let scores: Vec<Score> = []
+    if n.get_view("builder") is .Some(builder) {
+        let best = ""
+        if builder.get_view("recommended") is .Some(r) { best = "${view.text(r, "provider")}:${view.text(r, "modelId")}" }
+        if builder.get_view("models") is .Some(models) {
+            view.each(models) { m => if scores.len() < 3 {
+                let model = view.text(m, "modelId")
+                scores.push(Score { best: best == "${view.text(m, "provider")}:$model", model: move model, summary: summary(m) })
+            } }
+        }
+    }
+    scores
+}
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Project => {
+            let found = view.text(said.json, "found")
+            s.found = if found == "here" { .Here(Project { repo: view.text(said.json, "repo"), has_defaults: view.flag(said.json, "hasDefaults", false) }) } else if found == "missing" { .Missing } else { .Loading }
+        }
+        .Draft => {
+            s.draft = Draft.read(said.json)
+            if s.draft.edited { s.saved = false }
+        }
+        .Environment => s.environment = view.word(said.json)
+        .Scores => s.scores = read_scores(said.json)
+        .Back => out.ask("back", "")
+        .Subagents => out.ask("subagents", if s.draft.subagents { "off" } else { "on" })
+        .AppDefault => out.ask("appDefault", "")
+        .Reset => s.send("reset", mut out)
+        .Save => s.send("save", mut out)
+        .Saved => s.saved = true
+        .SaveFailed => {
+            let why = said.why()
+            s.error = if why.len() > 0 { move why } else { "Could not save project settings." }
+        }
+    }
+}
+
+priv fn State.send(mut s: State, how: str, mut out: view.Edits) {
+    if s.draft.saving { return }
+    s.error = ""
+    s.saved = false
+    out.call(how, "", .Project(.Saved), .Project(.SaveFailed))
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    v.el("div", "flex flex-col gap-8") { mut v =>
+        v.el("div", "min-w-0") { mut v =>
+            v.el("button", "-ml-2 inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50") { mut v =>
+                v.attr("type", "button")
+                v.on("click", .Project(.Back))
+                v.icon(.ArrowLeft, "size-3.5")
+                v.text("All projects")
+            }
+            if s.found is .Here(p) { v.label("h2", "mt-3 truncate font-mono text-[13px] font-medium text-foreground", p.repo) }
+        }
+        match s.found {
+            .Loading => v.keyed("div", "loading", "flex min-h-28 items-center justify-center gap-2 text-xs text-muted-foreground") { mut v =>
+                app.settings.loader(mut v)
+                v.text("Loading project")
+            }
+            .Missing => v.label("p", "text-sm text-muted-foreground", "Project not found.")
+            .Here(p) => {
+                chapter(mut v, "New threads", "Defaults for new threads. Existing threads keep their settings.") { mut v => s.show_defaults(p, mut v) }
+                chapter(mut v, "Environment variables", s.environment) { mut v => v.part("environment", "overflow-hidden rounded-lg border border-border/70 bg-card/40") }
+            }
+        }
+    }
+}
+
+priv fn chapter(mut v: view.View, title: str, about: str, body: (mut view.View) -> ()) {
+    v.keyed("section", title, "flex flex-col gap-4") { mut v =>
+        v.attr("aria-label", title)
+        v.el("div", "") { mut v =>
+            v.label("h2", "text-[15px] font-medium text-foreground", title)
+            v.label("p", "mt-0.5 text-xs leading-5 text-muted-foreground", about)
+        }
+        body(mut v)
+    }
+}
+
+priv fn State.show_defaults(s: State, p: Project, mut v: view.View) {
+    let d = s.draft.clone()
+    v.el("form", "flex flex-col gap-8") { mut v =>
+        v.on("submit", .Project(.Save))
+        app.settings.section(mut v, "Model") { mut v => s.show_model(mut v) }
+        app.settings.section(mut v, "Agent") { mut v => app.settings.row(mut v, "Subagents", "Let the agent delegate work to additional agents.", { mut v => app.settings.toggle(mut v, app.settings.Switch { label: "Subagents", on: d.subagents, disabled: d.saving }, .Project(.Subagents)) }) }
+        v.el("div", "-mt-4 flex flex-wrap items-center justify-between gap-3") { mut v =>
+            app.controls.button(mut v, .Ghost, .Small) { mut v =>
+                v.attr("type", "button")
+                v.flag("disabled", d.saving || !p.has_defaults)
+                v.on("click", .Project(.Reset))
+                v.text("Reset defaults")
+            }
+            v.el("div", "flex items-center gap-3") { mut v =>
+                if s.error.len() > 0 { app.settings.alert(mut v, "text-xs text-destructive", s.error) }
+                if s.saved { v.keyed("p", "saved", "text-xs text-muted-foreground") { mut v =>
+                    v.attr("role", "status")
+                    v.text("Saved")
+                } }
+                app.controls.button(mut v, .Primary, .Small) { mut v =>
+                    v.attr("type", "submit")
+                    v.flag("disabled", d.saving)
+                    v.text(if d.saving { "Saving…" } else { "Save settings" })
+                }
+            }
+        }
+    }
+}
+
+priv fn State.show_model(s: State, mut v: view.View) {
+    let d = s.draft.clone()
+    v.el("div", "flex flex-col gap-3 px-4 py-3 sm:min-h-14 sm:flex-row sm:items-center sm:gap-4") { mut v =>
+        v.el("div", "min-w-0 flex-1") { mut v =>
+            v.label("p", "text-[13px] font-medium text-foreground", "Building model")
+            if !d.available {
+                v.keyed("p", "gone", "mt-0.5 text-xs leading-5 text-[color:var(--cohere-coral)]") { mut v =>
+                    v.attr("role", "status")
+                    v.text("${d.model} is unavailable. Connect its provider or choose another model. New threads will use an available model.")
+                }
+            } else if d.model.len() == 0 { v.keyed("p", "default", "mt-0.5 text-xs leading-5 text-muted-foreground") { mut v => v.text("Uses the default model of a provider you have a key for.") } }
+        }
+        v.el("div", "flex min-w-0 flex-wrap items-center gap-2") { mut v =>
+            v.part("model", "contents")
+            if d.model.len() > 0 {
+                v.el("button", "rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:underline disabled:opacity-50") { mut v =>
+                    v.attr("type", "button")
+                    v.flag("disabled", d.saving)
+                    v.on("click", .Project(.AppDefault))
+                    v.text("Use app default")
+                }
+            }
+        }
+    }
+    if d.has_reasoning { v.keyed("div", "reasoning", "") { mut v => app.settings.row(mut v, "Reasoning", "", { mut v => v.part("reasoning", "contents") }) } }
+    if s.scores.len() > 0 {
+        v.el("ul", "space-y-0.5 px-4 py-3 font-mono text-[11px] text-muted-foreground") { mut v =>
+            v.attr("aria-label", "Building model scorecard")
+            for x in s.scores { v.el("li", "flex min-w-0 gap-2") { mut v =>
+                v.label("span", if x.best { "shrink-0 text-foreground" } else { "shrink-0" }, x.model)
+                v.label("span", "min-w-0 truncate", x.summary)
+            } }
+        }
+    }
+}
