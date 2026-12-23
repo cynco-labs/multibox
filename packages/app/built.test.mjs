@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { sourceHash } from "../../scripts/blood-source-hash.mjs";
 
 const here = import.meta.dirname;
-const CONVEX_NAME = /(?:\.watch\(|\.save\(|\.run\(\.\w+, |const \w+: str = )"(\w+):(\w+)"/g;
+const CONVEX_NAME = /(?:\.watch\(|\.save(?:_as)?\(|\.run\(\.\w+, |const \w+: str = )"(\w+):(\w+)"/g;
 
 test("the built module matches the Blood sources: run `pnpm --filter @kael/app generate` if not", () => {
   assert.equal(readFileSync(new URL("built.txt", import.meta.url), "utf8").trim(), sourceHash(here));

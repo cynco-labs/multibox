@@ -25,7 +25,7 @@ test "a choice is saved alone" {
     let p = opened("{\"commitStyle\":\"repository\",\"commitInstructions\":\"\",\"branchNaming\":\"static\",\"branchInstructions\":\"\"}")?
     p.out.json = ""
     p.say(.Git(.BranchNaming), "semantic")
-    assert p.out.json == "[\"save\",\"userSettings:setPreferences\",{\"branchNaming\":\"semantic\"},\"userSettings:get\",2]"
+    assert p.out.json == "[\"save\",\"userSettings:setPreferences\",{\"branchNaming\":\"semantic\"},{\"branchNaming\":\"semantic\"},\"userSettings:get\",2]"
 }
 
 test "instructions can be emptied" {

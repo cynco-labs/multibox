@@ -1,0 +1,79 @@
+namespace app
+
+const LOOK: str = "{\"modes\":[{\"value\":\"system\",\"label\":\"System\"},{\"value\":\"dark\",\"label\":\"Dark\"}],\"palettes\":[{\"value\":\"nord\",\"label\":\"Nord\"}],\"textSizes\":[{\"value\":\"default\",\"label\":\"Default\"},{\"value\":\"large\",\"label\":\"Large\"}],\"diffColorChoices\":[],\"markdownViews\":[],\"fileKinds\":[{\"value\":\"tests\",\"label\":\"Tests\"},{\"value\":\"database\",\"label\":\"Database\"}],\"mode\":\"dark\",\"palette\":\"nord\",\"shade\":\"dark\",\"custom\":false,\"colors\":{\"accent\":\"#112233\",\"border\":\"#445566\"},\"chatTextSize\":\"large\",\"codeTextSize\":\"default\",\"diffView\":\"split\",\"diffColors\":\"\",\"markdownView\":\"\",\"hidden\":[\"tests\",\"database\"],\"maxWallpapers\":3}"
+
+priv fn appearance(settings: str) -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.appearance")
+    p.give(.Appearance(.Look), LOOK)?
+    p.give(.Appearance(.Loaded), settings)?
+    p
+}
+
+const TWO: str = "{\"wallpaperEffect\":\"blur\",\"wallpaperKeys\":[\"k1\",\"k2\"],\"activeWallpaperKey\":\"k1\"}"
+
+test "the look of this device is shown" {
+    let p = appearance("{}")?
+    for shown in ["Your own colors for Nord in dark mode.", "Tests, Database", "\"#112233\"", "\"split\"", "\"part\",\"diff\""] { assert p.out.json.contains(shown) }
+    assert !p.out.json.contains("Secondary text")
+    assert !p.out.json.contains("\"Reset\"")
+}
+
+test "the other colors wait behind a button" {
+    let p = appearance("{}")?
+    p.out.json = ""
+    p.say(.Appearance(.ToggleAdvanced), "")
+    assert p.out.json.contains("Secondary text")
+    assert p.out.json.contains("#445566")
+}
+
+test "a color stays where it was dragged to" {
+    let p = appearance("{}")?
+    p.out.json = ""
+    p.say(.Appearance(.Paint { at: 0 }), "#abcdef")
+    assert p.out.json.contains("[\"ask\",\"color.accent\",\"#abcdef\"]")
+    assert !p.out.json.contains("#112233")
+}
+
+test "each wallpaper's address is followed once" {
+    let p = appearance(TWO)?
+    p.give(.Appearance(.Loaded), TWO)?
+    assert p.out.json.split("\"wallpapers:url\"").len() == 3
+}
+
+test "the wallpaper in use shows once its address arrives" {
+    let p = appearance(TWO)?
+    p.out.json = ""
+    p.give(.Appearance(.Url { key: "k2" }), "\"https://two\"")?
+    assert !p.out.json.contains("\"part\"")
+    p.give(.Appearance(.Url { key: "k1" }), "\"https://one\"")?
+    assert p.out.json.contains("\"part\",\"wallpaper\"")
+}
+
+test "a chosen wallpaper is saved under one name and read under another" {
+    let p = appearance(TWO)?
+    p.out.json = ""
+    p.say(.Appearance(.Select { key: "k2" }), "true")
+    assert p.out.json.contains("[\"save\",\"wallpapers:select\",{\"key\":\"k2\"},{\"activeWallpaperKey\":\"k2\"},\"userSettings:get\"")
+    p.say(.Appearance(.Select { key: "" }), "true")
+    assert p.out.json.contains("{\"key\":null},{\"activeWallpaperKey\":null}")
+}
+
+test "an upload says how far it is, and why it failed" {
+    let p = appearance("{}")?
+    p.give(.Appearance(.Progress), "42")?
+    assert p.out.json.contains("Uploading 42%")
+    p.out.json = ""
+    p.give(.Appearance(.Progress), "null")?
+    assert p.out.json.contains("\"Upload\"")
+    p.give(.Appearance(.Failed), "{\"message\":\"Too big.\"}")?
+    assert p.out.json.contains("Too big.")
+    p.give(.Appearance(.Failed), "{\"message\":\"\"}")?
+    assert p.out.json.contains("Something went wrong.")
+}
+
+test "a full set of wallpapers says so" {
+    let p = appearance(TWO)?
+    assert !p.out.json.contains("Delete one to add another.")
+    p.give(.Appearance(.Loaded), "{\"wallpaperKeys\":[\"k1\",\"k2\",\"k3\"]}")?
+    assert p.out.json.contains("You have 3 wallpapers. Delete one to add another.")
+}

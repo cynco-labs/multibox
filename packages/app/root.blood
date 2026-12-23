@@ -4,6 +4,7 @@ namespace app
 
 pub enum Screen {
     Blank
+    Appearance(app.appearance.State)
     General(app.general.State)
     Git(app.git.State)
     Models(app.models.State)
@@ -16,6 +17,7 @@ pub enum Screen {
 /// Everything a screen can be told. These stay on this side: the page only knows which element or
 /// which answer they belong to.
 pub enum Msg {
+    Appearance(app.appearance.Msg)
     General(app.general.Msg)
     Git(app.git.Msg)
     Github(app.github.Msg)
@@ -34,6 +36,7 @@ pub struct Page {
 
 pub fn Page.open(name: str) -> Page {
     let p = Page {}
+    if name == "settings.appearance" { p.screen = .Appearance(app.appearance.State.open(mut p.out)) }
     if name == "settings.general" { p.screen = .General(app.general.State.open(mut p.out)) }
     if name == "settings.git" { p.screen = .Git(app.git.State.open(mut p.out)) }
     if name == "settings.github" { p.screen = .Github(app.github.State.open(mut p.out)) }
@@ -49,6 +52,7 @@ priv fn Page.show(mut p: Page) {
     let v = view.View.new()
     match p.screen {
         .Blank => {}
+        .Appearance(s) => s.show(mut v)
         .General(s) => s.show(mut v)
         .Git(s) => s.show(mut v)
         .Models(s) => s.show(mut v)
@@ -65,6 +69,11 @@ priv fn Page.show(mut p: Page) {
 priv fn Page.tell(mut p: Page, msg: Msg, said: view.Said) {
     match move std.mem.replace(mut p.screen, .Blank) {
         .Blank => {}
+        .Appearance(s) => {
+            let next = move s
+            if msg is .Appearance(m) { next.on(m, said, mut p.out) }
+            p.screen = .Appearance(move next)
+        }
         .General(s) => {
             let next = move s
             if msg is .General(m) { next.on(m, said, mut p.out) }

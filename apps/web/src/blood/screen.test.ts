@@ -20,6 +20,7 @@ let update: () => void;
 const stop = vi.fn();
 const mutation = vi.fn<(name: string, args: unknown) => Promise<null>>();
 const onFailure = vi.fn<(error: Error) => void>();
+const onParts = vi.fn<(parts: ReadonlyMap<string, Element>) => void>();
 
 function publish(next: Value) {
   result = next;
@@ -27,7 +28,7 @@ function publish(next: Value) {
 }
 
 function open(name = "settings.git", facts: Facts = {}, asks: Asks = {}) {
-  return new BloodScreenHost(name, root, module, { convex, facts, asks, onFailure });
+  return new BloodScreenHost(name, root, module, { convex, facts, asks, onParts, onFailure });
 }
 
 function press(label: string) {
@@ -190,7 +191,7 @@ describe("the General screen", () => {
     expect(root.textContent).toContain("ada@example.com");
     press("Notify me in this browser");
     expect(asked).toHaveBeenCalledWith("alerts", "on");
-    host.update({ convex, asks, onFailure, facts: { ...facts, alerts: { enabled: false, permission: "denied" } } });
+    host.update({ convex, asks, onParts, onFailure, facts: { ...facts, alerts: { enabled: false, permission: "denied" } } });
     expect(root.textContent).toContain("This browser blocks notifications from Kael.");
     expect(onFailure).not.toHaveBeenCalled();
   });
@@ -287,7 +288,7 @@ describe("the Models screen", () => {
     expect(root.querySelector("fieldset")?.disabled).toBe(true);
     await vi.waitFor(() => expect(root.querySelector("fieldset")?.disabled).toBe(false));
     expect(modelsChanged).toHaveBeenCalledOnce();
-    host.update({ convex, asks, onFailure, facts: { ...facts, models: { ...models, plan: "standby" } } });
+    host.update({ convex, asks, onParts, onFailure, facts: { ...facts, models: { ...models, plan: "standby" } } });
     expect([plan?.checked, key?.checked]).toEqual([false, true]);
     expect(onFailure).not.toHaveBeenCalled();
   });
