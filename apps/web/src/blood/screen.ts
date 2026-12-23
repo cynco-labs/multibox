@@ -15,6 +15,7 @@ export interface ScreenPage {
   convex: ConvexReactClient | null;
   facts: Facts;
   asks: Asks;
+  onParts: (parts: ReadonlyMap<string, Element>) => void;
   onFailure: (error: Error) => void;
 }
 
@@ -97,6 +98,8 @@ export class BloodScreenHost {
   private readonly stops: (() => void)[] = [];
   private readonly followed = new Map<string, { wait: number; told: string }>();
   private readonly dialogs = new Set<HTMLDialogElement>();
+  private readonly parts = new Map<string, Element>();
+  private partsChanged = false;
   private readonly ticked = new WeakSet<HTMLInputElement>();
   private focusing: HTMLElement | undefined;
   private readonly waiting: (() => void)[] = [];
@@ -171,6 +174,8 @@ export class BloodScreenHost {
     for (const dialog of this.dialogs) if (dialog.isConnected && !dialog.open) dialog.showModal();
     this.focusing?.focus();
     this.focusing = undefined;
+    if (this.partsChanged) this.page.onParts(new Map(this.parts));
+    this.partsChanged = false;
   }
 
   private edit(edit: Edit) {
@@ -198,7 +203,7 @@ export class BloodScreenHost {
       case "watch":
         return this.watch(edit.text(1), edit.fields(2), edit.id(3));
       case "save":
-        return this.save(edit.text(1), edit.fields(2), edit.text(3), edit.id(4));
+        return this.save(edit.text(1), edit.fields(2), edit.fields(3), edit.text(4), edit.id(5));
       case "run":
         return this.runOnConvex(edit.text(1), edit.text(2), edit.fields(3), edit.text(4), edit.id(5));
       case "fetch":
@@ -243,7 +248,10 @@ export class BloodScreenHost {
       element.checked = true;
     } else if (name === "autofocus" && element instanceof HTMLElement) this.focusing = element;
     else if (name === "modal" && element instanceof HTMLDialogElement) this.dialogs.add(element);
-    else element.setAttribute(name, value);
+    else if (name === "part") {
+      this.parts.set(value, element);
+      this.partsChanged = true;
+    } else element.setAttribute(name, value);
   }
 
   private drop(element: Element, name: string) {
@@ -261,6 +269,11 @@ export class BloodScreenHost {
       const id = this.ids.get(gone);
       if (id !== undefined) this.nodes.delete(id);
       if (gone instanceof HTMLDialogElement) this.dialogs.delete(gone);
+      for (const [name, place] of this.parts) {
+        if (place !== gone) continue;
+        this.parts.delete(name);
+        this.partsChanged = true;
+      }
       gone.childNodes.forEach(forget);
     };
     forget(node);
@@ -326,14 +339,14 @@ export class BloodScreenHost {
     read();
   }
 
-  private save(mutation: string, args: Fields, query: string, wait: number) {
+  private save(mutation: string, args: Fields, shown: Fields, query: string, wait: number) {
     if (!this.page.convex) return;
     const saved = makeFunctionReference<"query", Fields, Value>(query);
     this.page.convex
       .mutation(makeFunctionReference<"mutation", Fields, Value>(mutation), args, {
         optimisticUpdate: (store) => {
           const current = store.getQuery(saved, {});
-          if (current !== undefined && isFields(current)) store.setQuery(saved, {}, { ...current, ...args });
+          if (current !== undefined && isFields(current)) store.setQuery(saved, {}, { ...current, ...shown });
         },
       })
       .then(() => this.answer(wait, true, "null"), (error: unknown) => this.answer(wait, false, failureOf(error)));

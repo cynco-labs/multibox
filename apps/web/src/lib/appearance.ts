@@ -55,7 +55,7 @@ const ROOT_PROPERTIES = [
   ...THEME_COLOR_PROPERTIES,
 ];
 
-function choice<T extends string>(options: readonly { value: T }[], stored: unknown, fallback: T): T {
+export function choice<T extends string>(options: readonly { value: T }[], stored: unknown, fallback: T): T {
   return options.find((option) => option.value === stored)?.value ?? fallback;
 }
 

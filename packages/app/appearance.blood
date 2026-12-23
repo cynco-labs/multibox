@@ -1,0 +1,412 @@
+/// Settings, Appearance: the theme and its colors, the wallpaper, and how chats and code look.
+namespace app.appearance
+
+/// One of the theme's colors that a person can replace.
+pub struct Color {
+    id: str
+    label: str
+    value: str
+}
+
+/// How Kael looks on this device. The page keeps it, because it needs it before this screen opens.
+pub struct Look {
+    modes: Vec<app.settings.Choice> = []
+    palettes: Vec<app.settings.Choice> = []
+    text_sizes: Vec<app.settings.Choice> = []
+    diff_colors: Vec<app.settings.Choice> = []
+    markdown_views: Vec<app.settings.Choice> = []
+    file_kinds: Vec<app.settings.Choice> = []
+    mode: str = ""
+    palette: str = ""
+    /// "light" or "dark": what the mode comes down to right now.
+    shade: str = ""
+    /// Whether any of the colors is the person's own.
+    custom: bool = false
+    colors: Vec<Color> = []
+    chat_text_size: str = ""
+    code_text_size: str = ""
+    diff_view: str = ""
+    diff_color: str = ""
+    markdown_view: str = ""
+    hidden: Vec<str> = []
+    /// How many wallpapers a person can keep.
+    max_wallpapers: u64 = 0
+}
+
+priv fn choices(n: std.json.Value, key: str) -> Vec<app.settings.Choice> {
+    let all: Vec<app.settings.Choice> = []
+    if n.get_view(key) is .Some(list) { view.each(list) { c => all.push(app.settings.Choice { value: view.text(c, "value"), label: view.text(c, "label") }) } }
+    all
+}
+
+/// How many of the colors show before "Advanced colors" is open.
+const MAIN_COLORS: u64 = 3
+
+priv fn colors(n: std.json.Value) -> Vec<Color> {
+    let all = [
+        Color { id: "accent", label: "Accent", value: "" },
+        Color { id: "background", label: "Background", value: "" },
+        Color { id: "foreground", label: "Foreground", value: "" },
+        Color { id: "sidebar", label: "Sidebar", value: "" },
+        Color { id: "muted", label: "Secondary text", value: "" },
+        Color { id: "border", label: "Borders", value: "" },
+    ]
+    let read: Vec<Color> = []
+    for c in all { read.push(Color { id: c.id.clone(), label: c.label.clone(), value: view.text(n, c.id) }) }
+    read
+}
+
+priv fn Look.read(n: std.json.Value) -> Look {
+    let hidden: Vec<str> = []
+    if n.get_view("hidden") is .Some(list) { hidden = view.words(list) }
+    let shown: Vec<Color> = []
+    if n.get_view("colors") is .Some(found) { shown = colors(found) }
+    Look {
+        modes: choices(n, "modes"),
+        palettes: choices(n, "palettes"),
+        text_sizes: choices(n, "textSizes"),
+        diff_colors: choices(n, "diffColorChoices"),
+        markdown_views: choices(n, "markdownViews"),
+        file_kinds: choices(n, "fileKinds"),
+        mode: view.text(n, "mode"),
+        palette: view.text(n, "palette"),
+        shade: view.text(n, "shade"),
+        custom: view.flag(n, "custom", false),
+        colors: move shown,
+        chat_text_size: view.text(n, "chatTextSize"),
+        code_text_size: view.text(n, "codeTextSize"),
+        diff_view: view.text(n, "diffView"),
+        diff_color: view.text(n, "diffColors"),
+        markdown_view: view.text(n, "markdownView"),
+        hidden: move hidden,
+        max_wallpapers: view.number(n, "maxWallpapers").to_u64(),
+    }
+}
+
+/// An image the person uploaded. Its address is empty until it arrives.
+pub struct Wallpaper {
+    key: str
+    url: str = ""
+}
+
+pub enum Msg {
+    Look
+    Progress
+    Loaded
+    Url { key: str }
+    /// Asks the page to change `what` to `value`.
+    Pick { what: str, value: str }
+    /// Asks the page to change `what` to what the field holds.
+    Choose { what: str }
+    Paint { at: u64 }
+    ToggleAdvanced
+    Effect
+    /// An empty key takes the wallpaper away.
+    Select { key: str }
+    Remove { key: str }
+    Upload
+    Done
+    Failed
+}
+
+pub struct State {
+    look: Look = Look {}
+    advanced: bool = false
+    loaded: bool = false
+    effect: str = "none"
+    active: str = ""
+    keys: Vec<str> = []
+    /// Every wallpaper seen since the screen opened, so that none is followed twice.
+    known: Vec<Wallpaper> = []
+    /// How much of an upload is done, in percent.
+    progress: Option<str> = .None
+    error: str = ""
+}
+
+const PREFERENCES: str = "userSettings:get"
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.follow("look", .Appearance(.Look))
+    out.follow("upload", .Appearance(.Progress))
+    out.watch(PREFERENCES, view.args(), .Appearance(.Loaded))
+    State {}
+}
+
+priv fn State.url(s: State, key: str) -> str {
+    for w in s.known { if w.key == key { return w.url.clone() } }
+    ""
+}
+
+priv fn State.load(mut s: State, n: std.json.Value, mut out: view.Edits) {
+    s.effect = view.maybe(n, "wallpaperEffect") ?? "none"
+    s.active = view.text(n, "activeWallpaperKey")
+    s.keys = []
+    if n.get_view("wallpaperKeys") is .Some(list) { s.keys = view.words(list) }
+    s.loaded = true
+    for key in s.keys {
+        let seen = false
+        for w in s.known { if w.key == key { seen = true } }
+        if !seen {
+            s.known.push(Wallpaper { key: key.clone() })
+            out.watch("wallpapers:url", view.args().text("key", key), .Appearance(.Url { key: key.clone() }))
+        }
+    }
+}
+
+/// A wallpaper's key as an argument, where no wallpaper is null.
+priv fn named(name: str, key: str) -> view.Args { if key.len() > 0 { view.args().text(name, key) } else { view.args().nothing(name) } }
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Look => s.look = Look.read(said.json)
+        .Progress => s.progress = if said.json is .Number { value } { .Some(value.text.clone()) } else { .None }
+        .Loaded => s.load(said.json, mut out)
+        .Url { key } => for w in mut s.known { if w.key == key { w.url = view.word(said.json) } }
+        .Pick { what, value } => out.ask(what, value)
+        .Choose { what } => out.ask(what, said.text)
+        .Paint { at } => {
+            // Kept here too, so that the page does not put the old color back while one is dragged.
+            s.look.colors[at].value = said.text.clone()
+            out.ask("color.${s.look.colors[at].id}", said.text)
+        }
+        .ToggleAdvanced => s.advanced = !s.advanced
+        .Effect => {
+            s.error = ""
+            out.save("userSettings:setPreferences", view.args().text("wallpaperEffect", said.text), PREFERENCES, .None, .Appearance(.Failed))
+        }
+        .Select { key } => {
+            s.error = ""
+            out.save_as("wallpapers:select", named("key", key), named("activeWallpaperKey", key), PREFERENCES, .None, .Appearance(.Failed))
+        }
+        .Remove { key } => {
+            s.error = ""
+            out.run(.Mutation, "wallpapers:remove", view.args().text("key", key), "", .Appearance(.Done), .Appearance(.Failed))
+        }
+        .Upload => {
+            s.error = ""
+            out.call("uploadWallpaper", "", .Appearance(.Done), .Appearance(.Failed))
+        }
+        .Done => {}
+        .Failed => {
+            let why = said.why()
+            s.error = if why.len() > 0 { why } else { "Something went wrong." }
+        }
+    }
+}
+
+/// Shows nothing until the page has said how Kael looks, which it does at once.
+pub fn State.show(s: State, mut v: view.View) {
+    if s.look.mode.len() == 0 { return }
+    v.el("div", "flex flex-col gap-8") { mut v =>
+        s.look.show_theme(mut v)
+        s.show_colors(mut v)
+        s.show_background(mut v)
+        s.look.show_chat(mut v)
+        s.look.show_code(mut v)
+    }
+}
+
+priv struct Tile {
+    /// Only one tile of a group is on.
+    group: str
+    label: str
+    on: bool
+    width: str = "w-full"
+}
+
+/// A choice that is shown as a picture with its name below.
+priv fn tile(mut v: view.View, t: Tile, msg: app.Msg, picture: (mut view.View) -> ()) {
+    v.el("label", "group flex min-w-0 cursor-pointer flex-col items-center gap-1.5 ${t.width}") { mut v =>
+        v.el("input", "peer sr-only") { mut v =>
+            v.attr("type", "radio")
+            v.attr("name", t.group)
+            v.flag("checked", t.on)
+            v.on("change", msg)
+        }
+        v.el("span", "relative block w-full overflow-hidden rounded-md border border-border/80 transition-colors peer-not-checked:group-hover:border-foreground/30 peer-checked:border-primary peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground") { mut v => picture(mut v) }
+        v.label("span", "max-w-full truncate text-xs text-muted-foreground peer-checked:text-foreground", t.label)
+    }
+}
+
+priv fn bar(mut v: view.View, class: str) { v.el("span", class) { mut _v => {} } }
+
+/// A small drawing of Kael. Without a palette it takes the one in use.
+priv fn preview(mut v: view.View, class: str, palette: str) {
+    v.el("span", "block aspect-[3/2] w-full overflow-hidden bg-(--p-sidebar) $class") { mut v =>
+        v.attr("aria-hidden", "true")
+        if palette.len() > 0 { v.attr("data-palette", palette) }
+        bar(mut v, "absolute top-[11%] left-[6%] h-[7%] w-[11%] rounded-full bg-(--p-border)")
+        v.el("span", "absolute top-[11%] right-0 bottom-0 left-[24%] rounded-tl-md border-t border-l border-(--p-border) bg-(--p-panel)") { mut v =>
+            bar(mut v, "absolute top-[16%] left-[10%] h-[5%] w-[46%] rounded-full bg-(--p-fg) opacity-70")
+            bar(mut v, "absolute top-[29%] left-[10%] h-[5%] w-[30%] rounded-full bg-(--p-muted) opacity-70")
+            v.el("span", "absolute right-[8%] bottom-[14%] left-[10%] h-[26%] rounded-md border border-(--p-border) bg-(--p-bg)") { mut v => bar(mut v, "absolute top-1/2 right-[7%] size-1.5 -translate-y-1/2 rounded-full bg-(--p-primary)") }
+        }
+    }
+}
+
+priv fn group(mut v: view.View, label: str, class: str, body: (mut view.View) -> ()) {
+    v.el("div", class) { mut v =>
+        v.attr("role", "radiogroup")
+        v.attr("aria-label", label)
+        body(mut v)
+    }
+}
+
+priv fn Look.show_theme(k: Look, mut v: view.View) {
+    app.settings.section(mut v, "Mode") { mut v =>
+        v.el("div", "flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-4") { mut v =>
+            v.label("p", "min-w-0 flex-1 text-xs leading-5 text-muted-foreground", "Follow your system, or keep Kael light or dark.")
+            group(mut v, "Mode", "flex gap-2.5") { mut v =>
+                for m in k.modes {
+                    tile(mut v, Tile { group: "mode", label: m.label.clone(), on: m.value == k.mode, width: "w-16" }, .Appearance(.Pick { what: "mode", value: m.value.clone() })) { mut v =>
+                        preview(mut v, if m.value == "dark" { "relative palette-dark" } else { "relative palette-light" }, "")
+                        if m.value == "system" { preview(mut v, "palette-dark absolute inset-0 [clip-path:inset(0_0_0_50%)]", "") }
+                    }
+                }
+            }
+        }
+    }
+    app.settings.titled(mut v, "Theme", "Each theme has a light and a dark version that follows your mode.", { mut _v => {} }, { mut v =>
+        group(mut v, "Theme", "grid grid-cols-3 gap-x-3 gap-y-4 p-4 sm:grid-cols-5") { mut v =>
+            for p in k.palettes { tile(mut v, Tile { group: "palette", label: p.label.clone(), on: p.value == k.palette }, .Appearance(.Pick { what: "palette", value: p.value.clone() })) { mut v => preview(mut v, "relative", p.value) } }
+        }
+    })
+}
+
+const QUIET: str = "rounded-sm text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+
+priv fn State.show_colors(s: State, mut v: view.View) {
+    let theme = ""
+    for p in s.look.palettes { if p.value == s.look.palette { theme = p.label.clone() } }
+    v.el("div", "flex flex-col gap-2.5") { mut v =>
+        app.settings.titled(mut v, "Colors", "Your own colors for $theme in ${s.look.shade} mode.", { mut v =>
+            if s.look.custom {
+                v.el("button", QUIET) { mut v =>
+                    v.attr("type", "button")
+                    v.on("click", .Appearance(.Pick { what: "resetColors", value: "" }))
+                    v.text("Reset")
+                }
+            }
+        }, { mut v => for at in 0..s.look.colors.len() { if at < MAIN_COLORS || s.advanced { s.look.colors[at].show(at, mut v) } } })
+        v.el("button", "group inline-flex items-center gap-1 self-start $QUIET") { mut v =>
+            v.attr("type", "button")
+            v.attr("aria-expanded", if s.advanced { "true" } else { "false" })
+            v.on("click", .Appearance(.ToggleAdvanced))
+            v.text("Advanced colors")
+            v.icon(.ChevronRight, "size-3.5 transition-transform group-aria-expanded:rotate-90")
+        }
+    }
+}
+
+priv fn Color.show(c: Color, at: u64, mut v: view.View) {
+    app.settings.row(mut v, c.label, "") { mut v =>
+        v.el("input", "size-6 cursor-pointer appearance-none overflow-hidden rounded-md border border-border/80 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0") { mut v =>
+            v.attr("type", "color")
+            v.attr("aria-label", "${c.label} color")
+            v.attr("value", c.value)
+            v.on("input", .Appearance(.Paint { at }))
+        }
+        v.el("input", "h-8 w-24 rounded-md border border-border/80 bg-transparent px-2.5 font-mono text-xs text-foreground outline-none focus:border-foreground/25") { mut v =>
+            v.attr("type", "text")
+            v.attr("aria-label", "${c.label} hex")
+            v.attr("spellcheck", "false")
+            v.attr("value", c.value)
+            v.on("change", .Appearance(.Choose { what: "color.${c.id}" }))
+        }
+    }
+}
+
+priv fn State.show_background(s: State, mut v: view.View) {
+    let full = s.keys.len() >= s.look.max_wallpapers
+    v.el("div", "flex flex-col gap-2.5") { mut v =>
+        app.settings.section(mut v, "Background") { mut v =>
+            if s.active.len() > 0 && s.url(s.active).len() > 0 { v.part("wallpaper", "relative h-44 bg-background") }
+            app.settings.row(mut v, "Home background", if full { "You have ${s.look.max_wallpapers} wallpapers. Delete one to add another." } else { "An image or GIF behind the new thread page." }) { mut v =>
+                v.el("button", "${app.settings.ACTION} tabular-nums disabled:pointer-events-none") { mut v =>
+                    v.attr("type", "button")
+                    v.flag("disabled", !s.loaded || full || s.progress.is_some())
+                    v.on("click", .Appearance(.Upload))
+                    v.icon(.Upload, "size-3.5")
+                    v.text(if s.progress is .Some(percent) { "Uploading $percent%" } else { "Upload" })
+                }
+            }
+            app.settings.row(mut v, "Background effect", "") { mut v =>
+                app.settings.select(mut v, "Background effect", s.effect, [
+                    app.settings.Choice { value: "none", label: "None" },
+                    app.settings.Choice { value: "dither", label: "Dither" },
+                    app.settings.Choice { value: "blur", label: "Blur" },
+                    app.settings.Choice { value: "grayscale", label: "Grayscale" },
+                ], !s.loaded, "w-32", .Appearance(.Effect))
+            }
+            if s.keys.len() > 0 { s.show_wallpapers(mut v) }
+        }
+        if s.error.len() > 0 { app.settings.alert(mut v, "text-xs text-destructive", s.error) }
+    }
+}
+
+priv fn State.show_wallpapers(s: State, mut v: view.View) {
+    v.el("div", "flex flex-col gap-3 px-4 py-3") { mut v =>
+        v.el("div", "") { mut v =>
+            v.label("p", "text-[13px] font-medium text-foreground", "Your wallpapers")
+            v.label("p", "mt-0.5 text-xs leading-5 text-muted-foreground", "Synced to every device you sign in on.")
+        }
+        group(mut v, "Your wallpapers", "grid grid-cols-3 gap-3 sm:grid-cols-5") { mut v =>
+            tile(mut v, Tile { group: "wallpaper", label: "None", on: s.active.len() == 0 }, .Appearance(.Select { key: "" })) { mut v => v.el("span", "grid aspect-[3/2] w-full place-items-center text-muted-foreground") { mut v => v.icon(.Ban, "size-4") } }
+            for at in 0..s.keys.len() { s.show_wallpaper(s.keys[at], "Wallpaper ${at + 1}", mut v) }
+        }
+    }
+}
+
+priv fn State.show_wallpaper(s: State, key: str, label: str, mut v: view.View) {
+    let url = s.url(key)
+    v.keyed("div", key, "group/wallpaper relative") { mut v =>
+        tile(mut v, Tile { group: "wallpaper", label: label.clone(), on: key == s.active }, .Appearance(.Select { key: key.clone() })) { mut v =>
+            v.el("span", "block aspect-[3/2] w-full bg-muted") { mut v =>
+                if url.len() > 0 {
+                    v.el("img", "size-full object-cover") { mut v =>
+                        v.attr("src", url)
+                        v.attr("alt", "")
+                    }
+                }
+            }
+        }
+        v.el("button", "absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-md bg-background/85 text-muted-foreground opacity-0 outline-none transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/wallpaper:opacity-100 pointer-coarse:opacity-100") { mut v =>
+            v.attr("type", "button")
+            v.attr("aria-label", "Delete $label")
+            v.attr("title", "Delete wallpaper")
+            v.on("click", .Appearance(.Remove { key: key.clone() }))
+            v.icon(.Trash, "size-3.5")
+        }
+    }
+}
+
+/// A row that ends in a list, which changes `what`.
+priv fn listed(mut v: view.View, label: str, about: str, value: str, all: [app.settings.Choice], what: str) { app.settings.row(mut v, label, about) { mut v => app.settings.select(mut v, label, value, all, false, "w-32", .Appearance(.Choose { what: what.clone() })) } }
+
+priv fn Look.show_chat(k: Look, mut v: view.View) {
+    app.settings.section(mut v, "Chat") { mut v =>
+        listed(mut v, "Chat text size", "Text size in messages, their code blocks, and the message box.", k.chat_text_size, k.text_sizes, "chatTextSize")
+        v.label("p", "px-4 py-3 text-[length:calc(14px*var(--chat-text-scale))] leading-[1.7] text-foreground/85", "I fixed the sign in test and opened a pull request.")
+    }
+}
+
+priv fn Look.show_code(k: Look, mut v: view.View) {
+    app.settings.section(mut v, "Code") { mut v =>
+        listed(mut v, "Code text size", "Text size in diffs, files, and the terminal.", k.code_text_size, k.text_sizes, "codeTextSize")
+        listed(mut v, "Diff view", "How code changes are laid out in threads and pull requests.", k.diff_view, [
+            app.settings.Choice { value: "unified", label: "Unified" },
+            app.settings.Choice { value: "split", label: "Split" },
+        ], "diffView")
+        listed(mut v, "Diff colors", "Blue/orange is easier to tell apart with red-green color blindness.", k.diff_color, k.diff_colors, "diffColors")
+        listed(mut v, "Markdown view", "How markdown files open in a thread's Files tab.", k.markdown_view, k.markdown_views, "markdownView")
+        app.settings.row(mut v, "Hidden in pull requests", "Collapsed in the code view and left out of its line count.") { mut v =>
+            let names = ""
+            for f in k.file_kinds { if k.hidden.contains(f.value) { names = if names.len() > 0 { "$names, ${f.label}" } else { f.label.clone() } } }
+            app.menus.menu(mut v, app.menus.Menu { id: "hidden-files", label: "Hidden in pull requests", class: "inline-flex h-8 min-w-32 items-center justify-between gap-1.5 rounded-md border border-border/80 pr-2 pl-3 text-xs text-foreground outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/50", width: "w-44" }, { mut v =>
+                v.text(if names.len() > 0 { names.clone() } else { "None" })
+                v.icon(.ChevronDown, "size-4 text-muted-foreground")
+            }, { mut v => for f in k.file_kinds { app.menus.check(mut v, k.hidden.contains(f.value), .Appearance(.Pick { what: "toggleHidden", value: f.value.clone() })) { mut v => v.text(f.label) } } })
+        }
+        v.part("diff", "")
+    }
+}

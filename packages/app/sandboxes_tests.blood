@@ -27,7 +27,7 @@ test "the first connected provider is the default when the chosen one has no key
     p.out.json = ""
     // Boat already is the default, so only E2B offers to become it.
     p.say(.Sandboxes(.Default { at: 1 }), "")
-    assert p.out.json.contains("[\"save\",\"userSettings:setPreferences\",{\"sandboxBackend\":\"e2b\"},\"userSettings:get\"")
+    assert p.out.json.contains("[\"save\",\"userSettings:setPreferences\",{\"sandboxBackend\":\"e2b\"},{\"sandboxBackend\":\"e2b\"},\"userSettings:get\"")
 }
 
 test "a key is sent once, without the space around it" {

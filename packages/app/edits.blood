@@ -74,9 +74,13 @@ pub fn Edits.watch(mut e: Edits, query: str, args: Args, msg: app.Msg) {
 
 /// Runs a Convex mutation. Until it answers, `query` reads as though the arguments were already
 /// saved in it. A failure comes back as `failed`.
-pub fn Edits.save(mut e: Edits, mutation: str, args: Args, query: str, done: Option<app.Msg>, failed: app.Msg) {
+pub fn Edits.save(mut e: Edits, mutation: str, args: Args, query: str, done: Option<app.Msg>, failed: app.Msg) { e.save_as(mutation, args, args, query, done, failed) }
+
+/// The same, for a mutation whose arguments are not named as `query` names them. Until it answers,
+/// `query` reads as though `shown` were saved in it.
+pub fn Edits.save_as(mut e: Edits, mutation: str, args: Args, shown: Args, query: str, done: Option<app.Msg>, failed: app.Msg) {
     let id = e.wait(done, .Some(failed.clone()), false)
-    e.push("[\"save\",${quoted(mutation)},${args.done()},${quoted(query)},$id]")
+    e.push("[\"save\",${quoted(mutation)},${args.done()},${shown.done()},${quoted(query)},$id]")
 }
 
 /// Runs a Convex action or mutation. A failure comes back as `failed`, whose `message` is `sorry`

@@ -58,6 +58,9 @@ pub fn View.text(mut v: View, text: str) {
 /// An element that holds only text.
 pub fn View.label(mut v: View, tag: str, class: str, text: str) { v.el(tag, class) { mut v => v.text(text) } }
 
+/// A place that the page fills with something of its own. Nothing else on the screen has its name.
+pub fn View.part(mut v: View, name: str, class: str) { v.keyed("div", "part-$name", class) { mut v => v.attr("part", name) } }
+
 /// Sets an attribute of the open element.
 pub fn View.attr(mut v: View, name: str, value: str) { v.nodes[v.open].attrs.push(Attr { name: name.clone(), value: value.clone() }) }
 
