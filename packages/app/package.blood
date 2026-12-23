@@ -1,0 +1,8 @@
+/// Kael's app screens: what they hold, what they show and what they ask the page to do.
+Package {
+    name: "app"
+    entry: "app.open"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["app_*"] }
+}

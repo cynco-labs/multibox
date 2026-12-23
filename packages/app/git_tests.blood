@@ -1,0 +1,45 @@
+namespace app
+
+priv fn opened(saved: str) -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.git")
+    p.out.json = ""
+    p.give(.Git(.Loaded), saved)?
+    p
+}
+
+test "the screen follows the user's preferences from the start" {
+    let p = Page.open("settings.git")
+    assert p.out.json.starts_with("[\"watch\",\"userSettings:get\",{},1]")
+    assert p.out.json.contains("\"disabled\"")
+}
+
+test "a list can be used once the preferences arrive" {
+    let p = opened("{\"commitStyle\":\"custom\",\"commitInstructions\":\"Be brief.\",\"branchNaming\":\"static\",\"branchInstructions\":\"\",\"sidebarPages\":[\"pulls\"]}")?
+    assert p.out.json.contains("[\"drop\",")
+    assert p.out.json.contains("\"value\",\"custom\"")
+    assert p.out.json.contains("\"value\",\"Be brief.\"")
+    assert p.out.json.contains("Reset commit and pull request writing to default")
+}
+
+test "a choice is saved alone" {
+    let p = opened("{\"commitStyle\":\"repository\",\"commitInstructions\":\"\",\"branchNaming\":\"static\",\"branchInstructions\":\"\"}")?
+    p.out.json = ""
+    p.say(.Git(.BranchNaming), "semantic")
+    assert p.out.json == "[\"save\",\"userSettings:setPreferences\",{\"branchNaming\":\"semantic\"},\"userSettings:get\",2]"
+}
+
+test "instructions can be emptied" {
+    let p = opened("{\"commitStyle\":\"custom\",\"commitInstructions\":\"x\",\"branchNaming\":\"static\",\"branchInstructions\":\"\"}")?
+    p.out.json = ""
+    p.say(.Git(.CommitInstructions), "")
+    assert p.out.json.contains("{\"commitInstructions\":\"\"}")
+}
+
+test "a failed save says so until the next one" {
+    let p = opened("{\"commitStyle\":\"repository\",\"commitInstructions\":\"\",\"branchNaming\":\"static\",\"branchInstructions\":\"\"}")?
+    p.say(.Git(.Failed), "")
+    assert p.out.json.contains("Could not save that setting. Try again.")
+    p.out.json = ""
+    p.say(.Git(.ResetBranches), "")
+    assert p.out.json.contains("[\"cut\",")
+}

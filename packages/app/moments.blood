@@ -1,0 +1,27 @@
+/// Points in time, as the milliseconds a browser counts them in.
+namespace app.moments
+
+/// How long ago something was, in as few letters as a list has room for.
+pub fn since(then: f64, now: f64) -> str {
+    if then <= 0.0 { return "" }
+    let minutes = std.f64.floor((now - then) / 60000.0).to_i64()
+    if minutes < 1 { return "now" }
+    if minutes < 60 { return "${minutes}m" }
+    let hours = minutes / 60
+    if hours < 24 { return "${hours}h" }
+    let days = hours / 24
+    if days < 30 { return "${days}d" }
+    "${days / 30}mo"
+}
+
+test "a moment is named by its largest whole unit" {
+    let minute = 60000.0
+    let now = 1766000000000.5
+    assert since(0.0, now) == ""
+    assert since(now + minute, now) == "now"
+    assert since(now - minute * 0.9, now) == "now"
+    assert since(now - minute * 59.0, now) == "59m"
+    assert since(now - minute * 60.0, now) == "1h"
+    assert since(now - minute * 1440.0, now) == "1d"
+    assert since(now - minute * 43200.0, now) == "1mo"
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { sourceHash } from "./source-hash.mjs";
+import { sourceHash } from "../../scripts/blood-source-hash.mjs";
 
 const built = new URL("../../apps/web/src/components/landing/", import.meta.url);
 
@@ -22,7 +22,7 @@ async function open() {
 }
 
 test("the built files match the Blood sources: run `pnpm --filter @kael/landing generate` if not", () => {
-  assert.equal(readFileSync(new URL("built.txt", import.meta.url), "utf8").trim(), sourceHash());
+  assert.equal(readFileSync(new URL("built.txt", import.meta.url), "utf8").trim(), sourceHash(import.meta.dirname));
 });
 
 test("the page is whole without its module", () => {

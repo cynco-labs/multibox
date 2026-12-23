@@ -1,0 +1,284 @@
+/// Settings, General: the interface, the keyboard, notifications and the user's account.
+namespace app.general
+
+@derive(Copy, Eq)
+pub enum SidebarPage {
+    Pulls
+    Drive
+}
+
+const PAGES: [SidebarPage; 2] = [.Pulls, .Drive]
+
+priv fn SidebarPage.word(p: SidebarPage) -> str { match p { .Pulls => "pulls", .Drive => "drive" } }
+
+/// The part of the user's preferences this screen shows.
+pub struct Preferences {
+    sidebar_pages: Vec<SidebarPage> = [.Pulls]
+    sidebar_pages_at_top: bool = false
+    scroll_messages_to_top: bool = true
+    enter_behavior: str = "steer"
+    mod_enter_behavior: str = "interrupt"
+    alt_enter_behavior: str = "queue"
+}
+
+priv fn Preferences.read(n: std.json.Value) -> Preferences {
+    let pages: Vec<SidebarPage> = []
+    if n.get_view("sidebarPages") is .Some(saved) { view.each(saved) { page => for p in PAGES { if view.word(page) == p.word() { pages.push(p) } } } }
+    Preferences {
+        sidebar_pages: move pages,
+        sidebar_pages_at_top: view.flag(n, "sidebarPagesAtTop", false),
+        scroll_messages_to_top: view.flag(n, "scrollMessagesToTop", true),
+        enter_behavior: view.maybe(n, "enterBehavior") ?? "steer",
+        mod_enter_behavior: view.maybe(n, "modEnterBehavior") ?? "interrupt",
+        alt_enter_behavior: view.maybe(n, "altEnterBehavior") ?? "queue",
+    }
+}
+
+pub struct User {
+    name: str = ""
+    email: str = ""
+}
+
+/// Whether this browser shows notifications, and whether it may.
+pub struct Alerts {
+    enabled: bool = false
+    permission: str = "default"
+}
+
+@derive(Copy)
+pub enum Msg {
+    Loaded
+    Failed
+    User
+    Alerts
+    ToggleAlerts
+    TogglePage { page: SidebarPage }
+    ToggleAtTop
+    ToggleScroll
+    Enter
+    ModEnter
+    AltEnter
+    SignOut
+    OpenDelete
+    CloseDelete
+    TypeDelete
+    ConfirmDelete
+    Deleted
+    DeleteFailed
+}
+
+/// The question asked before an account is deleted.
+priv struct Deletion {
+    typed: str = ""
+    deleting: bool = false
+    error: str = ""
+}
+
+pub struct State {
+    saved: Preferences = Preferences {}
+    loaded: bool = false
+    failed: bool = false
+    user: User = User {}
+    alerts: Alerts = Alerts {}
+    asking: bool = false
+    deletion: Deletion = Deletion {}
+}
+
+const PREFERENCES: str = "userSettings:get"
+const DELETION_PHRASE: str = "delete my account"
+const DELETION_FAILED: str = "Could not delete your account. Try again."
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.watch(PREFERENCES, view.args(), .General(.Loaded))
+    out.follow("user", .General(.User))
+    out.follow("alerts", .General(.Alerts))
+    State {}
+}
+
+priv fn State.save(mut s: State, patch: view.Args, mut out: view.Edits) {
+    s.failed = false
+    out.save("userSettings:setPreferences", patch, PREFERENCES, .None, .General(.Failed))
+}
+
+priv fn Deletion.confirmed(d: Deletion) -> bool { std.text.eq_ignore_ascii_case(d.typed.trim(), DELETION_PHRASE) }
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Loaded => {
+            s.saved = Preferences.read(said.json)
+            s.loaded = true
+        }
+        .Failed => s.failed = true
+        .User => s.user = User { name: view.text(said.json, "name"), email: view.text(said.json, "email") }
+        .Alerts => s.alerts = Alerts { enabled: view.flag(said.json, "enabled", false), permission: view.text(said.json, "permission") }
+        .ToggleAlerts => out.ask("alerts", if s.alerts.enabled { "off" } else { "on" })
+        .TogglePage { page } => {
+            let pages: Vec<str> = []
+            for p in PAGES { if s.saved.sidebar_pages.contains(p) != (p == page) { pages.push(p.word()) } }
+            s.save(view.args().words("sidebarPages", pages), mut out)
+        }
+        .ToggleAtTop => s.save(view.args().flag("sidebarPagesAtTop", !s.saved.sidebar_pages_at_top), mut out)
+        .ToggleScroll => s.save(view.args().flag("scrollMessagesToTop", !s.saved.scroll_messages_to_top), mut out)
+        .Enter => s.save(view.args().text("enterBehavior", said.text), mut out)
+        .ModEnter => s.save(view.args().text("modEnterBehavior", said.text), mut out)
+        .AltEnter => s.save(view.args().text("altEnterBehavior", said.text), mut out)
+        .SignOut => out.ask("signOut", "")
+        .OpenDelete => {
+            s.asking = true
+            s.deletion = Deletion {}
+        }
+        .CloseDelete => if !s.deletion.deleting { s.asking = false }
+        .TypeDelete => s.deletion.typed = said.text.clone()
+        .ConfirmDelete => if s.deletion.confirmed() && !s.deletion.deleting {
+            s.deletion.deleting = true
+            s.deletion.error = ""
+            out.fetch("DELETE", "/api/account", .Some(view.args().text("confirmation", s.deletion.typed)), DELETION_FAILED, .General(.Deleted), .General(.DeleteFailed))
+        }
+        .Deleted => out.ask("leave", "/")
+        .DeleteFailed => {
+            s.deletion.deleting = false
+            s.deletion.error = said.why()
+        }
+    }
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    v.el("div", "flex flex-col gap-8") { mut v =>
+        s.show_interface(mut v)
+        s.show_input(mut v)
+        if s.failed { app.settings.alert(mut v, "-mt-5 text-xs text-destructive", "Could not save that setting. Try again.") }
+        app.settings.section(mut v, "Notifications") { mut v =>
+            let denied = s.alerts.permission == "denied"
+            let unsupported = s.alerts.permission == "unsupported"
+            let about = if denied { "This browser blocks notifications from Kael. Allow them in your browser's site settings, then reload." } else if unsupported { "This browser does not support notifications." } else { "Get a notification when a thread finishes, fails or needs you while you are in another window. Keep a Kael tab open." }
+            app.settings.row(mut v, "Notify me in this browser", about) { mut v =>
+                app.settings.toggle(mut v, app.settings.Switch { label: "Notify me in this browser", on: s.alerts.enabled, disabled: denied || unsupported }, .General(.ToggleAlerts))
+            }
+        }
+        s.show_account(mut v)
+    }
+}
+
+priv fn State.show_interface(s: State, mut v: view.View) {
+    app.settings.section(mut v, "Interface") { mut v =>
+        app.settings.row(mut v, "Sidebar pages", "Choose which pages show in the sidebar.") { mut v =>
+            app.menus.menu(mut v, app.menus.Menu { id: "sidebar-pages", label: "Edit sidebar pages", class: "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50", width: "w-48", disabled: !s.loaded }, { mut v => v.icon(.Pencil, "size-4") }, { mut v =>
+                for page in PAGES {
+                    app.menus.check(mut v, s.saved.sidebar_pages.contains(page), .General(.TogglePage { page })) { mut v => match page {
+                        .Pulls => {
+                            v.icon(.GitPullRequest, "size-4 text-muted-foreground")
+                            v.text("Pull requests")
+                        }
+                        .Drive => {
+                            v.icon(.Drive, "size-4 text-muted-foreground")
+                            v.text("Drive")
+                        }
+                    } }
+                }
+            })
+        }
+        app.settings.row(mut v, "Pages at top", "List sidebar pages like Pull requests above your threads.") { mut v =>
+            app.settings.toggle(mut v, app.settings.Switch { label: "Pages at top", on: s.saved.sidebar_pages_at_top, disabled: !s.loaded }, .General(.ToggleAtTop))
+        }
+        app.settings.row(mut v, "Scroll new messages to top", "Keep your latest message at the top of the chat as the reply streams in below it.") { mut v =>
+            app.settings.toggle(mut v, app.settings.Switch { label: "Scroll new messages to top", on: s.saved.scroll_messages_to_top, disabled: !s.loaded }, .General(.ToggleScroll))
+        }
+    }
+}
+
+priv fn State.show_input(s: State, mut v: view.View) {
+    let sends = [
+        app.settings.Choice { value: "steer", label: "Steer" },
+        app.settings.Choice { value: "queue", label: "Queue" },
+        app.settings.Choice { value: "interrupt", label: "Interrupt" },
+        app.settings.Choice { value: "newline", label: "Newline" },
+    ]
+    app.settings.section(mut v, "Input") { mut v =>
+        app.settings.row(mut v, "Enter behavior", "What pressing Enter does mid-run. Steer reaches the agent after its current step, Queue waits for the turn to end, Interrupt stops the agent, and Newline keeps ⌘/Ctrl+Enter and ⌥/Alt+Enter sending.") { mut v =>
+            app.settings.select(mut v, "Enter behavior", s.saved.enter_behavior, sends, !s.loaded, "w-32", .General(.Enter))
+        }
+        app.settings.row(mut v, "⌘/Ctrl+Enter behavior", "What pressing ⌘/Ctrl+Enter does mid-run.") { mut v =>
+            app.settings.select(mut v, "⌘/Ctrl+Enter behavior", s.saved.mod_enter_behavior, sends[0..3], !s.loaded, "w-32", .General(.ModEnter))
+        }
+        app.settings.row(mut v, "⌥/Alt+Enter behavior", "What pressing ⌥/Alt+Enter does mid-run.") { mut v =>
+            app.settings.select(mut v, "⌥/Alt+Enter behavior", s.saved.alt_enter_behavior, sends[0..3], !s.loaded, "w-32", .General(.AltEnter))
+        }
+    }
+}
+
+priv fn State.show_account(s: State, mut v: view.View) {
+    app.settings.section(mut v, "Account") { mut v =>
+        app.settings.row(mut v, if s.user.name.len() > 0 { s.user.name.clone() } else { "Signed in" }, if s.user.email.len() > 0 { s.user.email.clone() } else { "Your WorkOS account." }) { mut _v => {} }
+        app.settings.row(mut v, "Sign out", "End your session on this device.") { mut v =>
+            v.el("button", app.settings.ACTION) { mut v =>
+                v.attr("type", "button")
+                v.on("click", .General(.SignOut))
+                v.icon(.LogOut, "size-3.5")
+                v.text("Sign out")
+            }
+        }
+        app.settings.row(mut v, "Delete account", "Permanently delete your account and everything in it.") { mut v =>
+            v.el("button", "inline-flex h-8 items-center gap-1.5 rounded-md border border-destructive/40 px-3 text-xs font-medium text-destructive outline-none transition-colors hover:bg-destructive/[0.08] focus-visible:ring-2 focus-visible:ring-ring/50") { mut v =>
+                v.attr("type", "button")
+                v.on("click", .General(.OpenDelete))
+                v.icon(.Trash, "size-3.5")
+                v.text("Delete account")
+            }
+            if s.asking { s.deletion.show(mut v) }
+        }
+    }
+}
+
+priv fn Deletion.show(d: Deletion, mut v: view.View) {
+    v.el("dialog", "m-auto w-full max-w-[380px] gap-3 rounded-lg border border-border bg-popover p-4 text-sm/relaxed text-popover-foreground outline-none duration-100 open:grid open:animate-in open:fade-in-0 open:zoom-in-95 backdrop:bg-black/20 backdrop:backdrop-blur-xs") { mut v =>
+        v.attr("aria-labelledby", "delete-account-title")
+        v.attr("aria-describedby", "delete-account-about")
+        v.on("cancel", .General(.CloseDelete))
+        v.on("click", .General(.CloseDelete))
+        v.flag("modal", true)
+        v.el("div", "flex flex-col gap-1 text-left") { mut v =>
+            v.el("h2", "text-sm font-medium leading-snug") { mut v =>
+                v.attr("id", "delete-account-title")
+                v.text("Delete your account?")
+            }
+            v.el("p", "text-[12px] leading-5 text-muted-foreground") { mut v =>
+                v.attr("id", "delete-account-about")
+                v.text("This deletes your projects, threads, Drive files, uploads and saved keys, disconnects GitHub, ChatGPT and your sandbox accounts, and deletes the machines Kael created. Work that was not pushed is lost. This cannot be undone.")
+            }
+        }
+        v.el("form", "flex flex-col gap-3") { mut v =>
+            v.on("submit", .General(.ConfirmDelete))
+            v.el("label", "flex flex-col gap-1.5 text-[12px] text-muted-foreground") { mut v =>
+                v.el("span", "") { mut v =>
+                    v.text("Type ")
+                    v.label("span", "font-medium text-foreground", DELETION_PHRASE)
+                    v.text(" to confirm.")
+                }
+                app.controls.input(mut v, "w-full") { mut v =>
+                    v.attr("autocomplete", "off")
+                    v.attr("autocapitalize", "off")
+                    v.attr("spellcheck", "false")
+                    v.attr("aria-label", "Type $DELETION_PHRASE to confirm")
+                    v.attr("value", d.typed)
+                    v.flag("disabled", d.deleting)
+                    v.on("input", .General(.TypeDelete))
+                }
+            }
+            if d.error.len() > 0 { app.settings.alert(mut v, "text-xs text-destructive", d.error) }
+            v.el("div", "flex flex-row justify-end gap-2") { mut v =>
+                app.controls.button(mut v, .Outline, .Small) { mut v =>
+                    v.attr("type", "button")
+                    v.flag("disabled", d.deleting)
+                    v.on("click", .General(.CloseDelete))
+                    v.text("Cancel")
+                }
+                app.controls.button(mut v, .Destructive, .Small) { mut v =>
+                    v.attr("type", "submit")
+                    v.flag("disabled", d.deleting || !d.confirmed())
+                    if d.deleting { app.settings.loader(mut v) }
+                    v.text(if d.deleting { "Deleting…" } else { "Delete account" })
+                }
+            }
+        }
+    }
+}

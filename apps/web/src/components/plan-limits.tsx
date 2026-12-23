@@ -5,12 +5,12 @@ import type { PlanWindow } from "#/lib/chatgpt-usage";
 import { fetchJson } from "#/lib/fetch-json";
 import { HARNESS_STATUS_QUERY_KEY } from "#/lib/model-providers";
 
-export function usePlanWindows() {
+export function usePlanWindows(enabled = true) {
   const userId = useAuth().user?.id;
   return useQuery({
     queryKey: [...HARNESS_STATUS_QUERY_KEY, userId, "codex-usage"],
     queryFn: ({ signal }) => fetchJson<PlanWindow[]>("/api/harness/chatgpt?usage", { signal }),
-    enabled: Boolean(userId),
+    enabled: enabled && Boolean(userId),
     retry: false,
     refetchInterval: 60_000,
     gcTime: 10_000,

@@ -1,0 +1,51 @@
+/// The buttons, fields and links that every screen shares.
+namespace app.controls
+
+const BUTTON: str = "type-button inline-flex shrink-0 items-center justify-center rounded-[var(--radius-pill)] border bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:ring-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+
+@derive(Copy, Eq)
+pub enum Look {
+    Primary
+    Outline
+    Ghost
+    Destructive
+    /// The white button OpenAI asks for.
+    ChatGpt
+}
+
+@derive(Copy, Eq)
+pub enum Size {
+    Small
+    /// As tall as a field beside it.
+    Field
+}
+
+priv fn Look.class(l: Look) -> str {
+    match l {
+        .Primary => "border-transparent bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:border-ring focus-visible:ring-ring/40"
+        .Outline => "border-border bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-ring/40 dark:border-transparent dark:bg-secondary dark:text-secondary-foreground"
+        .Ghost => "border-transparent text-foreground hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/40"
+        .Destructive => "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/35"
+        .ChatGpt => "border-transparent bg-white text-black hover:bg-white/90 focus-visible:border-ring focus-visible:ring-ring/40"
+    }
+}
+
+pub fn button(mut v: view.View, look: Look, size: Size, body: (mut view.View) -> ()) {
+    let fit = match size { .Small => "h-8 gap-1.5 px-3 text-xs", .Field => "h-9 gap-2 px-4" }
+    v.el("button", "$BUTTON $fit ${look.class()}") { mut v => body(mut v) }
+}
+
+pub fn input(mut v: view.View, width: str, body: (mut view.View) -> ()) {
+    v.el("input", "h-9 min-w-0 rounded-[var(--radius-md)] border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-[var(--cohere-form-focus)] focus-visible:ring-1 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted/60 disabled:opacity-50 $width") { mut v => body(mut v) }
+}
+
+/// A link that opens in a new tab.
+pub fn outside(mut v: view.View, class: str, url: str, text: str) {
+    v.el("a", "inline-flex items-center gap-1 underline-offset-4 $class") { mut v =>
+        v.attr("href", url)
+        v.attr("target", "_blank")
+        v.attr("rel", "noreferrer")
+        v.text(text)
+        v.icon(.ArrowUpRight, "size-3.5")
+    }
+}

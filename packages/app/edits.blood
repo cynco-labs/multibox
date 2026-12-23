@@ -1,0 +1,116 @@
+/// What the page has to do, as a list of JSON arrays that each start with a word. The page carries
+/// them out in order and decides nothing.
+namespace view
+
+pub struct Edits {
+    pub json: str = ""
+    waits: Vec<Wait> = []
+    last: u32 = 0
+}
+
+/// What to tell the screen when the page answers. The page knows only the number.
+priv struct Wait {
+    id: u32
+    done: Option<app.Msg>
+    failed: Option<app.Msg>
+    /// Whether more answers can follow the first.
+    lasting: bool
+}
+
+@derive(Copy)
+pub enum Kind {
+    Action
+    Mutation
+}
+
+priv fn quoted(text: str) -> str { std.json.encode(text) }
+
+priv fn Edits.push(mut e: Edits, item: str) {
+    if e.json.len() > 0 { e.json.push(",") }
+    e.json.push(item)
+}
+
+/// Makes an element, or text when there is no tag.
+pub fn Edits.make(mut e: Edits, id: u64, tag: str, text: str) { e.push("[\"make\",$id,${quoted(tag)},${quoted(text)}]") }
+
+pub fn Edits.text(mut e: Edits, id: u64, text: str) { e.push("[\"text\",$id,${quoted(text)}]") }
+
+pub fn Edits.set(mut e: Edits, id: u64, name: str, value: str) { e.push("[\"set\",$id,${quoted(name)},${quoted(value)}]") }
+
+pub fn Edits.drop(mut e: Edits, id: u64, name: str) { e.push("[\"drop\",$id,${quoted(name)}]") }
+
+/// Puts an element inside another, before one of its children or, for 0, after them all.
+pub fn Edits.put(mut e: Edits, parent: u64, id: u64, before: u64) { e.push("[\"put\",$parent,$id,$before]") }
+
+pub fn Edits.cut(mut e: Edits, id: u64) { e.push("[\"cut\",$id]") }
+
+pub fn Edits.hear(mut e: Edits, id: u64, event: str) { e.push("[\"hear\",$id,${quoted(event)}]") }
+
+pub fn Edits.deaf(mut e: Edits, id: u64, event: str) { e.push("[\"deaf\",$id,${quoted(event)}]") }
+
+priv fn Edits.wait(mut e: Edits, done: Option<app.Msg>, failed: Option<app.Msg>, lasting: bool) -> u32 {
+    e.last += 1
+    e.waits.push(Wait { id: e.last, done: done.clone(), failed: failed.clone(), lasting })
+    e.last
+}
+
+/// The message for an answer, if it has one.
+pub fn Edits.answered(mut e: Edits, id: u32, ok: bool) -> Option<app.Msg> {
+    let msg: Option<app.Msg> = .None
+    let left: Vec<Wait> = []
+    for w in move std.mem.replace(mut e.waits, []) {
+        if w.id == id { msg = if ok { w.done.clone() } else { w.failed.clone() } }
+        if w.id != id || w.lasting { left.push(move w) }
+    }
+    e.waits = move left
+    msg
+}
+
+/// Follows a Convex query. Every result comes back as `msg`, with the result as its value.
+pub fn Edits.watch(mut e: Edits, query: str, args: Args, msg: app.Msg) {
+    let id = e.wait(.Some(msg.clone()), .None, true)
+    e.push("[\"watch\",${quoted(query)},${args.done()},$id]")
+}
+
+/// Runs a Convex mutation. Until it answers, `query` reads as though the arguments were already
+/// saved in it. A failure comes back as `failed`.
+pub fn Edits.save(mut e: Edits, mutation: str, args: Args, query: str, done: Option<app.Msg>, failed: app.Msg) {
+    let id = e.wait(done, .Some(failed.clone()), false)
+    e.push("[\"save\",${quoted(mutation)},${args.done()},${quoted(query)},$id]")
+}
+
+/// Runs a Convex action or mutation. A failure comes back as `failed`, whose `message` is `sorry`
+/// when Convex gives none.
+pub fn Edits.run(mut e: Edits, kind: Kind, name: str, args: Args, sorry: str, done: app.Msg, failed: app.Msg) {
+    let id = e.wait(.Some(done.clone()), .Some(failed.clone()), false)
+    e.push("[\"run\",${quoted(match kind { .Action => "action", .Mutation => "mutation" })},${quoted(name)},${args.done()},${quoted(sorry)},$id]")
+}
+
+/// Calls the web app's own API. An answer comes back as `done` with its JSON as the value, and a
+/// failure as `failed` whose `message` is `sorry` when the API gives none.
+pub fn Edits.fetch(mut e: Edits, method: str, path: str, body: Option<Args>, sorry: str, done: app.Msg, failed: app.Msg) {
+    let id = e.wait(.Some(done.clone()), .Some(failed.clone()), false)
+    e.push("[\"fetch\",${quoted(method)},${quoted(path)},${if body is .Some(b) { b.done() } else { "null" }},${quoted(sorry)},$id]")
+}
+
+/// Follows something only the page knows, such as who is signed in. It comes back as `msg`, now and
+/// whenever it changes.
+pub fn Edits.follow(mut e: Edits, fact: str, msg: app.Msg) {
+    let id = e.wait(.Some(msg.clone()), .None, true)
+    e.push("[\"follow\",${quoted(fact)},$id]")
+}
+
+/// Asks for something only the page can do, such as signing out.
+pub fn Edits.ask(mut e: Edits, what: str, value: str) { e.push("[\"ask\",${quoted(what)},${quoted(value)}]") }
+
+/// Asks for something only the page can do and waits for it. A failure comes back as `failed`.
+pub fn Edits.call(mut e: Edits, what: str, value: str, done: app.Msg, failed: app.Msg) {
+    let id = e.wait(.Some(done.clone()), .Some(failed.clone()), false)
+    e.push("[\"call\",${quoted(what)},${quoted(value)},$id]")
+}
+
+/// Sends `msg` once `ms` milliseconds have passed.
+pub fn Edits.after(mut e: Edits, ms: u32, msg: app.Msg) {
+    let id = e.wait(.Some(msg.clone()), .None, false)
+    e.push("[\"after\",$ms,$id]")
+}

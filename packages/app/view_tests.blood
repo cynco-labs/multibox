@@ -1,0 +1,76 @@
+namespace view
+
+priv fn list(keys: [str]) -> View {
+    let v = View.new()
+    v.el("ul", "") { mut v => for k in keys { v.keyed("li", k, "") { mut v => v.text(k) } } }
+    v
+}
+
+/// Puts `keys` on an empty page, then returns what it takes to get from there to `to`.
+priv fn moved(keys: [str], to: [str]) -> str {
+    let next: u64 = 0
+    let first = list(keys)
+    patch(View.new(), mut first, mut next, mut Edits {})
+    let out = Edits {}
+    let second = list(to)
+    patch(first, mut second, mut next, mut out)
+    move out.json
+}
+
+test "an element is made from the inside out" {
+    let v = View.new()
+    v.el("p", "note") { mut v => v.text("a \"b\"") }
+    let next: u64 = 0
+    let out = Edits {}
+    patch(View.new(), mut v, mut next, mut out)
+    assert out.json == "[\"make\",1,\"p\",\"\"],[\"make\",2,\"\",\"a \\\"b\\\"\"],[\"put\",1,2,0],[\"set\",1,\"class\",\"note\"],[\"put\",0,1,0]"
+}
+
+test "nothing changes when nothing is different" { assert moved(["a", "b"], ["a", "b"]) == "" }
+
+test "only what is gone is cut" { assert moved(["a", "b", "c"], ["a", "c"]) == "[\"cut\",4]" }
+
+test "an element that moves keeps its number" { assert moved(["a", "b", "c"], ["c", "a", "b"]) == "[\"put\",1,6,2]" }
+
+test "a new element goes before the one that follows it" { assert moved(["a"], ["z", "a"]) == "[\"make\",4,\"li\",\"\"],[\"make\",5,\"\",\"z\"],[\"put\",4,5,0],[\"put\",1,4,2]" }
+
+test "a field the screen disagrees with is put back" {
+    let next: u64 = 0
+    let first = View.new()
+    first.el("input", "") { mut v => v.attr("value", "saved") }
+    patch(View.new(), mut first, mut next, mut Edits {})
+    first.typed(1, "typed")
+    let second = View.new()
+    second.el("input", "") { mut v => v.attr("value", "saved") }
+    let out = Edits {}
+    patch(first, mut second, mut next, mut out)
+    assert out.json == "[\"set\",1,\"value\",\"saved\"]"
+}
+
+test "a message belongs to its element and changes without a word to the page" {
+    let next: u64 = 0
+    let first = View.new()
+    first.el("button", "") { mut v => v.on("click", .Projects(.Open { id: "a" })) }
+    let out = Edits {}
+    patch(View.new(), mut first, mut next, mut out)
+    assert out.json.contains("[\"hear\",1,\"click\"]")
+    let second = View.new()
+    second.el("button", "") { mut v => v.on("click", .Projects(.Open { id: "b" })) }
+    let more = Edits {}
+    patch(first, mut second, mut next, mut more)
+    assert more.json == ""
+    let told = ""
+    if second.heard(1, "click") is .Some(.Projects(.Open { id })) { told = id.clone() }
+    assert told == "b"
+    assert second.heard(2, "click").is_none()
+}
+
+test "an answer is given once, unless more can follow" {
+    let e = Edits {}
+    e.after(5, .Git(.Failed))
+    e.follow("now", .Projects(.Now))
+    assert e.answered(1, true).is_some()
+    assert e.answered(1, true).is_none()
+    assert e.answered(2, true).is_some()
+    assert e.answered(2, true).is_some()
+}

@@ -1,0 +1,95 @@
+/// Settings, Projects: every project, to choose one from.
+namespace app.projects
+
+pub struct Project {
+    id: str
+    repo: str
+    branch: str
+    used_at: f64
+}
+
+priv fn Project.read(n: std.json.Value) -> Project {
+    let branch = view.maybe(n, "currentBranch") ?? view.maybe(n, "repoBranch") ?? view.maybe(n, "defaultBranch") ?? "main"
+    let opened_at = view.number(n, "lastOpenedAt")
+    Project { id: view.text(n, "projectId"), repo: view.text(n, "repoFullName"), branch: move branch, used_at: if opened_at > 0.0 { opened_at } else { view.number(n, "updatedAt") } }
+}
+
+pub enum Msg {
+    Loaded
+    Now
+    Open { id: str }
+}
+
+pub struct State {
+    projects: Option<Vec<Project>> = .None
+    now: f64 = 0.0
+}
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.follow("now", .Projects(.Now))
+    out.watch("projects:list", view.args(), .Projects(.Loaded))
+    State {}
+}
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Loaded => {
+            let all: Vec<Project> = []
+            view.each(said.json) { n => all.push(Project.read(n)) }
+            s.projects = .Some(move all)
+        }
+        .Now => s.now = view.count(said.json)
+        .Open { id } => out.ask("openProject", id)
+    }
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    v.el("section", "min-w-0 overflow-hidden rounded-lg border border-border/70 bg-card/40") { mut v =>
+        v.attr("aria-label", "Projects")
+        v.el("div", "flex min-w-0 items-center gap-2 border-b border-border/60 px-4 py-2.5") { mut v =>
+            v.label("h2", "text-[13px] font-medium text-foreground", "Repositories")
+            if s.projects is .Some(all) { v.label("span", "text-xs tabular-nums text-muted-foreground", "${all.len()}") }
+        }
+        match s.projects {
+            .None => v.el("div", "flex min-h-28 items-center justify-center gap-2 text-xs text-muted-foreground") { mut v =>
+                app.settings.loader(mut v)
+                v.text("Loading projects")
+            }
+            .Some(all) => {
+                if all.len() == 0 {
+                    v.el("div", "px-4 py-8 text-center") { mut v =>
+                        v.label("p", "text-sm text-muted-foreground", "No sandboxes yet.")
+                        v.label("p", "mt-1 text-xs text-muted-foreground/60", "Create a project to get started.")
+                    }
+                }
+                for p in all { p.show(s.now, mut v) }
+            }
+        }
+    }
+}
+
+priv fn Project.show(p: Project, now: f64, mut v: view.View) {
+    v.keyed("button", p.id, "group grid min-h-12 w-full grid-cols-[minmax(0,1fr)] gap-1.5 border-b border-border/50 px-4 py-2.5 text-left outline-none transition-colors last:border-b-0 hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.03] min-[420px]:grid-cols-[minmax(0,1fr)_auto] min-[420px]:items-center min-[420px]:gap-3 sm:grid-cols-[minmax(0,1.35fr)_minmax(0,0.9fr)_8rem]") { mut v =>
+        v.attr("type", "button")
+        v.on("click", .Projects(.Open { id: p.id.clone() }))
+        v.el("div", "min-w-0") { mut v =>
+            v.el("p", "truncate text-[13px]") { mut v =>
+                try {
+                    let parts = std.text.split_once(p.repo, "/")?
+                    v.label("span", "text-muted-foreground", parts.before)
+                    v.label("span", "text-muted-foreground/45", "/")
+                    v.label("span", "font-medium text-foreground", parts.after)
+                } catch { NotFound => v.label("span", "font-medium text-foreground", p.repo) }
+            }
+            v.label("p", "mt-0.5 truncate font-mono text-[11px] text-muted-foreground/70 sm:hidden", p.branch)
+        }
+        v.el("div", "hidden min-w-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex") { mut v =>
+            v.icon(.GitBranch, "size-3 shrink-0")
+            v.label("span", "truncate font-mono text-[11px]", p.branch)
+        }
+        v.el("div", "flex min-w-0 items-center justify-start gap-2 min-[420px]:justify-end") { mut v =>
+            v.label("span", "hidden text-[11px] tabular-nums text-muted-foreground/60 sm:inline", app.moments.since(p.used_at, now))
+            v.icon(.ChevronRight, "hidden size-3.5 text-muted-foreground/60 transition-colors group-hover:text-foreground min-[420px]:block")
+        }
+    }
+}

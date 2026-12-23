@@ -1,15 +1,6 @@
-import { api } from "@kael/backend/convex/_generated/api";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@kael/ui/components/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@kael/ui/components/dropdown-menu";
-import { Switch } from "@kael/ui/components/switch";
 import { cn } from "@kael/ui/lib/utils";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
-import { useAction, useMutation, useQuery } from "convex/react";
 import {
   ArrowLeft,
   Chain,
@@ -18,8 +9,6 @@ import {
   Folder,
   GitBranch,
   GitHub,
-  LogOut,
-  Pencil,
   Sailboat,
   Search,
   Sliders,
@@ -28,32 +17,18 @@ import {
 } from "@kael/ui/components/icons";
 import { useState } from "react";
 
+import { BloodScreen } from "#/blood/blood-screen";
 import { WorkOSUserButton } from "#/components/auth/workos-user-button";
-import { DeleteAccountRow } from "#/components/settings/settings-delete-account";
 import { SettingsGithub } from "#/components/settings/settings-github";
-import { SettingsRow, SettingsSection } from "#/components/settings/settings-section";
-import { SIDEBAR_PAGE_DISPLAY } from "#/lib/sidebar-pages";
-import { useBrowserAlerts } from "#/lib/thread-alerts";
-import { useUserPreferences } from "#/lib/user-preferences";
-import { signOutOfApp } from "#/lib/sign-out";
-import {
-  orderedSidebarPages,
-  SIDEBAR_PAGES,
-  type EnterBehavior,
-  type SendBehavior,
-  type UserPreferences,
-} from "@kael/backend/convex/lib/userPreferences";
 
 import { SettingsAppearance } from "./settings-appearance";
 import { SettingsDrive } from "./settings-drive";
-import { SettingsGit } from "./settings-git";
+import { SettingsGeneral } from "./settings-general";
 import { DEFAULT_SETTINGS_TAB, type SettingsTab } from "./settings-tab";
-import { SettingsHarnessKeys } from "./settings-harness-keys";
 import { SettingsMcp } from "./settings-mcp";
+import { SettingsModels } from "./settings-models";
 import { SettingsProject } from "./settings-project";
-import { SettingsProjects } from "./settings-projects";
-import { SandboxCleanupSettings, SandboxProviderSettings } from "./settings-sandboxes";
-import { SettingsSelect } from "./settings-select";
+import { SettingsSandboxes } from "./settings-sandboxes";
 
 interface SettingsTabDefinition {
   id: SettingsTab;
@@ -258,213 +233,20 @@ function SettingsAccountFooter({ onSelect }: { onSelect: (tab: SettingsTab) => v
   );
 }
 
-function GeneralSettings() {
-  const { user, signOut } = useAuth();
-  const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
-
-  return (
-    <div className="flex flex-col gap-8">
-      <InterfaceAndInputSettings />
-      <NotificationSettings />
-
-      <SettingsSection title="Account">
-        <SettingsRow label={displayName || "Signed in"} description={user?.email ?? "Your WorkOS account."} />
-        <SettingsRow label="Sign out" description="End your session on this device.">
-          <button
-            type="button"
-            onClick={() => signOutOfApp(signOut)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <LogOut className="size-3.5" aria-hidden="true" />
-            Sign out
-          </button>
-        </SettingsRow>
-        <DeleteAccountRow />
-      </SettingsSection>
-    </div>
-  );
-}
-
-const ENTER_BEHAVIOR_OPTIONS = [
-  { value: "steer", label: "Steer" },
-  { value: "queue", label: "Queue" },
-  { value: "interrupt", label: "Interrupt" },
-  { value: "newline", label: "Newline" },
-] as const satisfies readonly { value: EnterBehavior; label: string }[];
-
-const SEND_BEHAVIOR_OPTIONS = [
-  { value: "steer", label: "Steer" },
-  { value: "queue", label: "Queue" },
-  { value: "interrupt", label: "Interrupt" },
-] as const satisfies readonly { value: SendBehavior; label: string }[];
-
-const BROWSER_ALERT_DESCRIPTIONS = {
-  default: "Get a notification when a thread finishes, fails or needs you while you are in another window. Keep a Kael tab open.",
-  granted: "Get a notification when a thread finishes, fails or needs you while you are in another window. Keep a Kael tab open.",
-  denied: "This browser blocks notifications from Kael. Allow them in your browser's site settings, then reload.",
-  unsupported: "This browser does not support notifications.",
-};
-
-function NotificationSettings() {
-  const { enabled, permission, setEnabled } = useBrowserAlerts();
-  return (
-    <SettingsSection title="Notifications">
-      <SettingsRow label="Notify me in this browser" description={BROWSER_ALERT_DESCRIPTIONS[permission]}>
-        <Switch
-          aria-label="Notify me in this browser"
-          checked={enabled}
-          disabled={permission === "denied" || permission === "unsupported"}
-          onCheckedChange={(checked) => void setEnabled(checked)}
-        />
-      </SettingsRow>
-    </SettingsSection>
-  );
-}
-
-function InterfaceAndInputSettings() {
-  const { preferences, loaded, update } = useUserPreferences();
-  const [error, setError] = useState<string>();
-  const save = (patch: Partial<UserPreferences>) => {
-    setError(undefined);
-    update(patch).catch(() => setError("Could not save that setting. Try again."));
-  };
-  const toggleSidebarPage = (page: UserPreferences["sidebarPages"][number], shown: boolean) => {
-    const others = preferences.sidebarPages.filter((item) => item !== page);
-    save({ sidebarPages: orderedSidebarPages(shown ? [...others, page] : others) });
-  };
-
-  return (
-    <>
-      <SettingsSection title="Interface">
-        <SettingsRow label="Sidebar pages" description="Choose which pages show in the sidebar.">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              disabled={!loaded}
-              aria-label="Edit sidebar pages"
-              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
-            >
-              <Pencil className="size-4" aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              {SIDEBAR_PAGES.map((page) => {
-                const { label, Icon } = SIDEBAR_PAGE_DISPLAY[page];
-                return (
-                  <DropdownMenuCheckboxItem
-                    key={page}
-                    checked={preferences.sidebarPages.includes(page)}
-                    onCheckedChange={(checked) => toggleSidebarPage(page, checked)}
-                    className="text-[13px]"
-                  >
-                    <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-                    {label}
-                  </DropdownMenuCheckboxItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </SettingsRow>
-        <SettingsRow label="Pages at top" description="List sidebar pages like Pull requests above your threads.">
-          <Switch
-            aria-label="Pages at top"
-            checked={preferences.sidebarPagesAtTop}
-            disabled={!loaded}
-            onCheckedChange={(checked) => save({ sidebarPagesAtTop: checked })}
-          />
-        </SettingsRow>
-        <SettingsRow
-          label="Scroll new messages to top"
-          description="Keep your latest message at the top of the chat as the reply streams in below it."
-        >
-          <Switch
-            aria-label="Scroll new messages to top"
-            checked={preferences.scrollMessagesToTop}
-            disabled={!loaded}
-            onCheckedChange={(checked) => save({ scrollMessagesToTop: checked })}
-          />
-        </SettingsRow>
-      </SettingsSection>
-
-      <SettingsSection title="Input">
-        <SettingsRow
-          label="Enter behavior"
-          description="What pressing Enter does mid-run. Steer reaches the agent after its current step, Queue waits for the turn to end, Interrupt stops the agent, and Newline keeps ⌘/Ctrl+Enter and ⌥/Alt+Enter sending."
-        >
-          <SettingsSelect
-            label="Enter behavior"
-            value={preferences.enterBehavior}
-            options={ENTER_BEHAVIOR_OPTIONS}
-            onChange={(enterBehavior) => save({ enterBehavior })}
-          />
-        </SettingsRow>
-        <SettingsRow label="⌘/Ctrl+Enter behavior" description="What pressing ⌘/Ctrl+Enter does mid-run.">
-          <SettingsSelect
-            label="⌘/Ctrl+Enter behavior"
-            value={preferences.modEnterBehavior}
-            options={SEND_BEHAVIOR_OPTIONS}
-            onChange={(modEnterBehavior) => save({ modEnterBehavior })}
-          />
-        </SettingsRow>
-        <SettingsRow label="⌥/Alt+Enter behavior" description="What pressing ⌥/Alt+Enter does mid-run.">
-          <SettingsSelect
-            label="⌥/Alt+Enter behavior"
-            value={preferences.altEnterBehavior}
-            options={SEND_BEHAVIOR_OPTIONS}
-            onChange={(altEnterBehavior) => save({ altEnterBehavior })}
-          />
-        </SettingsRow>
-      </SettingsSection>
-
-      {error ? (
-        <p role="alert" className="-mt-5 text-xs text-destructive">{error}</p>
-      ) : null}
-    </>
-  );
-}
-
 function SettingsPanel({ activeTab }: { activeTab: SettingsTab }) {
-  if (activeTab === "general") return <GeneralSettings />;
+  if (activeTab === "general") return <SettingsGeneral />;
   if (activeTab === "appearance") return <SettingsAppearance />;
   if (activeTab === "github") return <SettingsGithub />;
   if (activeTab === "projects") return <ProjectSettings />;
-  if (activeTab === "models") return <ModelSettings />;
-  if (activeTab === "sandboxes") return <SandboxSettings />;
+  if (activeTab === "models") return <SettingsModels />;
+  if (activeTab === "sandboxes") return <SettingsSandboxes />;
   if (activeTab === "mcp") return <SettingsMcp />;
-  if (activeTab === "git") return <SettingsGit />;
+  if (activeTab === "git") return <BloodScreen name="settings.git" />;
   return <SettingsDrive />;
 }
 
 function ProjectSettings() {
-  const projects = useQuery(api.projects.list, {});
   const [projectId, setProjectId] = useState<string>();
   if (projectId) return <SettingsProject projectId={projectId} onBack={() => setProjectId(undefined)} />;
-  return (
-    <section aria-label="Projects" className="flex flex-col gap-4">
-      <SettingsProjects projects={projects} onSelect={setProjectId} />
-    </section>
-  );
-}
-
-function ModelSettings() {
-  return <SettingsHarnessKeys />;
-}
-
-function SandboxSettings() {
-  const boatStatus = useQuery(api.boatAccounts.status, {});
-  const disconnectBoat = useAction(api.boatAccounts.disconnect);
-  const keyStatus = useQuery(api.sandboxKeys.status, {});
-  const saveKey = useAction(api.sandboxKeys.save);
-  const removeKey = useMutation(api.sandboxKeys.remove);
-
-  return (
-    <div className="flex flex-col gap-8">
-      <SandboxProviderSettings
-        boat={boatStatus}
-        keys={keyStatus}
-        onDisconnectBoat={() => disconnectBoat({})}
-        onSaveKey={(backend, apiKey) => saveKey({ backend, apiKey })}
-        onRemoveKey={(backend) => removeKey({ backend })}
-      />
-      <SandboxCleanupSettings />
-    </div>
-  );
+  return <BloodScreen name="settings.projects" asks={{ openProject: setProjectId }} />;
 }

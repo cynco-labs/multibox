@@ -1,0 +1,89 @@
+/// What comes into a screen and what goes out of it as JSON. An answer is parsed once, where it can
+/// fail once. After that nothing about reading it can fail: what is missing reads as nothing.
+namespace view
+
+/// What came with a message: the text of a field, or an answer from the page.
+pub struct Said {
+    pub text: str = ""
+    pub json: std.json.Value = .Null
+}
+
+const DEEPEST: u64 = 64
+
+/// Reads an answer, which is always JSON.
+pub fn Said.answer(json: str) -> Said fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(json)
+    Said { json: std.json.decode_value_bytes(bytes.view_of(), DEEPEST)? }
+}
+
+/// Why something failed, as a sentence to show.
+pub fn Said.why(s: Said) -> str { text(s.json, "message") }
+
+/// Goes through what a list holds. Anything else holds nothing.
+pub fn each(v: std.json.Value, body: (std.json.Value) -> ()) {
+    let i: u64 = 0
+    while v.at_view(i) is .Some(item) {
+        body(item)
+        i += 1
+    }
+}
+
+/// The words of a list.
+pub fn words(v: std.json.Value) -> Vec<str> {
+    let all: Vec<str> = []
+    each(v) { item => all.push(word(item)) }
+    all
+}
+
+pub fn word(v: std.json.Value) -> str { if v is .Str { value } { value.clone() } else { "" } }
+
+pub fn yes(v: std.json.Value) -> bool { if v is .Bool { value } { value } else { false } }
+
+pub fn count(v: std.json.Value) -> f64 { if v is .Number { value } { std.num.parse_f64(value.text) catch { std.Malformed { .. } => 0.0 } } else { 0.0 } }
+
+pub fn maybe(v: std.json.Value, key: str) -> Option<str> {
+    if v.get_view(key) is .Some(found) { if found is .Str { value } { return .Some(value.clone()) } }
+    .None
+}
+
+pub fn text(v: std.json.Value, key: str) -> str { maybe(v, key) ?? "" }
+
+pub fn number(v: std.json.Value, key: str) -> f64 { if v.get_view(key) is .Some(found) { count(found) } else { 0.0 } }
+
+pub fn flag(v: std.json.Value, key: str, missing: bool) -> bool {
+    if v.get_view(key) is .Some(found) { if found is .Bool { value } { return value } }
+    missing
+}
+
+/// The arguments of a call, as a JSON object.
+pub struct Args { json: str = "" }
+
+pub fn args() -> Args { Args {} }
+
+priv fn Args.with(move a: Args, name: str, json: str) -> Args {
+    let next = move a
+    if next.json.len() > 0 { next.json.push(",") }
+    next.json.push("${quoted(name)}:$json")
+    next
+}
+
+pub fn Args.text(move a: Args, name: str, value: str) -> Args { (move a).with(name, quoted(value)) }
+
+pub fn Args.flag(move a: Args, name: str, value: bool) -> Args { (move a).with(name, if value { "true" } else { "false" }) }
+
+pub fn Args.number(move a: Args, name: str, value: u64) -> Args { (move a).with(name, "$value") }
+
+pub fn Args.nothing(move a: Args, name: str) -> Args { (move a).with(name, "null") }
+
+pub fn Args.inside(move a: Args, name: str, value: Args) -> Args { (move a).with(name, value.done()) }
+
+pub fn Args.words(move a: Args, name: str, values: [str]) -> Args {
+    let list = ""
+    for v in values {
+        if list.len() > 0 { list.push(",") }
+        list.push(quoted(v))
+    }
+    (move a).with(name, "[$list]")
+}
+
+pub fn Args.done(a: Args) -> str { "{${a.json}}" }

@@ -1,0 +1,340 @@
+/// Signing in to ChatGPT with a code, and what is left of its plan.
+namespace app.chatgpt
+
+const LOGIN: str = "/api/harness/chatgpt"
+
+pub struct Challenge {
+    id: str
+    user_code: str
+    verification_url: str
+    /// How long to leave between polls.
+    interval_ms: u32
+}
+
+pub struct EmailCheck {
+    id: str
+    email: str
+}
+
+pub enum Step {
+    Idle
+    Consent
+    Starting
+    Waiting(Challenge)
+    Email(EmailCheck)
+    Cancelling
+}
+
+/// `turn` is the step an answer belongs to, so that one that comes too late is left alone.
+@derive(Copy)
+pub enum Msg {
+    Begin
+    Start
+    Started
+    StartFailed
+    Poll { turn: u32 }
+    Polled { turn: u32 }
+    PollFailed { turn: u32 }
+    SignedIn { turn: u32 }
+    Copy
+    Copied
+    CopyFailed
+    TypeCode
+    Confirm
+    Confirmed
+    ConfirmFailed
+    Cancel
+    Cancelled
+    CancelFailed
+    Done
+}
+
+pub struct Login {
+    step: Step = .Idle
+    turn: u32 = 0
+    error: str = ""
+    copied: bool = false
+    code: str = ""
+    confirming: bool = false
+}
+
+pub struct Offer {
+    pub device: bool
+    pub disabled: bool
+    pub hint: str
+}
+
+priv fn to(step: Msg) -> app.Msg { .Models(.Login { step }) }
+
+priv fn Login.go(mut l: Login, move step: Step) {
+    l.turn += 1
+    l.step = move step
+}
+
+priv fn Login.id(l: Login) -> Option<str> {
+    match l.step {
+        .Waiting(c) => .Some(c.id.clone())
+        .Email(e) => .Some(e.id.clone())
+        _ => .None
+    }
+}
+
+/// Asks the server to take a step of the sign-in that is under way.
+priv fn Login.request(l: Login, action: str, code: str, done: Msg, failed: Msg, mut out: view.Edits) {
+    let args = view.args().text("action", action)
+    if l.id() is .Some(id) { args = (move args).text("id", id) }
+    if code.len() > 0 { args = (move args).text("code", code) }
+    out.fetch("PUT", LOGIN, .Some(move args), "Could not connect to ChatGPT. Try again.", to(done), to(failed))
+}
+
+pub fn Login.on(mut l: Login, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Begin => l.go(.Consent)
+        .Start => {
+            l.error = ""
+            l.copied = false
+            l.go(.Starting)
+            l.request("start", "", .Started, .StartFailed, mut out)
+        }
+        .Started => {
+            let interval_ms = std.f64.round(view.number(said.json, "interval") * 1000.0).to_u32()
+            l.go(.Waiting(Challenge { id: view.text(said.json, "id"), user_code: view.text(said.json, "userCode"), verification_url: view.text(said.json, "verificationUrl"), interval_ms }))
+            out.after(interval_ms, to(.Poll { turn: l.turn }))
+        }
+        .StartFailed => {
+            l.error = said.why()
+            l.go(.Consent)
+        }
+        .Poll { turn } => if turn == l.turn { l.request("poll", "", .Polled { turn }, .PollFailed { turn }, mut out) }
+        .Polled { turn } => {
+            if view.flag(said.json, "connected", false) { out.call("modelsChanged", "", to(.SignedIn { turn }), to(.PollFailed { turn })) } else if turn == l.turn {
+                if view.maybe(said.json, "confirm") is .Some(email) {
+                    l.code = ""
+                    l.error = ""
+                    l.go(.Email(EmailCheck { id: l.id() ?? "", email: email.clone() }))
+                } else if l.step is .Waiting(c) { out.after(c.interval_ms, to(.Poll { turn })) }
+            }
+        }
+        .PollFailed { turn } => if turn == l.turn {
+            l.error = said.why()
+            l.go(.Consent)
+        }
+        .SignedIn { turn } => if turn == l.turn { l.go(.Idle) }
+        .Copy => if l.step is .Waiting(c) { out.call("copy", c.user_code, to(.Copied), to(.CopyFailed)) }
+        .Copied => l.copied = true
+        .CopyFailed => l.error = "Select the code to copy it manually."
+        .TypeCode => l.code = said.text.clone()
+        .Confirm => if !l.confirming && l.code.trim().len() > 0 {
+            l.confirming = true
+            l.error = ""
+            l.request("confirm", l.code, .Confirmed, .ConfirmFailed, mut out)
+        }
+        .Confirmed => out.call("modelsChanged", "", to(.Done), to(.ConfirmFailed))
+        .ConfirmFailed => {
+            let status = view.number(said.json, "status")
+            l.confirming = false
+            l.code = ""
+            if status != 0.0 && status != 400.0 { l.go(.Consent) }
+            l.error = said.why()
+        }
+        .Cancel => {
+            l.error = ""
+            if l.id().is_some() {
+                l.request("cancel", "", .Cancelled, .CancelFailed, mut out)
+                l.go(.Cancelling)
+            } else { l.go(.Idle) }
+        }
+        .Cancelled => out.call("modelsChanged", "", to(.Done), to(.Done))
+        .CancelFailed => {
+            l.error = "Could not confirm cancellation. Check your connection before retrying."
+            out.call("modelsChanged", "", to(.Done), to(.Done))
+        }
+        .Done => {
+            l.confirming = false
+            l.go(.Idle)
+        }
+    }
+}
+
+priv fn Login.show_error(l: Login, mut v: view.View) { if l.error.len() > 0 { app.settings.alert(mut v, "text-sm text-destructive", l.error) } }
+
+priv fn cancel(mut v: view.View, disabled: bool) {
+    app.controls.button(mut v, .Ghost, .Small) { mut v =>
+        v.attr("type", "button")
+        v.flag("disabled", disabled)
+        v.on("click", to(.Cancel))
+        v.text("Cancel")
+    }
+}
+
+pub fn Login.show(l: Login, offer: Offer, mut v: view.View) {
+    if l.step is .Cancelling {
+        v.el("p", "text-sm") { mut v =>
+            v.attr("role", "status")
+            v.text("Checking connection…")
+        }
+        return
+    }
+    if l.step is .Idle {
+        v.keyed("form", "offer", "flex flex-wrap items-center gap-x-3 gap-y-2") { mut v =>
+            v.attr("method", "post")
+            v.attr("action", LOGIN)
+            if offer.device { v.on("submit", to(.Begin)) }
+            app.controls.button(mut v, .ChatGpt, .Field) { mut v =>
+                v.attr("data-oai-siwc-button", "")
+                v.attr("type", "submit")
+                v.flag("disabled", offer.disabled)
+                v.logo(.OpenAi, "size-4")
+                v.text("Continue with ChatGPT")
+            }
+            v.label("p", "text-[13px] text-muted-foreground", offer.hint)
+            l.show_error(mut v)
+        }
+        return
+    }
+    v.el("div", "space-y-3 border-t border-border/70 pt-4 text-[13px] leading-relaxed") { mut v =>
+        match l.step {
+            .Waiting(c) => l.show_waiting(c, mut v)
+            .Email(e) => l.show_email(e.email, mut v)
+            _ => show_consent(l.step is .Starting, mut v)
+        }
+        l.show_error(mut v)
+    }
+}
+
+priv fn show_consent(starting: bool, mut v: view.View) {
+    v.label("h3", "text-sm font-medium", "Connect ChatGPT through Codex")
+    v.label("p", "", "Kael encrypts and stores your Codex credentials. Cloud agents send prompts and files to OpenAI and can use your plan or credits until you disconnect.")
+    v.label("p", "text-muted-foreground", "Enable device code login in ChatGPT security settings. You can use a ChatGPT account with a different email; we send a code to that address to confirm it is yours.")
+    v.el("div", "flex items-center gap-2") { mut v =>
+        app.controls.button(mut v, .Primary, .Small) { mut v =>
+            v.attr("type", "button")
+            v.flag("disabled", starting)
+            v.on("click", to(.Start))
+            v.text(if starting { "Requesting code…" } else { "Get sign-in code" })
+        }
+        cancel(mut v, starting)
+    }
+}
+
+priv fn status(mut v: view.View, text: str) {
+    v.el("h3", "text-sm font-medium") { mut v =>
+        v.attr("role", "status")
+        v.text(text)
+    }
+}
+
+priv fn Login.show_waiting(l: Login, c: Challenge, mut v: view.View) {
+    status(mut v, "Waiting for approval in ChatGPT")
+    v.el("div", "flex flex-wrap items-center gap-3") { mut v =>
+        v.el("button", "flex cursor-pointer items-center gap-2 font-mono text-lg tracking-wider select-all") { mut v =>
+            v.attr("type", "button")
+            v.attr("aria-label", if l.copied { "Code copied" } else { "Copy sign-in code" })
+            v.on("click", to(.Copy))
+            v.text(c.user_code)
+            if l.copied { v.icon(.Check, "size-4") } else { v.icon(.Copy, "size-4") }
+        }
+        app.controls.outside(mut v, "underline", c.verification_url, "Open ChatGPT")
+        cancel(mut v, false)
+    }
+    v.label("p", "text-muted-foreground", "Enter this code only at auth.openai.com. Keep this window open. The code expires in 15 minutes.")
+}
+
+priv fn Login.show_email(l: Login, email: str, mut v: view.View) {
+    v.el("form", "space-y-3") { mut v =>
+        v.on("submit", to(.Confirm))
+        status(mut v, "Check your email")
+        v.label("p", "", "That ChatGPT account uses a different email from your Kael account. Enter the code we sent to $email to connect it.")
+        v.el("div", "flex flex-wrap items-center gap-2") { mut v =>
+            app.controls.input(mut v, "w-36 font-mono") { mut v =>
+                v.flag("autofocus", true)
+                v.attr("aria-label", "Email code")
+                v.attr("autocomplete", "one-time-code")
+                v.attr("inputmode", "numeric")
+                v.attr("maxlength", "12")
+                v.attr("placeholder", "6-digit code")
+                v.attr("value", l.code)
+                v.flag("disabled", l.confirming)
+                v.on("input", to(.TypeCode))
+            }
+            app.controls.button(mut v, .Primary, .Small) { mut v =>
+                v.attr("type", "submit")
+                v.flag("disabled", l.confirming || l.code.trim().len() == 0)
+                v.text(if l.confirming { "Connecting…" } else { "Connect" })
+            }
+            cancel(mut v, l.confirming)
+        }
+        v.label("p", "text-muted-foreground", "The code expires in 10 minutes. Check spam if it has not arrived.")
+    }
+}
+
+/// How much of the plan is left, for each stretch of time it is counted over.
+pub struct Window {
+    label: str
+    remaining: f64
+    /// When it starts over, in the reader's own language and time.
+    resets: str
+}
+
+pub struct Limits {
+    loading: bool = true
+    windows: Vec<Window> = []
+}
+
+pub fn Limits.read(n: std.json.Value) -> Limits {
+    let windows: Vec<Window> = []
+    if n.get_view("windows") is .Some(list) { view.each(list) { w => windows.push(Window { label: view.text(w, "label"), remaining: view.number(w, "remaining"), resets: view.text(w, "resets") }) } }
+    Limits { loading: view.flag(n, "loading", false), windows: move windows }
+}
+
+pub fn Limits.show(l: Limits, mut v: view.View) {
+    if l.loading {
+        v.el("p", "") { mut v =>
+            v.attr("role", "status")
+            v.text("Checking limits…")
+        }
+        return
+    }
+    if l.windows.len() == 0 {
+        v.label("p", "text-muted-foreground", "Remaining limits unavailable. Check usage in ChatGPT.")
+        return
+    }
+    v.el("dl", "flex flex-wrap gap-x-8 gap-y-3") { mut v =>
+        for w in l.windows {
+            v.keyed("div", w.label, "grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1") { mut v =>
+                v.label("dt", "", "${w.label} left")
+                v.el("dd", "flex items-center gap-2 tabular-nums") { mut v =>
+                    meter(w.remaining, mut v)
+                    v.text("${percent(w.remaining)}%")
+                }
+                if w.resets.len() > 0 { v.label("dd", "col-span-2 text-xs text-muted-foreground", w.resets) }
+            }
+        }
+    }
+}
+
+/// To one decimal, unless that is a zero.
+priv fn percent(n: f64) -> str {
+    let shown = std.text.fmt_f64_fixed(n, 1)
+    std.text.strip_suffix(shown, ".0") catch { NotFound => shown.clone() }
+}
+
+priv fn meter(remaining: f64, mut v: view.View) {
+    v.el("span", "flex h-3 gap-0.5") { mut v =>
+        v.attr("aria-hidden", "true")
+        let full = 0.0
+        for _ in 0..10 {
+            let fill = remaining * 10.0 - full
+            v.el("span", "w-1 rounded-[1px] bg-foreground/20") { mut v =>
+                v.el("span", "block h-full bg-current") { mut v => v.attr("style", "width:${std.text.fmt_f64_fixed(if fill < 0.0 { 0.0 } else if fill > 100.0 { 100.0 } else { fill }, 1)}%") }
+            }
+            full += 100.0
+        }
+    }
+}
+
+test "what is left is shown without a needless decimal" {
+    assert percent(82.0) == "82"
+    assert percent(82.54) == "82.5"
+    assert percent(100.0) == "100"
+}

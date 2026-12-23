@@ -1,0 +1,75 @@
+namespace app
+
+const PROVIDERS: str = "[{\"id\":\"boat\",\"label\":\"Boat\",\"features\":[\"Desktop\"],\"note\":\"\",\"keyUrl\":\"\",\"keyHint\":\"\"},{\"id\":\"e2b\",\"label\":\"E2B\",\"features\":[\"Terminal\"],\"note\":\"Billed by E2B.\",\"keyUrl\":\"https://e2b.dev\",\"keyHint\":\"Open API Keys.\"},{\"id\":\"bruny\",\"label\":\"Bruny\",\"features\":[],\"note\":\"\",\"keyUrl\":\"https://bruny.dev\",\"keyHint\":\"\"}]"
+
+priv fn accounts(preferred: str) -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.sandboxes")
+    p.give(.Sandboxes(.Providers), PROVIDERS)?
+    p.give(.Sandboxes(.Boat), "{\"connected\":true,\"email\":\"ada@example.com\"}")?
+    p.give(.Sandboxes(.Keys), "{\"e2b\":{\"connected\":true,\"keyHint\":\"aGMA\",\"account\":\"team\"},\"bruny\":{\"connected\":false}}")?
+    p.give(.Sandboxes(.Preferences), "{\"sandboxBackend\":\"$preferred\",\"sandboxRetentionDays\":14.0}")?
+    p
+}
+
+/// Whether a field on the screen holds `value`.
+fn holds(p: Page, value: str) -> bool {
+    for n in p.shown.nodes { if n.tag == "input" { for a in n.attrs { if a.name == "value" && a.value == value { return true } } } }
+    false
+}
+
+test "providers say how they are connected" {
+    let p = accounts("e2b")?
+    for shown in ["ada@example.com", "team · Key ending in aGMA", "Not connected", "\"Default\"", "Disconnect Boat", "Remove key", "\"14\""] { assert p.out.json.contains(shown) }
+}
+
+test "the first connected provider is the default when the chosen one has no key" {
+    let p = accounts("bruny")?
+    p.out.json = ""
+    // Boat already is the default, so only E2B offers to become it.
+    p.say(.Sandboxes(.Default { at: 1 }), "")
+    assert p.out.json.contains("[\"save\",\"userSettings:setPreferences\",{\"sandboxBackend\":\"e2b\"},\"userSettings:get\"")
+}
+
+test "a key is sent once, without the space around it" {
+    let p = accounts("boat")?
+    p.say(.Sandboxes(.Edit { at: 2 }), "")
+    p.say(.Sandboxes(.TypeKey), "   ")
+    p.out.json = ""
+    p.say(.Sandboxes(.SaveKey { at: 2 }), "")
+    assert p.out.json == ""
+    p.say(.Sandboxes(.TypeKey), "  abx_1 ")
+    p.say(.Sandboxes(.SaveKey { at: 2 }), "")
+    assert p.out.json.contains("[\"run\",\"action\",\"sandboxKeys:save\",{\"backend\":\"bruny\",\"apiKey\":\"abx_1\"},\"Could not save the Bruny key.\"")
+    p.out.json = ""
+    p.say(.Sandboxes(.SaveKey { at: 2 }), "")
+    assert !p.out.json.contains("sandboxKeys:save")
+}
+
+test "a refused key keeps its form and says why" {
+    let p = accounts("boat")?
+    p.say(.Sandboxes(.Edit { at: 2 }), "")
+    p.say(.Sandboxes(.TypeKey), "abx_1")
+    p.say(.Sandboxes(.SaveKey { at: 2 }), "")
+    p.out.json = ""
+    p.give(.Sandboxes(.Failed { at: 2 }), "{\"message\":\"Bruny rejected this API key.\"}")?
+    assert p.out.json.contains("Bruny rejected this API key.")
+    assert holds(p, "abx_1")
+}
+
+test "removing goes to the right place" {
+    let p = accounts("boat")?
+    p.out.json = ""
+    p.say(.Sandboxes(.Remove { at: 0 }), "")
+    assert p.out.json.contains("[\"run\",\"action\",\"boatAccounts:disconnect\",{}")
+    p.give(.Sandboxes(.Done { at: 0 }), "null")?
+    p.out.json = ""
+    p.say(.Sandboxes(.Remove { at: 1 }), "")
+    assert p.out.json.contains("[\"run\",\"mutation\",\"sandboxKeys:remove\",{\"backend\":\"e2b\"}")
+}
+
+test "the days before a sandbox is deleted are a number" {
+    let p = accounts("boat")?
+    p.out.json = ""
+    p.say(.Sandboxes(.Days), "30")
+    assert p.out.json.contains("{\"sandboxRetentionDays\":30}")
+}

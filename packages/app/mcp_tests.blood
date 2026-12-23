@@ -1,0 +1,78 @@
+namespace app
+
+priv fn servers() -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.mcp")
+    p.give(.Mcp(.Projects), "[{\"projectId\":\"p1\",\"repoFullName\":\"ada/engine\"},{\"projectId\":\"p2\",\"repoFullName\":\"ada/notes\"}]")?
+    p.give(.Mcp(.Loaded), "{\"servers\":[{\"id\":\"s1\",\"name\":\"Linear\",\"url\":\"https://me:pw@mcp.linear.app/mcp?key=in-the-url\",\"auth\":\"token\",\"enabled\":true},{\"id\":\"s2\",\"name\":\"Sentry\",\"url\":\"https://mcp.sentry.dev/mcp\",\"auth\":\"oauth\",\"enabled\":true,\"signedIn\":false,\"projectIds\":[\"p2\"]}]}")?
+    p
+}
+
+test "servers show their host but not the rest of their address" {
+    let p = servers()?
+    for shown in ["Access token · mcp.linear.app\"", "Not signed in · mcp.sentry.dev\"", "/api/mcp/connect?server=s2", "\"Every project\"", "\"1 project\"", "Grok Build and Amp do not"] { assert p.out.json.contains(shown) }
+    for hidden in ["in-the-url", "me:pw"] { assert !p.out.json.contains(hidden) }
+}
+
+test "a server is added once it is complete" {
+    let p = servers()?
+    p.say(.Mcp(.Add), "")
+    p.say(.Mcp(.TypeName), " Linear ")
+    p.say(.Mcp(.TypeUrl), "https://mcp.linear.app/mcp")
+    p.say(.Mcp(.PickAccess), "header")
+    p.out.json = ""
+    p.say(.Mcp(.Submit), "")
+    assert !p.out.json.contains("\"POST\"")
+    p.say(.Mcp(.TypeHeader), "X-Api-Key")
+    p.say(.Mcp(.TypeSecret), " s3 ")
+    p.say(.Mcp(.Submit), "")
+    assert p.out.json.contains("[\"fetch\",\"POST\",\"/api/mcp/servers\",{\"name\":\"Linear\",\"url\":\"https://mcp.linear.app/mcp\",\"auth\":{\"kind\":\"header\",\"name\":\"X-Api-Key\",\"value\":\"s3\"}}")
+    p.out.json = ""
+    p.give(.Mcp(.AddFailed), "{\"message\":\"Enter a public address.\"}")?
+    assert p.out.json.contains("Enter a public address.")
+    assert holds(p, "https://mcp.linear.app/mcp")
+    assert p.out.json.contains("[\"fetch\",\"GET\",\"/api/mcp/servers\"")
+}
+
+test "choices of projects build on each other before they are saved" {
+    let p = servers()?
+    p.out.json = ""
+    p.say(.Mcp(.Choose { id: "s1", project: "p1" }), "")
+    assert p.out.json.contains("{\"id\":\"s1\",\"projectIds\":[\"p1\"]}")
+    p.out.json = ""
+    p.say(.Mcp(.Choose { id: "s1", project: "p2" }), "")
+    assert p.out.json.contains("{\"id\":\"s1\",\"projectIds\":[\"p1\",\"p2\"]}")
+    p.out.json = ""
+    p.give(.Mcp(.Changed), "{}")?
+    assert !p.out.json.contains("\"GET\"")
+    p.give(.Mcp(.Changed), "{}")?
+    assert p.out.json.contains("\"GET\"")
+    p.out.json = ""
+    p.say(.Mcp(.Everywhere { id: "s1" }), "")
+    assert p.out.json.contains("{\"id\":\"s1\",\"projectIds\":null}")
+}
+
+test "a test lists the tools, or says why it could not" {
+    let p = servers()?
+    p.out.json = ""
+    p.say(.Mcp(.Test { id: "s1" }), "")
+    assert p.out.json.contains("[\"fetch\",\"POST\",\"/api/mcp/tools\",{\"id\":\"s1\"}")
+    p.give(.Mcp(.Tested { id: "s1" }), "{\"tools\":[{\"name\":\"create_issue\",\"description\":\"Create an issue.\"}]}")?
+    for shown in ["Connected. 1 tool.", "create_issue", "Create an issue."] { assert p.out.json.contains(shown) }
+    p.say(.Mcp(.Test { id: "s1" }), "")
+    p.out.json = ""
+    p.give(.Mcp(.TestFailed { id: "s1" }), "{\"message\":\"It did not answer in time.\"}")?
+    assert p.out.json.contains("It did not answer in time.")
+    assert !p.out.json.contains("create_issue")
+}
+
+test "a new secret replaces the old one and closes its form" {
+    let p = servers()?
+    p.say(.Mcp(.Replace { id: "s1" }), "")
+    p.say(.Mcp(.TypeSecret), "t2")
+    p.out.json = ""
+    p.say(.Mcp(.Submit), "")
+    assert p.out.json.contains("[\"fetch\",\"PATCH\",\"/api/mcp/servers\",{\"id\":\"s1\",\"auth\":{\"kind\":\"token\",\"token\":\"t2\"}}")
+    p.out.json = ""
+    p.give(.Mcp(.Submitted), "{}")?
+    assert p.out.json.contains("[\"cut\"")
+}

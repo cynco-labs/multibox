@@ -1,0 +1,112 @@
+/// The pieces that settings screens are made of.
+namespace app.settings
+
+pub struct Choice {
+    pub value: str
+    pub label: str
+}
+
+/// A card with more than a title above it: a sentence, and something to do at its far end.
+pub fn titled(mut v: view.View, title: str, about: str, action: (mut view.View) -> (), body: (mut view.View) -> ()) {
+    v.el("section", "flex flex-col gap-2.5") { mut v =>
+        v.attr("aria-label", title)
+        v.el("div", "flex items-end gap-4") { mut v =>
+            v.el("div", "min-w-0 flex-1") { mut v =>
+                v.label("h2", "text-[13px] font-medium text-foreground", title)
+                v.label("p", "mt-0.5 text-xs leading-5 text-muted-foreground", about)
+            }
+            action(mut v)
+        }
+        v.el("div", "divide-y divide-border/60 overflow-hidden rounded-lg border border-border/70 bg-card/40") { mut v => body(mut v) }
+    }
+}
+
+/// A titled card. Everything `body` adds is a row of it.
+pub fn section(mut v: view.View, title: str, body: (mut view.View) -> ()) {
+    v.el("section", "flex flex-col gap-2.5") { mut v =>
+        v.attr("aria-label", title)
+        v.label("h2", "text-[13px] font-medium text-foreground", title)
+        v.el("div", "divide-y divide-border/60 overflow-hidden rounded-lg border border-border/70 bg-card/40") { mut v => body(mut v) }
+    }
+}
+
+/// The browser's own list, so it works by keyboard, by touch and with a screen reader as it is.
+pub fn select(mut v: view.View, label: str, value: str, choices: [Choice], disabled: bool, width: str, msg: app.Msg) {
+    v.el("span", "relative inline-flex $width") { mut v =>
+        v.el("select", "h-8 w-full cursor-pointer appearance-none truncate rounded-[var(--radius-md)] border border-border/80 bg-transparent pr-8 pl-3 text-xs text-foreground outline-none transition-colors focus-visible:border-[var(--cohere-form-focus)] focus-visible:ring-1 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-accent [&>option]:bg-popover [&>option]:text-popover-foreground") { mut v =>
+            v.attr("aria-label", label)
+            v.attr("value", value)
+            v.flag("disabled", disabled)
+            v.on("change", msg)
+            for c in choices { v.keyed("option", c.value, "") { mut v =>
+                v.attr("value", c.value)
+                v.text(c.label)
+            } }
+        }
+        v.icon(.ChevronDown, "pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground")
+    }
+}
+
+pub fn alert(mut v: view.View, class: str, text: str) {
+    v.el("p", class) { mut v =>
+        v.attr("role", "alert")
+        v.text(text)
+    }
+}
+
+/// A line of a card: what it is about on the left, and what to do about it on the right.
+pub fn row(mut v: view.View, label: str, about: str, control: (mut view.View) -> ()) { line(mut v, label, { mut v => v.text(about) }, { mut v => control(mut v) }) }
+
+/// A `row` that has more to say than one sentence.
+pub fn line(mut v: view.View, label: str, about: (mut view.View) -> (), control: (mut view.View) -> ()) {
+    v.el("div", "flex min-h-14 items-center gap-4 px-4 py-3") { mut v =>
+        v.el("div", "min-w-0 flex-1") { mut v =>
+            v.label("p", "text-[13px] font-medium text-foreground", label)
+            v.el("p", "mt-0.5 text-xs leading-5 text-muted-foreground") { mut v => about(mut v) }
+        }
+        v.el("div", "flex shrink-0 items-center gap-2 empty:hidden") { mut v => control(mut v) }
+    }
+}
+
+/// How a button or link at the end of a row looks.
+pub const ACTION: str = "inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 px-3 text-xs font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+
+/// The same, for a button that holds only an icon.
+pub const SQUARE: str = "inline-flex size-8 items-center justify-center rounded-md border border-border/80 text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60"
+
+pub struct Switch {
+    pub label: str
+    pub on: bool
+    pub disabled: bool = false
+}
+
+pub fn toggle(mut v: view.View, s: Switch, msg: app.Msg) {
+    v.el("button", "group inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent bg-muted-foreground/30 p-0.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-checked:bg-primary") { mut v =>
+        v.attr("type", "button")
+        v.attr("role", "switch")
+        v.attr("aria-label", s.label)
+        v.attr("aria-checked", if s.on { "true" } else { "false" })
+        v.flag("disabled", s.disabled)
+        v.on("click", msg)
+        v.el("span", "pointer-events-none block size-4 rounded-full bg-white shadow-sm transition-transform group-aria-checked:translate-x-4") { mut _v => {} }
+    }
+}
+
+/// The small moving cubes that mean something is on its way.
+pub fn loader(mut v: view.View) {
+    v.el("span", "kael-loader-inline") { mut v =>
+        v.attr("aria-hidden", "true")
+        v.el("picture", "") { mut v =>
+            v.el("source", "") { mut v =>
+                v.attr("media", "(prefers-reduced-motion: reduce)")
+                v.attr("srcset", "/brand/cubes.svg")
+            }
+            v.el("img", "") { mut v =>
+                v.attr("src", "/brand/loading-small.svg")
+                v.attr("alt", "")
+                v.attr("width", "24")
+                v.attr("height", "10")
+            }
+        }
+    }
+}
