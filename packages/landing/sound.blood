@@ -1,0 +1,212 @@
+/// How each spell sounds. Every blow is preceded by something drawing in, and followed by what it broke.
+namespace landing
+
+/// The pull request's window hits the ground.
+pub fn Edits.thump(mut e: Edits) {
+    e.hush()
+    e.boom(0.0, 0.12)
+    e.clang(0.0, 146.8, 0.3, 1.6, 0.0)
+    e.rubble(0.12, 6, 0.5, 0.35)
+}
+
+/// One round of the smiths' work, from the first blow to the burst.
+pub fn Edits.forge(mut e: Edits, begins: f64) {
+    e.fire(begins, 0.4, FORGE_LOOP, 0.35)
+    let step: u64 = 0
+    let blow = BLOW
+    while blow < WORK_ENDS {
+        let left = step % 2 == 0
+        let pan = if left { -0.45 } else { 0.45 }
+        e.clang(begins + blow, if left { 415.0 } else { 370.0 }, 0.34, 0.9, pan)
+        e.noise(Noise { grain: .Brown, cut: .Low, from: 700.0, to: 90.0, gain: 0.55, length: 0.16, delay: begins + blow, drive: 3.0, pan })
+        if left { e.drum(begins + blow, 0.25 + blow * 0.07) }
+        blow += BEAT * 0.5
+        step += 1
+    }
+    let leap = begins + FORGE_LEAP
+    let slam = begins + FORGE_SLAM
+    let burst = begins + FORGE_BURST
+    e.noise(Noise { from: 240.0, to: 2600.0, q: 1.4, gain: 0.7, attack: FORGE_SLAM - FORGE_LEAP - 0.12, length: FORGE_SLAM - FORGE_LEAP - 0.05, delay: leap, drive: 2.0 })
+    e.boom(slam, 0.4)
+    e.clang(slam, 207.7, 0.6, 2.6, 0.0)
+    e.clang(slam + 0.02, 277.2, 0.4, 2.0, 0.3)
+    e.rubble(slam + 0.15, 8, 0.8, 0.4)
+    for i in 0..5 { e.drum(slam + 0.67 + i.to_f64() * 0.42 * 0.5, if i % 2 == 0 { 0.65 } else { 0.35 }) }
+    e.horns([103.8, 155.6, 207.7], Tone { from: 0.0, to: 1.0, gain: 0.3, attack: 0.5, length: FORGE_BURST - FORGE_SLAM, delay: slam + 0.3, drive: 2.0, wet: 0.5, open: 300.0, shut: 2400.0 })
+    e.boom(burst, 0.22)
+    e.noise(Noise { grain: .Crackle, cut: .High, from: 2600.0, to: 1400.0, gain: 0.9, length: 1.3, delay: burst, drive: 3.0, wet: 0.5 })
+}
+
+pub fn Edits.play(mut e: Edits, id: SpellId) {
+    e.hush()
+    match id {
+        .Tornado => {
+            let hushed = TORNADO_RIP - 0.13
+            let after = TORNADO_RIP + TORNADO_FREEZE
+            e.thunder(0.0, 0.35)
+            e.siren(0.1, 1.5, 0.32)
+            e.siren(1.65, hushed - 1.65, 0.42)
+            e.tone(Tone { wave: .Sawtooth, from: 31.0, to: 37.0, gain: 0.7, attack: hushed - 0.1, length: hushed, drive: 5.0, wet: 0.3, voices: 3, spread: 22.0, open: 90.0, shut: 520.0, ratio: 0.503, depth: 0.8 })
+            e.gale(0.0, hushed - 0.06, hushed, 0.95)
+            e.groan(0.45, 1.5, 92.0, 0.5, -0.6)
+            e.boom(TORNADO_TOUCH, 0.75)
+            e.rubble(TORNADO_TOUCH + 0.2, 9, 1.4, 0.4)
+            e.groan(TORNADO_TOUCH + 0.1, 1.5, 61.0, 0.7, 0.5)
+            e.whispers(0.5, hushed - 0.6, 1.3)
+            e.horns([233.1, 246.9, 261.6, 277.2, 293.7], Tone { from: 0.0, to: 1.9, gain: 0.2, attack: hushed - TORNADO_TOUCH - 0.05, length: hushed - TORNADO_TOUCH, delay: TORNADO_TOUCH, drive: 2.5, wet: 0.5, open: 500.0, shut: 5200.0 })
+            e.scream(TORNADO_TOUCH + 0.55, hushed - TORNADO_TOUCH - 0.55, 0.65)
+            e.train(TORNADO_TOUCH + 0.2, hushed, 0.2, 0.9)
+            for delay in tornado_bolts() { e.zap(delay, 0.42, if wrap(delay * 7.0, 2.0) < 1.0 { -0.7 } else { 0.7 }) }
+            e.thunder(TORNADO_RIP, 1.0)
+            e.boom(after, 1.0)
+            e.scream(after - 0.05, 2.0, 1.0)
+            e.horns([32.7, 46.2, 49.0, 69.3], Tone { from: 0.0, to: 0.84, gain: 0.55, attack: 0.02, length: 3.4, delay: TORNADO_RIP, drive: 6.0, wet: 0.6, open: 2600.0, shut: 110.0 })
+            e.gale(after, 0.5, TORNADO_CLOSE - after + 1.2, 1.1)
+            e.train(after + 0.2, TORNADO_CLOSE - 0.4, 1.0, 0.25)
+            e.rubble(after + 0.4, 22, 2.6, 0.5)
+            e.groan(after + 0.9, 2.0, 74.0, 0.6, -0.5)
+            e.groan(TORNADO_ARRIVE + 0.5, 1.7, 55.0, 0.55, 0.6)
+            e.noise(Noise { from: 1800.0, to: 220.0, q: 1.2, gain: 0.6, attack: 0.45, length: 0.62, delay: TORNADO_ARRIVE - 0.6, drive: 2.0 })
+            e.boom(TORNADO_ARRIVE, 0.35)
+            e.clang(TORNADO_ARRIVE, 73.4, 0.6, 3.0, 0.0)
+            e.current(TORNADO_WAKE, 0.3, 1.2, 0.14)
+            e.crack(TORNADO_CLOSE, 0.9, 0.0)
+            e.boom(TORNADO_CLOSE, 0.35)
+            e.clang(TORNADO_CLOSE + 0.02, 51.9, 0.55, 4.5, 0.0)
+            e.siren_dies(TORNADO_CLOSE + 0.1, 2.6, 0.22)
+            e.whispers(TORNADO_CLOSE + 0.5, 3.0, 0.9)
+        }
+        .ColdSnap => {
+            e.noise(Noise { from: 7200.0, to: 900.0, q: 1.6, gain: 0.7, attack: COLD_SNAP - 0.05, length: COLD_SNAP, drive: 2.0, wet: 0.4 })
+            e.tone(Tone { wave: .Sawtooth, from: 60.0, to: 220.0, gain: 0.3, attack: COLD_SNAP - 0.04, length: COLD_SNAP, drive: 3.0, open: 200.0, shut: 2400.0 })
+            e.crack(COLD_SNAP, 1.0, 0.0)
+            e.boom(COLD_SNAP, 0.4)
+            e.glass(COLD_SNAP, 22, 1.4, 0.4)
+            for i in 0..7 {
+                let k = i.to_f64()
+                e.crack(COLD_SNAP + 0.1 + k * 0.085, 0.65 - k * 0.07, if i % 2 == 0 { -0.7 } else { 0.7 })
+            }
+            e.gale(COLD_SNAP + 0.2, 1.2, 4.6, 0.32)
+            e.horns([73.4, 77.8], Tone { from: 0.0, to: 0.97, gain: 0.16, attack: 1.0, length: 4.0, delay: COLD_SNAP, drive: 1.5, wet: 0.6, open: 500.0, shut: 160.0 })
+        }
+        .IceWall => {
+            e.noise(Noise { grain: .Brown, cut: .Low, from: 90.0, to: 380.0, gain: 0.8, attack: ICE_SLAM - 0.05, length: ICE_IMPACT, drive: 3.0 })
+            e.boom(ICE_SLAM, 0.2)
+            for i in 0..8 { e.crack(ICE_SLAM + i.to_f64() * 0.04, 0.4 + i.to_f64() * 0.05, 0.8 - i.to_f64() * 0.22) }
+            e.noise(Noise { grain: .Crackle, from: 700.0, to: 3200.0, gain: 1.6, attack: 0.28, length: ICE_IMPACT - ICE_SLAM, delay: ICE_SLAM, drive: 5.0 })
+            e.boom(ICE_IMPACT, 0.5)
+            e.clang(ICE_IMPACT, 311.0, 0.7, 2.8, 0.0)
+            e.clang(ICE_IMPACT + 0.01, 466.0, 0.4, 2.0, 0.2)
+            e.glass(ICE_IMPACT + 0.02, 26, 1.3, 0.38)
+            e.rubble(ICE_IMPACT + 0.3, 9, 1.4, 0.35)
+            e.gale(ICE_IMPACT + 0.4, 1.0, 4.0, 0.22)
+            e.current(ICE_WAKE, 0.25, 1.1, 0.12)
+        }
+        .ForgeSpirits => {
+            for i in 0..3 {
+                let delay = 0.12 + i.to_f64() * 0.24
+                let pan = [-0.6f64, 0.6, 0.1][i]
+                e.noise(Noise { from: 260.0, to: 1900.0, q: 1.2, gain: 0.7, attack: 0.05, length: 0.4, delay, drive: 3.0, pan })
+                e.noise(Noise { grain: .Crackle, cut: .High, from: 1500.0, to: 900.0, gain: 1.0, length: 0.5, delay, drive: 3.0, pan })
+                e.drum(delay + 0.62, 0.55)
+            }
+            e.forge(FORGE_START)
+        }
+        .Meteor => {
+            let after = METEOR_CRASH + METEOR_CRASH_FREEZE
+            e.horns([36.7, 55.0, 58.3, 73.4], Tone { from: 0.0, to: 1.0, gain: 0.42, attack: 1.0, length: 2.0, drive: 4.0, wet: 0.6, open: 130.0, shut: 700.0 })
+            e.horns([36.7, 51.9, 73.4, 77.8], Tone { from: 0.0, to: 1.06, gain: 0.5, attack: 1.35, length: 1.5, delay: METEOR_CRASH - 1.5, drive: 5.0, wet: 0.5, open: 180.0, shut: 1900.0 })
+            e.noise(Noise { grain: .Brown, cut: .Low, from: 60.0, to: 900.0, gain: 1.0, attack: METEOR_CRASH - 0.12, length: METEOR_CRASH - 0.03, drive: 4.0, wet: 0.4 })
+            e.noise(Noise { from: 180.0, to: 1500.0, q: 2.0, gain: 0.6, attack: METEOR_CRASH - 0.15, length: METEOR_CRASH - 0.04, drive: 3.0, wet: 0.4 })
+            e.fire(0.3, METEOR_CRASH - 0.5, METEOR_CRASH - 0.33, 0.6)
+            for delay in [0.35f64, 1.05, 1.65, 2.1, 2.42, 2.64] { e.drum(delay, 0.45 + delay * 0.18) }
+            e.thunder(METEOR_CRASH, 1.0)
+            e.boom(after, 1.0)
+            e.tone(Tone { from: 62.0, to: 17.0, gain: 1.0, attack: 0.02, length: 5.5, delay: after, drive: 4.0, wet: 0.2 })
+            e.noise(Noise { cut: .Low, from: 5200.0, to: 70.0, gain: 0.7, attack: 0.25, length: 5.2, delay: after, drive: 3.0, wet: 0.7 })
+            e.rubble(after + 0.8, 18, 3.4, 0.5)
+            e.fire(after, 0.4, METEOR_BURST - after + 1.5, 0.5)
+            e.noise(Noise { from: 2600.0, to: 260.0, q: 1.6, gain: 0.8, attack: METEOR_IMPACT - METEOR_LAUNCH - 0.05, length: METEOR_IMPACT - METEOR_LAUNCH, delay: METEOR_LAUNCH, drive: 3.0 })
+            e.boom(METEOR_IMPACT, 0.5)
+            e.noise(Noise { grain: .Brown, cut: .Low, from: 260.0, to: 160.0, gain: 1.0, attack: 0.3, length: METEOR_BURST - METEOR_IMPACT + 0.6, delay: METEOR_IMPACT, drive: 4.0 })
+            let notes = [98.0f64, 116.5, 146.8, 196.0]
+            for i in 0..notes.len() {
+                e.drum(METEOR_CHECKS[i], 0.95)
+                e.crack(METEOR_CHECKS[i], 0.55, 0.2)
+                e.clang(METEOR_CHECKS[i], notes[i], 0.5, 2.0, 0.2)
+            }
+            e.boom(METEOR_BURST, 0.6)
+            e.rubble(METEOR_BURST + 0.3, 12, 1.6, 0.45)
+            e.horns([49.0, 73.4, 98.0, 146.8], Tone { from: 0.0, to: 1.0, gain: 0.34, attack: 0.03, length: 2.8, delay: METEOR_BURST, drive: 3.0, wet: 0.6, open: 2200.0, shut: 200.0 })
+        }
+        .SunStrike => {
+            let after = SUN_IMPACT + SUN_FREEZE
+            for (delay, pitch) in [(0.05f64, 62.0f64), (0.85, 74.0)] {
+                e.tone(Tone { wave: .Sawtooth, from: pitch, to: pitch * 0.55, gain: 0.6, attack: 0.16, length: 0.85, delay, drive: 6.0, wet: 0.4, voices: 3, spread: 30.0, open: 380.0, shut: 1100.0, ratio: 0.51, depth: 1.4 })
+                e.noise(Noise { grain: .Crackle, from: 380.0, to: 240.0, q: 1.4, gain: 1.5, attack: 0.1, length: 0.8, delay, drive: 5.0 })
+            }
+            e.horns([46.2, 49.0, 69.3], Tone { from: 0.0, to: 1.03, gain: 0.45, attack: SUN_LOCK - SUN_CALL - 0.1, length: SUN_LOCK - SUN_CALL + 0.1, delay: SUN_CALL, drive: 4.0, wet: 0.6, open: 140.0, shut: 1500.0 })
+            for delay in [0.9f64, 1.2, 1.46, 1.66] {
+                e.drum(delay, 0.8)
+                e.drum(delay + 0.11, 0.45)
+            }
+            e.tone(Tone { wave: .Sawtooth, from: 90.0, to: 1400.0, gain: 0.35, attack: SUN_IMPACT - SUN_LOCK - 0.08, length: SUN_IMPACT - SUN_LOCK - 0.03, delay: SUN_LOCK, drive: 4.0, voices: 3, spread: 20.0, open: 400.0, shut: 7000.0 })
+            e.crack(SUN_IMPACT, 1.0, 0.0)
+            e.boom(SUN_IMPACT, 0.9)
+            for pan in [-0.6f64, 0.6] { e.tone(Tone { wave: .Sawtooth, from: 55.0, to: 41.0, gain: 0.6, attack: 0.06, length: SUN_FADE - SUN_IMPACT + 0.7, delay: after, drive: 6.0, wet: 0.35, pan, voices: 3, spread: 24.0, open: 3600.0, shut: 260.0, ratio: 2.01, depth: 2.0 }) }
+            e.noise(Noise { cut: .Low, from: 6000.0, to: 300.0, gain: 0.8, attack: 0.05, length: SUN_FADE - SUN_IMPACT + 1.0, delay: after, drive: 4.0, wet: 0.5 })
+            e.fire(after, 0.5, 4.4, 0.55)
+            e.rubble(after + 0.5, 12, 1.8, 0.4)
+            for later in [0.0f64, 0.2] { e.tone(Tone { wave: .Square, from: 165.0, to: 160.0, gain: 0.16, length: 0.14, delay: SUN_BUZZ + later, wet: 0.0, open: 900.0, shut: 700.0 }) }
+        }
+        .DeafeningBlast => {
+            e.noise(Noise { from: 140.0, to: 4200.0, q: 1.6, gain: 0.8, attack: BLAST_GATHERED - 0.04, length: BLAST_GATHERED, drive: 3.0, wet: 0.4 })
+            e.tone(Tone { wave: .Sawtooth, from: 55.0, to: 440.0, gain: 0.4, attack: BLAST_GATHERED - 0.04, length: BLAST_GATHERED, drive: 4.0, voices: 3, spread: 22.0, open: 160.0, shut: 5200.0 })
+            for delay in [0.3f64, 0.52, 0.68, 0.8] { e.zap(delay, 0.3, wrap(delay * 11.0, 1.6) - 0.8) }
+            let after = BLAST_IMPACT + BLAST_FREEZE
+            e.crack(BLAST_IMPACT, 1.0, 0.0)
+            e.boom(BLAST_IMPACT, 0.85)
+            e.noise(Noise { cut: .Low, from: 8000.0, to: 90.0, gain: 0.9, attack: 0.04, length: 3.4, delay: after, drive: 4.0, wet: 0.7 })
+            e.horns([55.0, 82.4, 110.0], Tone { from: 0.0, to: 0.72, gain: 0.5, attack: 0.02, length: 2.6, delay: BLAST_IMPACT, drive: 5.0, wet: 0.5, open: 3200.0, shut: 140.0 })
+            for later in [0.1f64, 0.34, 0.62, 1.05] { e.zap(after + later, 0.5 - later * 0.3, 0.8 - later * 1.5) }
+            e.rubble(after + 0.4, 10, 1.8, 0.35)
+            e.tone(Tone { from: 4300.0, to: 4250.0, gain: 0.035, attack: 0.3, length: 3.2, delay: after, wet: 0.0 })
+        }
+        .GhostWalk => {
+            e.noise(Noise { from: 260.0, to: 3400.0, q: 1.2, gain: 0.7, attack: 0.42, length: 0.6, drive: 2.0, wet: 0.7 })
+            e.tone(Tone { from: 190.0, to: 48.0, gain: 0.6, attack: 0.01, length: 1.8, delay: 0.45, drive: 4.0, wet: 0.5 })
+            e.whispers(0.3, 3.8, 2.2)
+            e.horns([55.0, 65.4, 82.4], Tone { from: 0.0, to: 0.94, gain: 0.32, attack: 1.3, length: 4.4, delay: 0.3, drive: 2.5, wet: 0.8, open: 420.0, shut: 1300.0 })
+        }
+        .Emp => {
+            let charged = EMP_STRIKE - 0.12
+            e.current(0.0, charged - 0.05, charged, 0.55)
+            e.tone(Tone { wave: .Sawtooth, from: 36.0, to: 290.0, gain: 0.45, attack: charged - 0.05, length: charged, drive: 5.0, wet: 0.3, voices: 4, spread: 26.0, open: 110.0, shut: 5200.0 })
+            e.noise(Noise { grain: .Brown, cut: .Low, from: 70.0, to: 600.0, gain: 0.8, attack: charged - 0.05, length: charged, drive: 3.0 })
+            for delay in [0.35f64, 0.7, 1.0, 1.24, 1.45, 1.63, 1.79, 1.93, 2.05, 2.15] { e.zap(delay, 0.2 + delay * 0.16, wrap(delay * 13.0, 1.6) - 0.8) }
+            e.thunder(EMP_STRIKE, 0.9)
+            e.zap(EMP_STRIKE, 1.0, 0.0)
+            for i in 0..6 { e.crack(EMP_CRACK + i.to_f64() * 0.045, 0.9 - i.to_f64() * 0.1, [0.0f64, -0.5, 0.6, -0.8, 0.8, -0.2][i]) }
+            e.glass(EMP_CRACK, 12, 0.35, 0.35)
+            e.current(EMP_CRACK + 0.1, 0.1, EMP_SHATTER - EMP_CRACK + 0.5, 0.4)
+            e.tone(Tone { wave: .Sawtooth, from: 620.0, to: 24.0, gain: 0.35, attack: 0.03, length: 2.2, delay: EMP_SHATTER - 0.25, drive: 3.0, wet: 0.4, voices: 3, spread: 16.0, open: 3400.0, shut: 90.0 })
+            e.boom(EMP_SHATTER, 0.3)
+            e.glass(EMP_SHATTER, 46, 1.7, 0.5)
+            for delay in [4.3f64, 4.75, 5.3] { e.zap(delay, 0.28, wrap(delay * 5.0, 1.6) - 0.8) }
+        }
+        .Alacrity => {
+            e.thunder(0.0, 0.45)
+            for delay in [0.35f64, 0.55, 0.9, 1.3, 1.8, 2.4] { e.zap(delay, 0.5 - delay * 0.12, wrap(delay * 9.0, 1.6) - 0.8) }
+            e.horns([73.4, 110.0, 146.8], Tone { from: 0.0, to: 1.0, gain: 0.34, attack: 0.9, length: 2.6, delay: 0.1, drive: 3.0, wet: 0.5, open: 240.0, shut: 3200.0 })
+            let beat: f64 = 0.5
+            let step: f64 = 0.3
+            while step > 0.09 {
+                e.drum(beat, 0.6)
+                beat += step
+                step *= 0.86
+            }
+            e.boom(beat, 0.25)
+            e.fire(0.3, 0.6, 3.6, 0.3)
+        }
+    }
+}

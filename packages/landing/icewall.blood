@@ -1,0 +1,228 @@
+/// Ice Wall: a key flies at the machine and shatters against ice that grows in its way.
+namespace landing
+
+const SPAN: f64 = 8.6
+const CONTACT: V3 = V3 { x: -0.2, y: 2.75, z: -8.5 }
+const WALLED: V3 = V3 { x: 1.0, y: 2.75, z: -13.6 }
+const WALLED_SIZE: V3 = V3 { x: 5.6, y: 4.0, z: 1.8 }
+const KEY_START: V3 = V3 { x: -5.2, y: 3.5, z: 1.4 }
+const KEY_REST: V3 = V3 { x: -3.3, y: 3.0, z: -4.8 }
+
+priv const CRACKS: str = """
+uniform float uCrack;
+uniform float uShock;
+float cracks(vec2 q) {
+  float r = length(q);
+  float turn = atan(q.y, q.x) / 6.28318 + .5;
+  float bend = (noise2(q * 1.7 + 4.) - .5) * .09 * smoothstep(.2, 2., r);
+  float spoke = (turn + bend) * 13.;
+  float cell = mod(floor(spoke), 13.);
+  float extent = 1.4 + 4.6 * hash11(cell + 3.);
+  float ray = smoothstep(.055 / max(r, .25), .0, abs(fract(spoke) - .5 - (hash11(cell) - .5) * .5)) * step(r, extent);
+  float band = r * cos((fract(spoke) - .5) * .4833) * 1.15 + (hash11(cell + 9.) - .5) * .9;
+  float ring = smoothstep(.085, .0, abs(fract(band) - .5)) * step(.56, hash21(vec2(cell, floor(band)))) * step(r, 3.4);
+  return max(ray, ring * .8) * step(r, uCrack);
+}
+"""
+
+/// What shows through the ice: the machine behind it, and the cracks where the key struck.
+priv const THROUGH: str = """
+vec3 way = normalize(vP - cameraPosition - n * length(vP - cameraPosition) * .035);
+float deep = (${fixed(WALLED.z + WALLED_SIZE.z / 2.0, 2)} - vP.z) / min(way.z, -.05);
+vec2 seen = (vP.xy + way.xy * deep - ${glsl(WALLED)}.xy) / vec2(${fixed(WALLED_SIZE.x / 2.0, 2)}, ${fixed(WALLED_SIZE.y / 2.0, 2)});
+float clear = step(0., deep) * step(max(abs(seen.x), abs(seen.y)), 1.);
+color = mix(color, color * .38 + machineFace(seen) * 1.25, clear * (.35 + uAwake * .5));
+vec2 q = vP.xy - ${glsl(CONTACT)}.xy;
+color += cracks(q) * mix(vec3(.55, .95, 1.1), vec3(2.2, 2.5, 2.7), clamp(uShock * 1.4, 0., 1.));
+color += vec3(.5, 1.5, 1.9) * exp(-dot(q, q) * .3) * uShock * .6;
+"""
+
+pub struct IceWall {
+    pub group: u64
+    age: u64
+    after: u64
+    power: u64
+    crack: u64
+    shock: u64
+    typed: u64
+    awake: u64
+    wall: Crystals
+    machine: u64
+    key: u64
+    chips: u64
+}
+
+priv fn plant_wall() -> Vec<Shard> {
+    let random = Rng.from(33)
+    let shards: Vec<Shard> = []
+    for i in 0..38 {
+        let x = i.to_f64() / 37.0 * SPAN * 2.0 - SPAN
+        let outward = (x - CONTACT.x).abs() / SPAN
+        let curve = -9.7 - squared(x / SPAN) * 2.3
+        for row in 0..3 {
+            let front = row == 0
+            let k = row.to_f64()
+            let at_x = x + (random.next() - 0.5) * 0.45
+            let at_z = curve + if front { 0.85 } else { -k * 0.42 } + (random.next() - 0.5) * 0.35
+            let height = if front { 0.6 + random.next() * 1.3 } else { 4.0 + random.next() * 2.2 + cos(outward * 1.5) * 1.3 }
+            let width = if front { 0.24 + random.next() * 0.18 } else { 0.42 + random.next() * 0.26 }
+            let lean_x = (random.next() - 0.5) * 0.24 + sign(x) * outward * 0.12
+            let lean_z = if front { 0.4 + random.next() * 0.3 } else { (random.next() - 0.5) * 0.12 }
+            let delay = ICE_SLAM + most(0.0, 1.0 - outward) * (ICE_IMPACT - ICE_SLAM - 0.13) + random.next() * 0.03 + k * 0.01
+            shards.push(Shard { x: at_x, z: at_z, height, width, lean_x, lean_z, delay })
+        }
+    }
+    shards
+}
+
+priv fn add_key(mut s: Scene, parent: u64, uniforms: [u64]) -> u64 {
+    let key = s.group(parent, Node {})
+    let look = s.paint(Paint { uniforms: uniforms.to_vec(), fragment: """
+    uniform float uShock;
+    varying vec3 vN;
+    varying vec3 vP;
+    void main() {
+      vec3 n = normalize(vN);
+      vec3 gold = vec3(.95, .50, .08) * (n.y > .5 ? 2.1 : abs(n.x) > .5 ? .8 : 1.35);
+      float gleam = step(.93, fract((vP.x + vP.y) * .16 - uTime * .32));
+      gl_FragColor = vec4(gold + gleam * vec3(.9, .7, .4) + uShock * vec3(.7, .75, .85), 1.);
+    }
+    """ })
+    let parts: [[f64; 4]; 7] = [
+        [1.0, 0.2, -1.2, 0.6], [1.0, 0.2, -1.2, -0.6], [0.2, 1.0, -1.8, 0.0], [0.2, 1.0, -0.6, 0.0],
+        [2.1, 0.2, 0.55, 0.0], [0.2, 0.5, 1.5, -0.35], [0.2, 0.34, 1.08, -0.27],
+    ]
+    for p in parts {
+        let shape = s.solid(block(p[0], p[1], 0.28))
+        let _ = s.add(key, shape, look, Node { at: v3(p[2], p[3], 0.0) })
+    }
+    key
+}
+
+pub fn IceWall.open(mut s: Scene, group: u64) -> IceWall {
+    let age = s.number("uAge", 0.0)
+    let after = s.number("uAfter", -1.0)
+    let power = s.number("uPower", 0.0)
+    let crack = s.number("uCrack", 0.0)
+    let shock = s.number("uShock", 0.0)
+    let typed = s.number("uTyped", 0.0)
+    let awake = s.number("uAwake", 0.0)
+    let own = [age, after, power, crack, shock, typed, awake]
+    let wall = Crystals.open(mut s, group, plant_wall(), 0.17, "$MACHINE_FACE$CRACKS", THROUGH, own)
+    let machine = s.machine(group, WALLED_SIZE, own, Node { at: WALLED })
+    let key = add_key(mut s, group, own)
+    let chips = s.debris(group, 90, """
+    uniform float uAfter;
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float t = max(uAfter, 0.);
+      float a = s.x * 6.28318;
+      vec3 way = normalize(vec3(cos(a) * .9, sin(a) * .75 + .25, .35 + s.y * 1.1));
+      p = ${glsl(CONTACT)} + way * (2.5 + s.z * 11.) * (1. - exp(-t * 1.9)) / 1.9 * 1.6;
+      p.y = max(p.y - t * t * (2.2 + s.w * 1.6), ${fixed(DAIS_TOP + 0.06, 2)});
+      size = vec3(.07 + s.w * .10, .16 + s.z * .34, .07 + s.y * .08) * step(0., uAfter) * smoothstep(2.6 + s.w, 1.7 + s.w, t);
+      spin = vec2(s.w * 9. + (s.y - .5) * 20. * (1. - exp(-t * 1.5)), a + t * 2. * exp(-t));
+    }
+    """, """
+    void main() {
+      vec3 n = normalize(vN);
+      gl_FragColor = vec4(shade(vec3(.30, .72, .92), n, vP) + vec3(.05, .28, .38) + step(.8, vPick) * vec3(.5, .8, .9), 1.);
+    }
+    """, own)
+    s.snow(group, 320, own)
+    let _ = s.particles(group, 620, """
+    uniform float uAfter;
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float x = (s.x - .5) * ${fixed(SPAN * 2.0, 1)};
+      float birth = ${fixed(ICE_SLAM, 2)} + max(0., 1. - abs(x - ${fixed(CONTACT.x, 2)}) / ${fixed(SPAN, 1)}) * ${fixed(ICE_IMPACT - ICE_SLAM - 0.1, 2)};
+      float t = uAge - birth;
+      float life = t / (.5 + s.w * 1.3);
+      if (t < 0.) { color = vec4(0.); return; }
+      float wall = -9.7 - pow(x / ${fixed(SPAN, 1)}, 2.) * 2.3;
+      if (life < 1.) {
+        p = vec3(x + (s.z - .5) * 2. * life, ${fixed(DAIS_TOP, 2)} + (1.5 + s.y * 6.) * t * exp(-t * 1.2), wall + .8 + s.z * 3.4 * (1. - exp(-t * 2.)));
+        p.y = max(p.y - t * t * 1.5, ${fixed(DAIS_TOP, 2)});
+        size = .11 * (1. - life * .5);
+        color = vec4(vec3(.7, 1.25, 1.5), (1. - life) * uPower);
+        return;
+      }
+      float drift = fract(s.y + uTime * (.10 + s.w * .10));
+      p = vec3(x + sin(drift * 6. + s.w * 9.) * .4, .5 + s.w * 4.5 * (1. - drift), wall + .9 + drift * mix(4., 1., s.z));
+      size = .065;
+      color = vec4(vec3(.5, .95, 1.2), sin(drift * 3.14159) * .5 * uPower);
+    }
+    """, own, .Add)
+    IceWall { group, age, after, power, crack, shock, typed, awake, wall: move wall, machine, key, chips }
+}
+
+pub fn IceWall.update(w: IceWall, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    let after = age - ICE_IMPACT - ICE_FREEZE
+    let struck = age >= ICE_IMPACT
+    let clock = if struck { most(ICE_IMPACT, age - ICE_FREEZE) } else { age }
+    let awake = ramp(age, ICE_WAKE, ICE_WAKE + 0.35)
+    let shock = if struck { exp(-most(0.0, after) * 4.5) } else { 0.0 }
+    s.set(w.age, clock)
+    s.set(w.after, after)
+    s.set(w.power, power)
+    s.set(w.crack, if struck { 0.7 + 5.4 * (1.0 - exp(-most(0.0, after) * 9.0)) } else { 0.0 })
+    s.set(w.shock, shock)
+    s.set(w.awake, awake)
+    s.set(w.typed, most(0.0, age - ICE_WAKE) * 2.6)
+    w.wall.grow(mut s, clock, power)
+    s.nodes[w.machine].size = same(most(0.001, overshoot((age - 0.05) / 0.4) * power))
+    s.nodes[w.chips].visible = after > 0.0 && after < 3.6
+
+    let reach = clamp01(age / ICE_IMPACT)
+    let back = if after > 0.0 { 1.0 - exp(-after * 2.1) } else { 0.0 }
+    let at = if struck { CONTACT.lerp(KEY_REST, back) } else { KEY_START.lerp(CONTACT, 0.42 * reach + 0.58 * cubed(reach)) }
+    if struck {
+        at.y += sin(back * PI) * 1.5 + sin(age * 1.7) * 0.1 * back
+        s.nodes[w.key].turn = Quat.xyz(-0.9 * sin(back * PI), 0.75 - back * 0.55, PI * 4.0 * back + 0.1)
+    } else {
+        at.y += sin(reach * PI) * 0.35
+        s.nodes[w.key].turn = Quat.xyz(0.0, 0.75, -0.12 * (1.0 - reach))
+    }
+    s.nodes[w.key].at = at
+    let size = most(0.001, overshoot(age / 0.35) * power * (0.86 - back * 0.16))
+    s.nodes[w.key].size = v3(if struck && after <= 0.0 { size * 0.82 } else { size }, size, size)
+
+    let frosty = rgb(0x54d8ff)
+    out.shock_at = if struck { CONTACT } else { at }
+    out.mood = rgb(0x19759f)
+    out.wind = 0.4
+    out.cast = ramp(age, 0.25, 0.7) * (1.0 - ramp(age, ICE_SLAM - 0.06, ICE_SLAM))
+    out.thrust = ramp(age, ICE_SLAM - 0.06, ICE_SLAM) * (1.0 - ramp(age, 2.1, 2.9))
+    out.frost = ramp(clock, ICE_SLAM, ICE_IMPACT + 0.5) * 10.5 * power
+    if !struck {
+        let slam = ramp(age, ICE_SLAM, ICE_SLAM + 0.08)
+        out.light_at = v3(at.x, at.y, at.z + 0.8)
+        out.light = rgb(0xffb04a).lerp(frosty, slam)
+        out.light_power = 3.2 + slam * 3.0
+        out.dim = ramp(age, 0.1, 0.8) * 0.5
+        out.push = reach * 0.9
+        out.zoom = reach * 0.04
+        out.shake = slam * 0.4
+        out.brace = exp(-(age - ICE_SLAM).abs() * 9.0) * 0.8
+        return
+    }
+    out.light_at = v3(FOCUS.x + 0.4, 3.0, CONTACT.z + 3.4)
+    out.light = rgb(0xe2f8ff).lerp(frosty, ramp(after, 0.0, 0.6))
+    out.light_power = 5.0 + shock * 7.0 + awake * 0.6
+    out.flash = if after > 0.0 { shock * 0.16 } else { 0.5 }
+    if after <= 0.0 {
+        out.push = 0.9
+        out.zoom = 0.04
+        out.pace = 0.0
+        out.shock_radius = 0.06
+        out.shock_power = 0.8
+        return
+    }
+    out.shake = 1.1 * exp(-after * 4.0)
+    out.push = -1.3 * exp(-after * 2.2)
+    out.zoom = -0.045 * exp(-after * 3.0)
+    out.roll = -0.05 * exp(-after * 3.4) * cos(after * 16.0)
+    out.shock_radius = after * 1.3
+    out.shock_power = exp(-after * 3.4)
+    out.quake_radius = 26.0 * (1.0 - exp(-after * 1.8))
+    out.quake_power = 1.6 * exp(-after * 1.5)
+    out.pace = 0.4 + 0.6 * ramp(after, 0.2, 0.9)
+}

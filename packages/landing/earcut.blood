@@ -1,0 +1,413 @@
+/// Cuts a polygon with holes into triangles by clipping its ears. This is Mapbox's earcut
+/// (ISC, copyright Mapbox), with its linked lists kept in one vector.
+namespace landing
+
+@derive(Copy)
+priv struct Pin {
+    i: u64
+    at: V2
+    prev: u64
+    next: u64
+    z: u32 = 0
+    before: u64 = NOTHING
+    after: u64 = NOTHING
+    alone: bool = false
+}
+
+@derive(Copy, Eq, Ord)
+priv struct Rank { z: u32, order: u64, pin: u64 }
+
+priv struct Cutter { pins: Vec<Pin> = [], cut: Vec<u32> = [], low: V2 = V2 {}, scale: f64 = 0.0 }
+
+/// Above this many corners, ears are found through a z-order curve.
+const INDEXED_ABOVE: u64 = 80
+
+@inline
+priv fn turn_of(p: V2, q: V2, r: V2) -> f64 { (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y) }
+
+priv fn in_triangle(a: V2, b: V2, c: V2, p: V2) -> bool {
+    (c.x - p.x) * (a.y - p.y) >= (a.x - p.x) * (c.y - p.y) && (a.x - p.x) * (b.y - p.y) >= (b.x - p.x) * (a.y - p.y) && (b.x - p.x) * (c.y - p.y) >= (c.x - p.x) * (b.y - p.y)
+}
+
+priv fn way_of(x: f64) -> i64 { if x > 0.0 { 1 } else if x < 0.0 { -1 } else { 0 } }
+
+priv fn on_segment(p: V2, q: V2, r: V2) -> bool { q.x <= most(p.x, r.x) && q.x >= least(p.x, r.x) && q.y <= most(p.y, r.y) && q.y >= least(p.y, r.y) }
+
+priv fn crosses(p1: V2, q1: V2, p2: V2, q2: V2) -> bool {
+    let a = way_of(turn_of(p1, q1, p2))
+    let b = way_of(turn_of(p1, q1, q2))
+    let c = way_of(turn_of(p2, q2, p1))
+    let d = way_of(turn_of(p2, q2, q1))
+    if a != b && c != d { return true }
+    (a == 0 && on_segment(p1, p2, q1)) || (b == 0 && on_segment(p1, q2, q1)) || (c == 0 && on_segment(p2, p1, q2)) || (d == 0 && on_segment(p2, q1, q2))
+}
+
+@inline
+priv fn Cutter.next(c: Cutter, p: u64) -> u64 { c.pins[p].next }
+
+@inline
+priv fn Cutter.prev(c: Cutter, p: u64) -> u64 { c.pins[p].prev }
+
+@inline
+priv fn Cutter.at(c: Cutter, p: u64) -> V2 { c.pins[p].at }
+
+/// How the outline bends at `p`.
+@inline
+priv fn Cutter.bend(c: Cutter, p: u64) -> f64 { turn_of(c.at(c.prev(p)), c.at(p), c.at(c.next(p))) }
+
+priv fn Cutter.insert(mut c: Cutter, i: u64, at: V2, last: u64) -> u64 {
+    let p = c.pins.len()
+    if last == NOTHING {
+        c.pins.push(Pin { i, at, prev: p, next: p })
+        return p
+    }
+    let after = c.next(last)
+    c.pins.push(Pin { i, at, prev: last, next: after })
+    c.pins[after].prev = p
+    c.pins[last].next = p
+    p
+}
+
+priv fn Cutter.remove(mut c: Cutter, p: u64) {
+    let pin = c.pins[p]
+    c.pins[pin.next].prev = pin.prev
+    c.pins[pin.prev].next = pin.next
+    if pin.before != NOTHING { c.pins[pin.before].after = pin.after }
+    if pin.after != NOTHING { c.pins[pin.after].before = pin.before }
+}
+
+priv fn Cutter.link(mut c: Cutter, ring: [V2], first: u64, clockwise: bool) -> u64 {
+    let last = NOTHING
+    if ring.len() == 0 { return last }
+    if clockwise == (area_of(ring) > 0.0) {
+        for i in 0..ring.len() { last = c.insert(first + i, ring[i], last) }
+    } else {
+        for k in 0..ring.len() {
+            let i = ring.len() - 1 - k
+            last = c.insert(first + i, ring[i], last)
+        }
+    }
+    if c.at(last).is(c.at(c.next(last))) {
+        c.remove(last)
+        last = c.next(last)
+    }
+    last
+}
+
+/// Drops corners that repeat or lie on a straight line, from `start` round to `stop`.
+priv fn Cutter.filter(mut c: Cutter, start: u64, stop: u64) -> u64 {
+    let end = stop
+    let p = start
+    while true {
+        let again = false
+        if !c.pins[p].alone && (c.at(p).is(c.at(c.next(p))) || c.bend(p) == 0.0) {
+            c.remove(p)
+            end = c.prev(p)
+            p = end
+            if p == c.next(p) { break }
+            again = true
+        } else {
+            p = c.next(p)
+        }
+        if !again && p == end { break }
+    }
+    end
+}
+
+priv fn Cutter.z_order(c: Cutter, x: f64, y: f64) -> u32 { spread(((x - c.low.x) * c.scale).to_u32()) | (spread(((y - c.low.y) * c.scale).to_u32()) << 1) }
+
+priv fn spread(value: u32) -> u32 {
+    let x = value
+    x = (x | (x << 8)) & 0x00ff00ff
+    x = (x | (x << 4)) & 0x0f0f0f0f
+    x = (x | (x << 2)) & 0x33333333
+    (x | (x << 1)) & 0x55555555
+}
+
+priv fn Cutter.index(mut c: Cutter, start: u64) {
+    let ranks: Vec<Rank> = []
+    let p = start
+    while true {
+        if c.pins[p].z == 0 { c.pins[p].z = c.z_order(c.at(p).x, c.at(p).y) }
+        ranks.push(Rank { z: c.pins[p].z, order: ranks.len(), pin: p })
+        p = c.next(p)
+        if p == start { break }
+    }
+    ranks.sort()
+    for i in 0..ranks.len() {
+        c.pins[ranks[i].pin].before = if i > 0 { ranks[i - 1].pin } else { NOTHING }
+        c.pins[ranks[i].pin].after = if i + 1 < ranks.len() { ranks[i + 1].pin } else { NOTHING }
+    }
+}
+
+@derive(Copy)
+priv struct Reach { a: V2, b: V2, c: V2, low: V2, high: V2 }
+
+/// Whether `p` stops the triangle from being an ear.
+priv fn Cutter.blocks(c: Cutter, p: u64, r: Reach) -> bool {
+    let at = c.at(p)
+    if at.x < r.low.x || at.x > r.high.x || at.y < r.low.y || at.y > r.high.y || at.is(r.a) { return false }
+    in_triangle(r.a, r.b, r.c, at) && c.bend(p) >= 0.0
+}
+
+priv fn Cutter.is_ear(c: Cutter, ear: u64) -> bool {
+    if c.bend(ear) >= 0.0 { return false }
+    let first = c.prev(ear)
+    let last = c.next(ear)
+    let a = c.at(first)
+    let b = c.at(ear)
+    let d = c.at(last)
+    let r = Reach { a, b, c: d, low: v2(least(a.x, least(b.x, d.x)), least(a.y, least(b.y, d.y))), high: v2(most(a.x, most(b.x, d.x)), most(a.y, most(b.y, d.y))) }
+    if c.scale == 0.0 {
+        let p = c.next(last)
+        while p != first {
+            if c.blocks(p, r) { return false }
+            p = c.next(p)
+        }
+        return true
+    }
+    let low = c.z_order(r.low.x, r.low.y)
+    let high = c.z_order(r.high.x, r.high.y)
+    let p = c.pins[ear].before
+    while p != NOTHING && c.pins[p].z >= low {
+        if p != first && p != last && c.blocks(p, r) { return false }
+        p = c.pins[p].before
+    }
+    let n = c.pins[ear].after
+    while n != NOTHING && c.pins[n].z <= high {
+        if n != first && n != last && c.blocks(n, r) { return false }
+        n = c.pins[n].after
+    }
+    true
+}
+
+priv fn Cutter.take(mut c: Cutter, a: u64, b: u64, d: u64) { for p in [a, b, d] { c.cut.push(c.pins[p].i.to_u32()) } }
+
+priv fn Cutter.clip(mut c: Cutter, start: u64, pass: u64) {
+    if pass == 0 && c.scale != 0.0 { c.index(start) }
+    let ear = start
+    let stop = ear
+    while c.prev(ear) != c.next(ear) {
+        let next = c.next(ear)
+        if c.is_ear(ear) {
+            c.take(c.prev(ear), ear, next)
+            c.remove(ear)
+            ear = c.next(next)
+            stop = ear
+            continue
+        }
+        ear = next
+        if ear != stop { continue }
+        if pass == 0 {
+            let rest = c.filter(ear, ear)
+            c.clip(rest, 1)
+        } else if pass == 1 {
+            let rest = c.filter(ear, ear)
+            let cured = c.cure(rest)
+            c.clip(cured, 2)
+        } else {
+            c.split(ear)
+        }
+        return
+    }
+}
+
+/// Cuts off small places where the outline crosses itself.
+priv fn Cutter.cure(mut c: Cutter, from: u64) -> u64 {
+    let start = from
+    let p = start
+    while true {
+        let a = c.prev(p)
+        let next = c.next(p)
+        let b = c.next(next)
+        if !c.at(a).is(c.at(b)) && crosses(c.at(a), c.at(p), c.at(next), c.at(b)) && c.sees(a, b) && c.sees(b, a) {
+            c.take(a, p, b)
+            c.remove(p)
+            c.remove(next)
+            p = b
+            start = b
+        }
+        p = c.next(p)
+        if p == start { break }
+    }
+    c.filter(p, p)
+}
+
+/// Splits what is left in two along a diagonal, and clips each half.
+priv fn Cutter.split(mut c: Cutter, start: u64) {
+    let a = start
+    while true {
+        let b = c.next(c.next(a))
+        while b != c.prev(a) {
+            if c.pins[a].i != c.pins[b].i && c.is_diagonal(a, b) {
+                let d = c.bridge(a, b)
+                let one = c.filter(a, c.next(a))
+                let two = c.filter(d, c.next(d))
+                c.clip(one, 0)
+                c.clip(two, 0)
+                return
+            }
+            b = c.next(b)
+        }
+        a = c.next(a)
+        if a == start { return }
+    }
+}
+
+priv fn Cutter.is_diagonal(c: Cutter, a: u64, b: u64) -> bool {
+    if c.pins[c.next(a)].i == c.pins[b].i || c.pins[c.prev(a)].i == c.pins[b].i || c.meets_edge(a, b) { return false }
+    let before = c.at(c.prev(b))
+    let clear = c.sees(a, b) && c.sees(b, a) && c.middle_inside(a, b) && (turn_of(c.at(c.prev(a)), c.at(a), before) != 0.0 || turn_of(c.at(a), before, c.at(b)) != 0.0)
+    clear || (c.at(a).is(c.at(b)) && c.bend(a) > 0.0 && c.bend(b) > 0.0)
+}
+
+priv fn Cutter.meets_edge(c: Cutter, a: u64, b: u64) -> bool {
+    let from = c.pins[a].i
+    let to = c.pins[b].i
+    let p = a
+    while true {
+        let next = c.next(p)
+        let i = c.pins[p].i
+        let j = c.pins[next].i
+        if i != from && j != from && i != to && j != to && crosses(c.at(p), c.at(next), c.at(a), c.at(b)) { return true }
+        p = next
+        if p == a { return false }
+    }
+    false
+}
+
+/// Whether the line from `a` to `b` starts out inside the polygon.
+priv fn Cutter.sees(c: Cutter, a: u64, b: u64) -> bool {
+    let at = c.at(a)
+    let to = c.at(b)
+    let before = c.at(c.prev(a))
+    let after = c.at(c.next(a))
+    if c.bend(a) < 0.0 { turn_of(at, to, after) >= 0.0 && turn_of(at, before, to) >= 0.0 } else { turn_of(at, to, before) < 0.0 || turn_of(at, after, to) < 0.0 }
+}
+
+priv fn Cutter.middle_inside(c: Cutter, a: u64, b: u64) -> bool {
+    let x = (c.at(a).x + c.at(b).x) / 2.0
+    let y = (c.at(a).y + c.at(b).y) / 2.0
+    let inside = false
+    let p = a
+    while true {
+        let at = c.at(p)
+        let to = c.at(c.next(p))
+        if (at.y > y) != (to.y > y) && to.y != at.y && x < (to.x - at.x) * (y - at.y) / (to.y - at.y) + at.x { inside = !inside }
+        p = c.next(p)
+        if p == a { break }
+    }
+    inside
+}
+
+/// Joins `a` to `b` both ways, which makes one ring of two or two of one.
+priv fn Cutter.bridge(mut c: Cutter, a: u64, b: u64) -> u64 {
+    let a2 = c.pins.len()
+    let b2 = a2 + 1
+    let after = c.next(a)
+    let before = c.prev(b)
+    c.pins.push(Pin { i: c.pins[a].i, at: c.at(a), prev: b2, next: after })
+    c.pins.push(Pin { i: c.pins[b].i, at: c.at(b), prev: before, next: a2 })
+    c.pins[a].next = b
+    c.pins[b].prev = a
+    c.pins[after].prev = a2
+    c.pins[before].next = b2
+    b2
+}
+
+priv fn Cutter.leftmost(c: Cutter, start: u64) -> u64 {
+    let found = start
+    let p = c.next(start)
+    while p != start {
+        let at = c.at(p)
+        let best = c.at(found)
+        if at.x < best.x || (at.x == best.x && at.y < best.y) { found = p }
+        p = c.next(p)
+    }
+    found
+}
+
+/// The corner of the outer ring that a hole can be joined to.
+priv fn Cutter.find_bridge(c: Cutter, hole: u64, outer: u64) -> u64 {
+    let h = c.at(hole)
+    if h.is(c.at(outer)) { return outer }
+    let far = -std.f64.INFINITY
+    let m = NOTHING
+    let p = outer
+    while true {
+        let next = c.next(p)
+        let at = c.at(p)
+        let to = c.at(next)
+        if h.is(to) { return next }
+        if h.y <= at.y && h.y >= to.y && to.y != at.y {
+            let x = at.x + (h.y - at.y) * (to.x - at.x) / (to.y - at.y)
+            if x <= h.x && x > far {
+                far = x
+                m = if at.x < to.x { p } else { next }
+                if x == h.x { return m }
+            }
+        }
+        p = next
+        if p == outer { break }
+    }
+    if m == NOTHING { return m }
+    let stop = m
+    let from = c.at(m)
+    let flattest = std.f64.INFINITY
+    p = m
+    while true {
+        let at = c.at(p)
+        let near = v2(if h.y < from.y { h.x } else { far }, h.y)
+        let away = v2(if h.y < from.y { far } else { h.x }, h.y)
+        if h.x >= at.x && at.x >= from.x && h.x != at.x && in_triangle(near, from, away, at) {
+            let slope = (h.y - at.y).abs() / (h.x - at.x)
+            let best = c.at(m)
+            let closer = slope < flattest || (slope == flattest && (at.x > best.x || (at.x == best.x && c.holds_sector(m, p))))
+            if c.sees(p, hole) && closer {
+                m = p
+                flattest = slope
+            }
+        }
+        p = c.next(p)
+        if p == stop { break }
+    }
+    m
+}
+
+priv fn Cutter.holds_sector(c: Cutter, m: u64, p: u64) -> bool { turn_of(c.at(c.prev(m)), c.at(m), c.at(c.prev(p))) < 0.0 && turn_of(c.at(c.next(p)), c.at(m), c.at(c.next(m))) < 0.0 }
+
+/// Corner numbers, three to a triangle, counting the rim first and then each hole.
+pub fn triangles_of(shape: Shape2) -> Vec<u32> {
+    let c = Cutter {}
+    let outer = c.link(shape.rim, 0, true)
+    if outer == NOTHING || c.next(outer) == c.prev(outer) { return [] }
+    let total = shape.rim.len()
+    let queue: Vec<u64> = []
+    for hole in shape.holes {
+        let ring = c.link(hole, total, false)
+        total += hole.len()
+        if ring == c.next(ring) { c.pins[ring].alone = true }
+        queue.push(c.leftmost(ring))
+    }
+    std.slice.sort_by(mut queue) { a, b => if c.at(a).x != c.at(b).x { c.at(a).x.cmp(c.at(b).x) } else { c.at(a).y.cmp(c.at(b).y) } }
+    for edge in queue {
+        let to = c.find_bridge(edge, outer)
+        if to == NOTHING { continue }
+        let back = c.bridge(to, edge)
+        let _ = c.filter(back, c.next(back))
+        outer = c.filter(to, c.next(to))
+    }
+    if total > INDEXED_ABOVE {
+        let low = shape.rim[0]
+        let high = low
+        for p in shape.rim {
+            low = v2(least(low.x, p.x), least(low.y, p.y))
+            high = v2(most(high.x, p.x), most(high.y, p.y))
+        }
+        let size = most(high.x - low.x, high.y - low.y)
+        c.low = low
+        c.scale = if size != 0.0 { 32767.0 / size } else { 0.0 }
+    }
+    c.clip(outer, 0)
+    c.cut
+}

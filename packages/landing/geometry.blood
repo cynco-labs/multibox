@@ -1,0 +1,420 @@
+/// Mesh builders. Vertex order, normals and texture coordinates follow three.js's builders of the
+/// same names (MIT, copyright three.js authors), because the shaders were written against them.
+namespace landing
+
+pub struct Geometry {
+    pub position: Vec<f32> = []
+    pub normal: Vec<f32> = []
+    pub uv: Vec<f32> = []
+    pub index: Vec<u32> = []
+}
+
+priv fn push3(mut to: Vec<f32>, v: V3) {
+    to.push(v.x.to_f32())
+    to.push(v.y.to_f32())
+    to.push(v.z.to_f32())
+}
+
+priv fn read3(from: Vec<f32>, i: u64) -> V3 { v3(from[i * 3].to_f64(), from[i * 3 + 1].to_f64(), from[i * 3 + 2].to_f64()) }
+
+priv fn write3(mut to: Vec<f32>, i: u64, v: V3) {
+    to[i * 3] = v.x.to_f32()
+    to[i * 3 + 1] = v.y.to_f32()
+    to[i * 3 + 2] = v.z.to_f32()
+}
+
+pub fn Geometry.count(g: Geometry) -> u64 { g.position.len() / 3 }
+
+pub fn Geometry.vertex(g: Geometry, i: u64) -> V3 { read3(g.position, i) }
+
+pub fn Geometry.place(mut g: Geometry, i: u64, v: V3) { write3(mut g.position, i, v) }
+
+pub fn Geometry.add(mut g: Geometry, at: V3, facing: V3, u: f64, v: f64) {
+    push3(mut g.position, at)
+    push3(mut g.normal, facing)
+    g.uv.push(u.to_f32())
+    g.uv.push(v.to_f32())
+}
+
+priv fn Geometry.face(mut g: Geometry, a: u64, b: u64, c: u64) {
+    g.index.push(a.to_u32())
+    g.index.push(b.to_u32())
+    g.index.push(c.to_u32())
+}
+
+pub fn Geometry.quad(mut g: Geometry, a: u64, b: u64, c: u64, d: u64) {
+    g.face(a, b, d)
+    g.face(b, c, d)
+}
+
+pub fn Geometry.moved(move g: Geometry, x: f64, y: f64, z: f64) -> Geometry {
+    for i in 0..g.count() { g.place(i, g.vertex(i).add(v3(x, y, z))) }
+    g
+}
+
+/// Stretches the positions alone.
+pub fn Geometry.stretched(move g: Geometry, x: f64, y: f64, z: f64) -> Geometry {
+    for i in 0..g.count() {
+        let p = g.vertex(i)
+        g.place(i, v3(p.x * x, p.y * y, p.z * z))
+    }
+    g
+}
+
+pub fn Geometry.turned(move g: Geometry, q: Quat) -> Geometry {
+    let m = Mat4.compose(v3(0.0, 0.0, 0.0), q, same(1.0))
+    for i in 0..g.count() {
+        g.place(i, m.project(g.vertex(i)))
+        write3(mut g.normal, i, m.project(read3(g.normal, i)).unit())
+    }
+    g
+}
+
+pub fn Geometry.turned_x(move g: Geometry, angle: f64) -> Geometry { (move g).turned(Quat.around(v3(1.0, 0.0, 0.0), angle)) }
+
+/// One vertex per corner, with no index.
+pub fn Geometry.unshared(g: Geometry) -> Geometry {
+    let out = Geometry {}
+    for i in g.index {
+        let at = i.to_u64()
+        out.add(g.vertex(at), read3(g.normal, at), g.uv[at * 2].to_f64(), g.uv[at * 2 + 1].to_f64())
+    }
+    out
+}
+
+/// Normals averaged over the faces that share a vertex, or flat where none do.
+pub fn Geometry.smooth(mut g: Geometry) {
+    for i in 0..g.normal.len() { g.normal[i] = 0.0 }
+    let corners = if g.index.len() > 0 { g.index.len() } else { g.count() }
+    for f in 0..corners / 3 {
+        let at: [u64; 3] = [f * 3, f * 3 + 1, f * 3 + 2]
+        if g.index.len() > 0 { for k in 0..3 { at[k] = g.index[f * 3 + k].to_u64() } }
+        let b = g.vertex(at[1])
+        let facing = g.vertex(at[2]).sub(b).cross(g.vertex(at[0]).sub(b))
+        for k in 0..3 { write3(mut g.normal, at[k], read3(g.normal, at[k]).add(facing)) }
+    }
+    for i in 0..g.count() { write3(mut g.normal, i, read3(g.normal, i).unit()) }
+}
+
+pub fn Geometry.append(mut g: Geometry, other: Geometry) {
+    for x in other.position { g.position.push(x) }
+    for x in other.normal { g.normal.push(x) }
+    for x in other.uv { g.uv.push(x) }
+}
+
+@derive(Copy)
+pub struct Bounds { pub low: V3, pub high: V3 }
+
+pub fn Bounds.empty() -> Bounds { Bounds { low: same(std.f64.INFINITY), high: same(-std.f64.INFINITY) } }
+
+pub fn Bounds.include(mut b: Bounds, p: V3) {
+    b.low = v3(least(b.low.x, p.x), least(b.low.y, p.y), least(b.low.z, p.z))
+    b.high = v3(most(b.high.x, p.x), most(b.high.y, p.y), most(b.high.z, p.z))
+}
+
+@derive(Copy)
+pub struct Ball { pub centre: V3 = V3 {}, pub radius: f64 = 0.0 }
+
+pub fn Geometry.ball(g: Geometry) -> Ball {
+    if g.count() == 0 { return Ball {} }
+    let bounds = Bounds.empty()
+    for i in 0..g.count() { bounds.include(g.vertex(i)) }
+    let centre = bounds.low.add(bounds.high).scale(0.5)
+    let widest: f64 = 0.0
+    for i in 0..g.count() {
+        let away = g.vertex(i).sub(centre)
+        widest = most(widest, away.dot(away))
+    }
+    Ball { centre, radius: std.f64.sqrt(widest) }
+}
+
+@derive(Copy)
+priv enum Face { Right, Left, Top, Bottom, Front, Back }
+
+priv fn box_side(mut g: Geometry, face: Face, width: f64, height: f64, depth: f64, across: u64, down: u64) {
+    let first = g.count()
+    for iy in 0..down + 1 {
+        let y = iy.to_f64() * (height / down.to_f64()) - height / 2.0
+        for ix in 0..across + 1 {
+            let x = ix.to_f64() * (width / across.to_f64()) - width / 2.0
+            let out = depth / 2.0
+            let (at, facing) = match face {
+                .Right => (v3(out, -y, -x), v3(1.0, 0.0, 0.0)),
+                .Left => (v3(-out, -y, x), v3(-1.0, 0.0, 0.0)),
+                .Top => (v3(x, out, y), v3(0.0, 1.0, 0.0)),
+                .Bottom => (v3(x, -out, -y), v3(0.0, -1.0, 0.0)),
+                .Front => (v3(x, -y, out), v3(0.0, 0.0, 1.0)),
+                .Back => (v3(-x, -y, -out), v3(0.0, 0.0, -1.0)),
+            }
+            g.add(at, facing, ix.to_f64() / across.to_f64(), 1.0 - iy.to_f64() / down.to_f64())
+        }
+    }
+    grid(mut g, first, across, down)
+}
+
+priv fn grid(mut g: Geometry, first: u64, across: u64, down: u64) {
+    let row = across + 1
+    for iy in 0..down {
+        for ix in 0..across {
+            g.quad(first + ix + row * iy, first + ix + row * (iy + 1), first + ix + 1 + row * (iy + 1), first + ix + 1 + row * iy)
+        }
+    }
+}
+
+pub fn block_of(w: f64, h: f64, d: f64, sw: u64, sh: u64, sd: u64) -> Geometry {
+    let g = Geometry {}
+    box_side(mut g, .Right, d, h, w, sd, sh)
+    box_side(mut g, .Left, d, h, w, sd, sh)
+    box_side(mut g, .Top, w, d, h, sw, sd)
+    box_side(mut g, .Bottom, w, d, h, sw, sd)
+    box_side(mut g, .Front, w, h, d, sw, sh)
+    box_side(mut g, .Back, w, h, d, sw, sh)
+    g
+}
+
+pub fn block(w: f64, h: f64, d: f64) -> Geometry { block_of(w, h, d, 1, 1, 1) }
+
+pub fn plane_of(w: f64, h: f64, across: u64, down: u64) -> Geometry {
+    let g = Geometry {}
+    for iy in 0..down + 1 {
+        let y = iy.to_f64() * (h / down.to_f64()) - h / 2.0
+        for ix in 0..across + 1 {
+            let x = ix.to_f64() * (w / across.to_f64()) - w / 2.0
+            g.add(v3(x, -y, 0.0), v3(0.0, 0.0, 1.0), ix.to_f64() / across.to_f64(), 1.0 - iy.to_f64() / down.to_f64())
+        }
+    }
+    grid(mut g, 0, across, down)
+    g
+}
+
+pub fn plane(w: f64, h: f64) -> Geometry { plane_of(w, h, 1, 1) }
+
+pub fn floor_plane(w: f64, h: f64, across: u64, down: u64) -> Geometry { plane_of(w, h, across, down).turned_x(-PI / 2.0) }
+
+pub fn tube_wall(top: f64, bottom: f64, height: f64, around: u64, down: u64) -> Geometry {
+    let g = Geometry {}
+    let slope = (bottom - top) / height
+    for iy in 0..down + 1 {
+        let v = iy.to_f64() / down.to_f64()
+        let radius = v * (bottom - top) + top
+        for ix in 0..around + 1 {
+            let u = ix.to_f64() / around.to_f64()
+            let s = sin(u * PI * 2.0)
+            let c = cos(u * PI * 2.0)
+            g.add(v3(radius * s, -v * height + height / 2.0, radius * c), v3(s, slope, c).unit(), u, 1.0 - v)
+        }
+    }
+    let row = around + 1
+    for ix in 0..around {
+        for iy in 0..down {
+            let a = row * iy + ix
+            let b = row * (iy + 1) + ix
+            if top > 0.0 || iy != 0 { g.face(a, b, a + 1) }
+            if bottom > 0.0 || iy != down - 1 { g.face(b, b + 1, a + 1) }
+        }
+    }
+    g
+}
+
+priv fn cap(mut g: Geometry, radius: f64, height: f64, around: u64, side: f64) {
+    let centres = g.count()
+    let facing = v3(0.0, side, 0.0)
+    for _ in 0..around { g.add(v3(0.0, height / 2.0 * side, 0.0), facing, 0.5, 0.5) }
+    let rim = g.count()
+    for ix in 0..around + 1 {
+        let theta = ix.to_f64() / around.to_f64() * PI * 2.0
+        g.add(v3(radius * sin(theta), height / 2.0 * side, radius * cos(theta)), facing, cos(theta) * 0.5 + 0.5, sin(theta) * 0.5 * side + 0.5)
+    }
+    for ix in 0..around {
+        if side > 0.0 { g.face(rim + ix, rim + ix + 1, centres + ix) } else { g.face(rim + ix + 1, rim + ix, centres + ix) }
+    }
+}
+
+pub fn cylinder(top: f64, bottom: f64, height: f64, around: u64, down: u64) -> Geometry {
+    let g = tube_wall(top, bottom, height, around, down)
+    if top > 0.0 { cap(mut g, top, height, around, 1.0) }
+    if bottom > 0.0 { cap(mut g, bottom, height, around, -1.0) }
+    g
+}
+
+pub fn cone(radius: f64, height: f64, around: u64, down: u64) -> Geometry { cylinder(0.0, radius, height, around, down) }
+
+pub fn sphere(radius: f64, around: u64, down: u64) -> Geometry {
+    let g = Geometry {}
+    for iy in 0..down + 1 {
+        let v = iy.to_f64() / down.to_f64()
+        let y = radius * cos(v * PI)
+        let ring = std.f64.sqrt(radius * radius - y * y)
+        let nudge = if iy == 0 { 0.5 / around.to_f64() } else if iy == down { -0.5 / around.to_f64() } else { 0.0 }
+        for ix in 0..around + 1 {
+            let u = ix.to_f64() / around.to_f64()
+            let at = v3(-ring * cos(u * PI * 2.0), y, ring * sin(u * PI * 2.0))
+            g.add(at, at.unit(), u + nudge, 1.0 - v)
+        }
+    }
+    let row = around + 1
+    for iy in 0..down {
+        for ix in 0..around {
+            let b = row * iy + ix
+            let c = row * (iy + 1) + ix
+            if iy != 0 { g.face(b + 1, b, c + 1) }
+            if iy != down - 1 { g.face(b, c, c + 1) }
+        }
+    }
+    g
+}
+
+pub fn torus(radius: f64, tube: f64, around_tube: u64, along: u64) -> Geometry {
+    let g = Geometry {}
+    for j in 0..around_tube + 1 {
+        let v = j.to_f64() / around_tube.to_f64() * PI * 2.0
+        for i in 0..along + 1 {
+            let u = i.to_f64() / along.to_f64() * PI * 2.0
+            let at = v3((radius + tube * cos(v)) * cos(u), (radius + tube * cos(v)) * sin(u), tube * sin(v))
+            g.add(at, at.sub(v3(radius * cos(u), radius * sin(u), 0.0)).unit(), i.to_f64() / along.to_f64(), j.to_f64() / around_tube.to_f64())
+        }
+    }
+    let row = along + 1
+    for j in 1..around_tube + 1 {
+        for i in 1..along + 1 { g.quad(row * j + i - 1, row * (j - 1) + i - 1, row * (j - 1) + i, row * j + i) }
+    }
+    g
+}
+
+/// A profile of (radius, height) points spun around the y axis.
+pub fn lathe(profile: [V2], around: u64) -> Geometry {
+    let last = profile.len() - 1
+    let facing: Vec<V2> = []
+    let before = v2(0.0, 0.0)
+    for j in 0..last + 1 {
+        if j == last {
+            facing.push(before.unit())
+            continue
+        }
+        let edge = v2(profile[j + 1].y - profile[j].y, -(profile[j + 1].x - profile[j].x))
+        facing.push(if j == 0 { edge.unit() } else { v2(edge.x + before.x, edge.y + before.y).unit() })
+        before = edge
+    }
+    let g = Geometry {}
+    for i in 0..around + 1 {
+        let phi = i.to_f64() * (1.0 / around.to_f64()) * PI * 2.0
+        let s = sin(phi)
+        let c = cos(phi)
+        for j in 0..last + 1 {
+            let p = profile[j]
+            g.add(v3(p.x * s, p.y, p.x * c), v3(facing[j].x * s, facing[j].y, facing[j].x * c), i.to_f64() / around.to_f64(), j.to_f64() / last.to_f64())
+        }
+    }
+    for i in 0..around {
+        for j in 0..last {
+            let a = j + i * (last + 1)
+            let b = a + last + 1
+            g.face(a, b, a + 1)
+            g.face(b + 1, a + 1, b)
+        }
+    }
+    g
+}
+
+pub fn V2.unit(a: V2) -> V2 {
+    let length = hypot(a.x, a.y)
+    if length == 0.0 { a } else { v2(a.x / length, a.y / length) }
+}
+
+const GOLDEN: f64 = 1.618033988749895
+
+/// Every face of a solid split into a triangular grid and pushed out to `radius`.
+priv fn polyhedron(corners: [V3], faces: [u8], radius: f64, detail: u64) -> Geometry {
+    let g = Geometry {}
+    let cols = detail + 1
+    for f in 0..faces.len() / 3 {
+        let a = corners[faces[f * 3].to_u64()]
+        let b = corners[faces[f * 3 + 1].to_u64()]
+        let c = corners[faces[f * 3 + 2].to_u64()]
+        for i in 0..cols {
+            for j in 0..2 * (cols - i) - 1 {
+                let k = j / 2
+                let trio = if j % 2 == 0 {
+                    [split(a, b, c, i, k + 1, cols), split(a, b, c, i + 1, k, cols), split(a, b, c, i, k, cols)]
+                } else {
+                    [split(a, b, c, i, k + 1, cols), split(a, b, c, i + 1, k + 1, cols), split(a, b, c, i + 1, k, cols)]
+                }
+                let centre = trio[0].unit().scale(radius).add(trio[1].unit().scale(radius)).add(trio[2].unit().scale(radius)).scale(1.0 / 3.0)
+                let us: [f64; 3] = [0.0, 0.0, 0.0]
+                for n in 0..3 {
+                    let p = trio[n].unit().scale(radius)
+                    us[n] = azimuth(p) / 2.0 / PI + 0.5
+                    if azimuth(centre) < 0.0 && us[n] == 1.0 { us[n] = 0.0 }
+                    if p.x == 0.0 && p.z == 0.0 { us[n] = azimuth(centre) / 2.0 / PI + 0.5 }
+                }
+                let seam = most(us[0], most(us[1], us[2])) > 0.9 && least(us[0], least(us[1], us[2])) < 0.1
+                for n in 0..3 {
+                    let p = trio[n].unit().scale(radius)
+                    if seam && us[n] < 0.2 { us[n] += 1.0 }
+                    let incline = std.f64.atan2(-p.y, hypot(p.x, p.z))
+                    g.add(p, p.unit(), us[n], 1.0 - (incline / PI + 0.5))
+                }
+            }
+        }
+    }
+    if detail == 0 { g.smooth() }
+    g
+}
+
+priv fn split(a: V3, b: V3, c: V3, i: u64, j: u64, cols: u64) -> V3 {
+    let t = i.to_f64() / cols.to_f64()
+    let from = a.lerp(c, t)
+    if i == cols { return from }
+    from.lerp(b.lerp(c, t), j.to_f64() / (cols - i).to_f64())
+}
+
+priv fn azimuth(v: V3) -> f64 { std.f64.atan2(v.z, -v.x) }
+
+const ICOSAHEDRON: [u8; 60] = [
+    0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+    3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+]
+
+const DODECAHEDRON: [u8; 108] = [
+    3, 11, 7, 3, 7, 15, 3, 15, 13, 7, 19, 17, 7, 17, 6, 7, 6, 15, 17, 4, 8, 17, 8, 10, 17, 10, 6,
+    8, 0, 16, 8, 16, 2, 8, 2, 10, 0, 12, 1, 0, 1, 18, 0, 18, 16, 6, 10, 2, 6, 2, 13, 6, 13, 15,
+    2, 16, 18, 2, 18, 3, 2, 3, 13, 18, 1, 9, 18, 9, 11, 18, 11, 3, 4, 14, 12, 4, 12, 0, 4, 0, 8,
+    11, 9, 5, 11, 5, 19, 11, 19, 7, 19, 5, 14, 19, 14, 4, 19, 4, 17, 1, 12, 14, 1, 14, 5, 1, 5, 9,
+]
+
+pub fn icosahedron(radius: f64, detail: u64) -> Geometry {
+    let t = GOLDEN
+    polyhedron([
+        v3(-1.0, t, 0.0), v3(1.0, t, 0.0), v3(-1.0, -t, 0.0), v3(1.0, -t, 0.0), v3(0.0, -1.0, t), v3(0.0, 1.0, t),
+        v3(0.0, -1.0, -t), v3(0.0, 1.0, -t), v3(t, 0.0, -1.0), v3(t, 0.0, 1.0), v3(-t, 0.0, -1.0), v3(-t, 0.0, 1.0),
+    ], ICOSAHEDRON, radius, detail)
+}
+
+pub fn dodecahedron(radius: f64) -> Geometry {
+    let t = GOLDEN
+    let r = 1.0 / GOLDEN
+    polyhedron([
+        v3(-1.0, -1.0, -1.0), v3(-1.0, -1.0, 1.0), v3(-1.0, 1.0, -1.0), v3(-1.0, 1.0, 1.0), v3(1.0, -1.0, -1.0),
+        v3(1.0, -1.0, 1.0), v3(1.0, 1.0, -1.0), v3(1.0, 1.0, 1.0), v3(0.0, -r, -t), v3(0.0, -r, t),
+        v3(0.0, r, -t), v3(0.0, r, t), v3(-r, -t, 0.0), v3(-r, t, 0.0), v3(r, -t, 0.0),
+        v3(r, t, 0.0), v3(-t, 0.0, -r), v3(t, 0.0, -r), v3(-t, 0.0, r), v3(t, 0.0, r),
+    ], DODECAHEDRON, radius, 0)
+}
+
+priv fn sign(x: f64) -> f64 { if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 } }
+
+/// A box with its edges rounded in `segments` steps.
+pub fn rounded_block(w: f64, h: f64, d: f64, segments: u64, wanted: f64) -> Geometry {
+    let steps = segments * 2 + 1
+    let radius = least(w / 2.0, least(h / 2.0, least(d / 2.0, wanted)))
+    let g = block_of(1.0, 1.0, 1.0, steps, steps, steps).unshared()
+    let inner = v3(w / 2.0 - radius, h / 2.0 - radius, d / 2.0 - radius)
+    let half = 0.5 / steps.to_f64()
+    for i in 0..g.count() {
+        let p = g.vertex(i)
+        let n = v3(p.x - sign(p.x) * half, p.y - sign(p.y) * half, p.z - sign(p.z) * half).unit()
+        g.place(i, v3(inner.x * sign(p.x) + n.x * radius, inner.y * sign(p.y) + n.y * radius, inner.z * sign(p.z) + n.z * radius))
+        write3(mut g.normal, i, n)
+    }
+    g
+}

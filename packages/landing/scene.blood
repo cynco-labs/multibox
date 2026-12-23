@@ -1,0 +1,617 @@
+/// A small retained scene: nodes, looks and shapes on this side, a stream of drawing commands for
+/// the page on the other. The page replays the stream against WebGL2 and decides nothing.
+namespace landing
+
+/// What the page is asked to do. Each command is one of these followed by its operands; text is a
+/// byte length and then its bytes, and numbers with a fraction travel as `f32` bits.
+pub const OP_PROGRAM: u32 = 1
+pub const OP_SHAPE: u32 = 2
+pub const OP_FILL: u32 = 3
+pub const OP_TARGET: u32 = 4
+pub const OP_PASS: u32 = 5
+pub const OP_FRAME: u32 = 6
+pub const OP_LOOK: u32 = 7
+pub const OP_UNIFORM: u32 = 8
+pub const OP_BIND: u32 = 9
+pub const OP_DRAW: u32 = 10
+pub const OP_CUBE: u32 = 11
+pub const OP_FACE: u32 = 12
+pub const OP_LEVELS: u32 = 13
+pub const OP_TABLE: u32 = 14
+pub const OP_WORDS: u32 = 15
+
+pub struct Commands { pub words: Vec<u32> = [] }
+
+@inline
+pub fn Commands.word(mut c: Commands, w: u32) { c.words.push(w) }
+
+@inline
+pub fn Commands.count(mut c: Commands, n: u64) { c.words.push(n.to_u32()) }
+
+@inline
+pub fn Commands.flag(mut c: Commands, on: bool) { c.words.push(if on { 1 } else { 0 }) }
+
+@inline
+pub fn Commands.real(mut c: Commands, x: f64) { c.words.push(x.to_f32().to_bits()) }
+
+pub fn Commands.vector(mut c: Commands, v: V3) {
+    c.real(v.x)
+    c.real(v.y)
+    c.real(v.z)
+}
+
+pub fn Commands.matrix(mut c: Commands, m: Mat4) { for x in m.e { c.real(x) } }
+
+pub fn Commands.reals(mut c: Commands, xs: [f32]) { for x in xs { c.words.push(x.to_bits()) } }
+
+pub fn Commands.text(mut c: Commands, s: str) {
+    c.count(s.len())
+    let word: u32 = 0
+    let held: u32 = 0
+    for i in 0..s.len() {
+        word |= s.byte(i).to_u32() << (held * 8)
+        held += 1
+        if held == 4 {
+            c.words.push(word)
+            word = 0
+            held = 0
+        }
+    }
+    if held > 0 { c.words.push(word) }
+}
+
+/// Where a vertex shader reads each attribute.
+pub const POSITION: u32 = 0
+pub const NORMAL: u32 = 1
+pub const TEXTURE: u32 = 2
+pub const SEED: u32 = 3
+pub const INSTANCE: u32 = 4
+
+/// Texture units. Unit 0 is always the shadow map.
+pub const UNIT_SHADOW: u32 = 0
+
+pub struct Extra {
+    pub slot: u32
+    pub size: u32
+    /// One value for each instance instead of each vertex.
+    pub each: bool = false
+    /// Rewritten while the scene runs.
+    pub live: bool = false
+    pub data: Vec<f32>
+}
+
+@derive(Copy, Eq)
+pub enum Form { Triangles, Points }
+
+@derive(Copy)
+priv struct Shape { ball: Ball, count: u64, indexed: bool, instances: u64, form: Form }
+
+@derive(Copy, Eq)
+/// `Alpha` and `Add` keep the world's cover in the target's alpha; `Glow` and `Over` are the plain kinds.
+pub enum Blend { Opaque, Alpha, Add, Glow, Over }
+
+@derive(Copy, Eq)
+pub enum Side { Both, Front, Back }
+
+priv struct Uniform { name: str, at: u64, size: u64 }
+
+/// How a surface is drawn, before it has a program.
+pub struct Paint {
+    pub vertex: str = ""
+    pub fragment: str
+    pub uniforms: Vec<u64> = []
+    pub blend: Blend = .Opaque
+    pub side: Side = .Both
+    pub depth_test: bool = true
+    pub depth_write: Option<bool> = .None
+    /// Texture names, in unit order from 1.
+    pub textures: Vec<str> = []
+    /// The textures themselves.
+    pub bound: Vec<u64> = []
+}
+
+priv struct Look {
+    program: u64
+    uniforms: Vec<u64>
+    bound: Vec<u64>
+    blend: Blend
+    side: Side
+    depth_test: bool
+    depth_write: bool
+}
+
+@derive(Copy)
+pub struct Node {
+    pub at: V3 = V3 {}
+    pub turn: Quat = Quat {}
+    pub size: V3 = V3 { x: 1.0, y: 1.0, z: 1.0 }
+    pub visible: bool = true
+    pub culled: bool = true
+    pub order: i32 = 0
+    /// Drawn into the shadow map.
+    pub casts: bool = false
+    priv parent: u64 = NOTHING
+    priv root: u64 = NOTHING
+    priv shape: u64 = NOTHING
+    priv look: u64 = NOTHING
+    priv world: Mat4 = IDENTITY
+    priv shown: bool = true
+}
+
+pub const NOTHING: u64 = 4294967295
+
+priv struct Program { vertex: str, fragment: str, names: str }
+
+pub struct Scene {
+    pub out: Commands = Commands {}
+    pub nodes: Vec<Node> = []
+    pub shared: Shared = Shared {}
+    priv shapes: Vec<Shape> = []
+    priv looks: Vec<Look> = []
+    priv programs: Vec<Program> = []
+    priv uniforms: Vec<Uniform> = []
+    priv values: Vec<f32> = []
+    priv handles: u64 = 0
+}
+
+/// A camera as the shaders see it.
+@derive(Copy)
+pub struct View { pub projection: Mat4, pub inverse: Mat4, pub eye: V3 }
+
+/// What every shader in the world can read, whatever it draws.
+@derive(Copy)
+pub struct Shared {
+    pub shadow: Mat4 = IDENTITY
+    pub time: f64 = 0.0
+    pub pixels: f64 = 400.0
+    pub light_at: V3 = V3 { x: 0.0, y: 4.0, z: -12.0 }
+    pub light: V3 = V3 {}
+    pub key: V3 = V3 { x: 0.42, y: 0.62, z: -0.66 }
+    pub day: f64 = 0.0
+    pub storm: f64 = 0.0
+    pub mood: V3 = V3 {}
+    pub glyph: V3 = V3 {}
+    pub frost: f64 = 0.0
+    pub rift: f64 = 0.0
+    pub wind: f64 = 0.0
+    pub blast: f64 = -100.0
+    pub ghost: f64 = 0.0
+    /// Where the pointer rests on the ground, and how firmly.
+    pub touch: V3 = V3 {}
+    pub touch_move: V2 = V2 {}
+    pub ripple_at: V2 = V2 {}
+    pub ripple_radius: f64 = 0.0
+    pub ripple_power: f64 = 0.0
+}
+
+/// The `Shared` and `View` fields as one std140 block. `Scene.frame` writes it in this order.
+priv const FRAME: str = """
+layout(std140) uniform Frame {
+  mat4 projectionMatrix;
+  mat4 viewMatrix;
+  mat4 uShadowMatrix;
+  vec3 cameraPosition; float uTime;
+  vec3 uLightPos; float uPixels;
+  vec3 uLightColor; float uDay;
+  vec3 uKeyDir; float uStorm;
+  vec3 uMood; float uFrost;
+  vec3 uGlyph; float uRift;
+  vec3 uTouch; float uBlast;
+  vec4 uWind;
+  vec4 uRipple;
+  vec2 uTouchMove; float uGhost; float uUnused;
+};
+"""
+
+priv const VERTEX_HEAD: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+#define attribute in
+#define varying out
+#define texture2D texture
+#define modelViewMatrix (viewMatrix * modelMatrix)
+#define normalMatrix mat3(viewMatrix * modelMatrix)
+${FRAME}
+uniform mat4 modelMatrix;
+in vec3 position;
+in vec3 normal;
+in vec2 uv;
+in mat4 instanceMatrix;
+"""
+
+priv const FRAGMENT_HEAD: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+#define varying in
+#define texture2D texture
+layout(location = 0) out highp vec4 paintedColor;
+#define gl_FragColor paintedColor
+${FRAME}
+"""
+
+/// A fresh number for a texture or target the page will hold.
+pub fn Scene.handle(mut s: Scene) -> u64 {
+    s.handles += 1
+    s.handles
+}
+
+priv fn Scene.uniform(mut s: Scene, move name: str, first: [f64]) -> u64 {
+    s.uniforms.push(Uniform { name, at: s.values.len(), size: first.len() })
+    for x in first { s.values.push(x.to_f32()) }
+    s.uniforms.len() - 1
+}
+
+pub fn Scene.number(mut s: Scene, move name: str, x: f64) -> u64 { s.uniform(name, [x]) }
+
+pub fn Scene.pair(mut s: Scene, move name: str, x: f64, y: f64) -> u64 { s.uniform(name, [x, y]) }
+
+pub fn Scene.vector(mut s: Scene, move name: str, v: V3) -> u64 { s.uniform(name, [v.x, v.y, v.z]) }
+
+pub fn Scene.quad(mut s: Scene, move name: str) -> u64 { s.uniform(name, [0.0, 0.0, 0.0, 0.0]) }
+
+pub fn Scene.set(mut s: Scene, uniform: u64, x: f64) { s.values[s.uniforms[uniform].at] = x.to_f32() }
+
+pub fn Scene.get(s: Scene, uniform: u64) -> f64 { s.values[s.uniforms[uniform].at].to_f64() }
+
+pub fn Scene.get2(s: Scene, uniform: u64) -> V2 {
+    let at = s.uniforms[uniform].at
+    v2(s.values[at].to_f64(), s.values[at + 1].to_f64())
+}
+
+pub fn Scene.set2(mut s: Scene, uniform: u64, x: f64, y: f64) {
+    let at = s.uniforms[uniform].at
+    s.values[at] = x.to_f32()
+    s.values[at + 1] = y.to_f32()
+}
+
+pub fn Scene.set3(mut s: Scene, uniform: u64, v: V3) {
+    s.set2(uniform, v.x, v.y)
+    s.values[s.uniforms[uniform].at + 2] = v.z.to_f32()
+}
+
+pub fn Scene.set4(mut s: Scene, uniform: u64, x: f64, y: f64, z: f64, w: f64) {
+    s.set3(uniform, v3(x, y, z))
+    s.values[s.uniforms[uniform].at + 3] = w.to_f32()
+}
+
+priv fn Scene.program(mut s: Scene, paint: Paint) -> u64 {
+    let names = ""
+    for u in paint.uniforms { names.push("${s.uniforms[u].name} ") }
+    for t in paint.textures { names.push("$t ") }
+    for i in 0..s.programs.len() {
+        if s.programs[i].fragment == paint.fragment && s.programs[i].vertex == paint.vertex && s.programs[i].names == names { return i }
+    }
+    let id = s.programs.len()
+    s.out.word(OP_PROGRAM)
+    s.out.count(id)
+    s.out.text("$VERTEX_HEAD\n${paint.vertex}")
+    s.out.text("$FRAGMENT_HEAD\n${paint.fragment}")
+    s.out.count(paint.uniforms.len())
+    for u in paint.uniforms { s.out.text(s.uniforms[u].name) }
+    s.out.count(paint.textures.len())
+    for t in paint.textures { s.out.text(t) }
+    s.programs.push(Program { vertex: paint.vertex.clone(), fragment: paint.fragment.clone(), names: move names })
+    id
+}
+
+pub fn Scene.look(mut s: Scene, move paint: Paint) -> u64 {
+    let program = s.program(paint)
+    s.looks.push(Look {
+        program
+        uniforms: paint.uniforms.clone()
+        bound: paint.bound.clone()
+        blend: paint.blend
+        side: paint.side
+        depth_test: paint.depth_test
+        depth_write: paint.depth_write ?? (paint.blend == .Opaque)
+    })
+    s.looks.len() - 1
+}
+
+priv fn attribute(mut out: Commands, slot: u32, size: u32, each: bool, live: bool, data: Vec<f32>) {
+    out.word(slot)
+    out.word(size)
+    out.flag(each)
+    out.flag(live)
+    out.count(data.len())
+    out.reals(data)
+}
+
+/// Uploads a geometry with any extra attributes. `instances` is 0 for a shape drawn once.
+pub fn Scene.shape(mut s: Scene, g: Geometry, extras: [Extra], instances: u64) -> u64 {
+    let id = s.shapes.len()
+    s.out.word(OP_SHAPE)
+    s.out.count(id)
+    let parts: u64 = extras.len()
+    if g.position.len() > 0 { parts += 1 }
+    if g.normal.len() > 0 { parts += 1 }
+    if g.uv.len() > 0 { parts += 1 }
+    s.out.count(parts)
+    if g.position.len() > 0 { attribute(mut s.out, POSITION, 3, false, false, g.position) }
+    if g.normal.len() > 0 { attribute(mut s.out, NORMAL, 3, false, false, g.normal) }
+    if g.uv.len() > 0 { attribute(mut s.out, TEXTURE, 2, false, false, g.uv) }
+    let count = if g.index.len() > 0 { g.index.len() } else { g.count() }
+    for e in extras {
+        attribute(mut s.out, e.slot, e.size, e.each, e.live, e.data)
+        if count == 0 { count = e.data.len() / e.size.to_u64() }
+    }
+    s.out.count(g.index.len())
+    for i in g.index { s.out.word(i) }
+    s.shapes.push(Shape { ball: g.ball(), count, indexed: g.index.len() > 0, instances, form: if g.count() == 0 && instances == 0 && extras.len() == 1 && extras[0].slot == SEED { .Points } else { .Triangles } })
+    id
+}
+
+pub fn Scene.solid(mut s: Scene, g: Geometry) -> u64 { s.shape(g, [], 0) }
+
+/// A shape drawn `count` times, placed by matrices that `Scene.place` rewrites.
+pub fn Scene.copies(mut s: Scene, g: Geometry, places: [Mat4]) -> u64 {
+    let data: Vec<f32> = []
+    for m in places { for x in m.e { data.push(x.to_f32()) } }
+    s.shape(g, [Extra { slot: INSTANCE, size: 16, each: true, live: true, data: move data }], places.len())
+}
+
+pub fn Scene.fill(mut s: Scene, shape: u64, slot: u32, data: [f32]) {
+    s.out.word(OP_FILL)
+    s.out.count(shape)
+    s.out.word(slot)
+    s.out.count(data.len())
+    s.out.reals(data)
+}
+
+pub fn Scene.place(mut s: Scene, shape: u64, places: [Mat4]) {
+    s.out.word(OP_FILL)
+    s.out.count(shape)
+    s.out.word(INSTANCE)
+    s.out.count(places.len() * 16)
+    for m in places { s.out.matrix(m) }
+}
+
+/// Nodes are added parents first, so one pass in order settles every world matrix. Siblings that
+/// tie on depth draw in the order they were added.
+pub fn Scene.add(mut s: Scene, parent: u64, shape: u64, look: u64, node: Node) -> u64 {
+    let id = s.nodes.len()
+    let added = node
+    added.parent = parent
+    added.root = if parent == NOTHING { id } else { s.nodes[parent].root }
+    added.shape = shape
+    added.look = look
+    s.nodes.push(added)
+    id
+}
+
+pub fn Scene.group(mut s: Scene, parent: u64, node: Node) -> u64 { s.add(parent, NOTHING, NOTHING, node) }
+
+pub fn Scene.mesh(mut s: Scene, parent: u64, shape: u64, look: u64) -> u64 { s.add(parent, shape, look, Node {}) }
+
+/// Marks every opaque mesh below `root` as casting a shadow.
+pub fn Scene.cast_shadows(mut s: Scene, root: u64) {
+    for i in root..s.nodes.len() {
+        if !s.is_within(i, root) || s.nodes[i].look == NOTHING { continue }
+        if s.looks[s.nodes[i].look].blend == .Opaque { s.nodes[i].casts = true }
+    }
+}
+
+pub fn Scene.is_within(s: Scene, node: u64, root: u64) -> bool {
+    let at = node
+    while at != NOTHING {
+        if at == root { return true }
+        at = s.nodes[at].parent
+    }
+    false
+}
+
+/// Brings every shown node's world matrix up to date.
+pub fn Scene.settle(mut s: Scene) {
+    for i in 0..s.nodes.len() {
+        let n = s.nodes[i]
+        let above = n.parent
+        let shown = n.visible && (above == NOTHING || s.nodes[above].shown)
+        s.nodes[i].shown = shown
+        if !shown { continue }
+        let local = Mat4.compose(n.at, n.turn, n.size)
+        s.nodes[i].world = if above == NOTHING { local } else { s.nodes[above].world.mul(local) }
+    }
+}
+
+pub fn Scene.world(s: Scene, node: u64) -> Mat4 { s.nodes[node].world }
+
+@derive(Copy)
+priv struct Plane { facing: V3, away: f64 }
+
+priv fn plane_from(m: Mat4, row: u64, sign: f64) -> Plane {
+    let facing = v3(m.e[3] + sign * m.e[row], m.e[7] + sign * m.e[4 + row], m.e[11] + sign * m.e[8 + row])
+    let length = facing.length()
+    Plane { facing: facing.scale(1.0 / length), away: (m.e[15] + sign * m.e[12 + row]) / length }
+}
+
+@derive(Copy, Eq, Ord)
+priv struct Turn { order: i64, look: u64, depth: i64, node: u64 }
+
+/// Orders numbers as whole ones, so they can sit in a sort key.
+priv fn rank(x: f64) -> i64 {
+    let bits = (x.abs()).to_bits().to_i64()
+    if x < 0.0 { -bits } else { bits }
+}
+
+priv fn clip_depth(m: Mat4, p: V3) -> f64 { m.e[2] * p.x + m.e[6] * p.y + m.e[10] * p.z + m.e[14] }
+
+/// Draws what is shown below `root`: opaque meshes first, then the rest from back to front.
+pub fn Scene.draw(mut s: Scene, root: u64, view: View, shadows: bool) {
+    let screen = view.projection.mul(view.inverse)
+    let planes = [plane_from(screen, 0, -1.0), plane_from(screen, 0, 1.0), plane_from(screen, 1, 1.0), plane_from(screen, 1, -1.0), plane_from(screen, 2, -1.0), plane_from(screen, 2, 1.0)]
+    let solid: Vec<Turn> = []
+    let clear: Vec<Turn> = []
+    for i in 0..s.nodes.len() {
+        let n = s.nodes[i]
+        if !n.shown || n.look == NOTHING || n.root != root || (shadows && !n.casts) { continue }
+        let ball = s.shapes[n.shape].ball
+        let centre = n.world.project(ball.centre)
+        if n.culled {
+            let radius = ball.radius * n.world.largest_scale()
+            let outside = false
+            for p in planes { if p.facing.dot(centre) + p.away < -radius { outside = true } }
+            if outside { continue }
+        }
+        let depth = rank(clip_depth(screen, centre))
+        let order = n.order.to_i64()
+        if s.looks[n.look].blend == .Opaque {
+            solid.push(Turn { order, look: n.look, depth, node: i })
+        } else {
+            clear.push(Turn { order, look: 0, depth: -depth, node: i })
+        }
+    }
+    solid.sort()
+    clear.sort()
+    s.frame(view)
+    let last = NOTHING
+    for t in solid { last = s.draw_node(t.node, last) }
+    for t in clear { last = s.draw_node(t.node, last) }
+}
+
+/// Draws one mesh whether or not it is shown, to make the driver finish its program.
+pub fn Scene.draw_only(mut s: Scene, node: u64, view: View) {
+    s.frame(view)
+    let _ = s.draw_node(node, NOTHING)
+}
+
+priv fn Scene.draw_node(mut s: Scene, node: u64, last: u64) -> u64 {
+    let n = s.nodes[node]
+    s.wear(n.look, last, n.world.handedness() < 0.0)
+    s.out.word(OP_UNIFORM)
+    s.out.word(0)
+    s.out.word(16)
+    s.out.matrix(n.world)
+    s.stamp(n.shape)
+    n.look
+}
+
+/// Selects a look, with its uniforms unless it was the last one worn.
+pub fn Scene.wear(mut s: Scene, look: u64, last: u64, mirrored: bool) {
+    s.out.word(OP_LOOK)
+    s.out.count(s.looks[look].program)
+    s.out.word(match s.looks[look].blend { .Opaque => 0, .Alpha => 1, .Add => 2, .Glow => 3, .Over => 4 })
+    s.out.flag(s.looks[look].depth_test)
+    s.out.flag(s.looks[look].depth_write)
+    s.out.word(match s.looks[look].side { .Both => 0, .Front => 1, .Back => 2 })
+    s.out.flag(mirrored)
+    if look == last { return }
+    for i in 0..s.looks[look].uniforms.len() {
+        let u = s.looks[look].uniforms[i]
+        let at = s.uniforms[u].at
+        s.out.word(OP_UNIFORM)
+        s.out.count(i + 1)
+        s.out.count(s.uniforms[u].size)
+        for k in 0..s.uniforms[u].size { s.out.word(s.values[at + k].to_bits()) }
+    }
+    for i in 0..s.looks[look].bound.len() { s.bind(i.to_u32() + 1, s.looks[look].bound[i]) }
+}
+
+pub fn Scene.bind(mut s: Scene, unit: u32, texture: u64) {
+    s.out.word(OP_BIND)
+    s.out.word(unit)
+    s.out.count(texture)
+}
+
+pub fn Scene.stamp(mut s: Scene, shape: u64) {
+    let drawn = s.shapes[shape]
+    s.out.word(OP_DRAW)
+    s.out.count(shape)
+    s.out.flag(drawn.form == .Points)
+    s.out.count(drawn.count)
+    s.out.flag(drawn.indexed)
+    s.out.count(drawn.instances)
+}
+
+pub fn Scene.frame(mut s: Scene, view: View) {
+    let u = s.shared
+    s.out.word(OP_FRAME)
+    s.out.matrix(view.projection)
+    s.out.matrix(view.inverse)
+    s.out.matrix(u.shadow)
+    s.out.vector(view.eye)
+    s.out.real(u.time)
+    s.out.vector(u.light_at)
+    s.out.real(u.pixels)
+    s.out.vector(u.light)
+    s.out.real(u.day)
+    s.out.vector(u.key)
+    s.out.real(u.storm)
+    s.out.vector(u.mood)
+    s.out.real(u.frost)
+    s.out.vector(u.glyph)
+    s.out.real(u.rift)
+    s.out.vector(u.touch)
+    s.out.real(u.blast)
+    s.out.vector(v3(0.0, 0.0, -12.0))
+    s.out.real(u.wind)
+    s.out.real(u.ripple_at.x)
+    s.out.real(u.ripple_at.y)
+    s.out.real(u.ripple_radius)
+    s.out.real(u.ripple_power)
+    s.out.real(u.touch_move.x)
+    s.out.real(u.touch_move.y)
+    s.out.real(u.ghost)
+    s.out.real(0.0)
+}
+
+@derive(Copy, Eq)
+pub enum Store {
+    /// Half floats read back exactly, with a depth texture.
+    World
+    /// Half floats read back smoothly.
+    Smooth
+    /// Bytes read back exactly.
+    Bytes
+    /// Depth alone.
+    Depth
+}
+
+@derive(Copy)
+pub struct Target { pub id: u64, pub depth: u64 = 0, pub store: Store, pub width: u32 = 1, pub height: u32 = 1 }
+
+pub fn Scene.target(mut s: Scene, store: Store) -> Target {
+    let id = s.handle()
+    Target { id, depth: if store == .World || store == .Depth { s.handle() } else { 0 }, store }
+}
+
+/// Gives a target its size, making it if it is new.
+pub fn Scene.resize(mut s: Scene, mut t: Target, width: u32, height: u32) {
+    t.width = width
+    t.height = height
+    s.out.word(OP_TARGET)
+    s.out.count(t.id)
+    s.out.count(t.depth)
+    s.out.word(match t.store { .World => 0, .Smooth => 1, .Bytes => 2, .Depth => 3 })
+    s.out.word(width)
+    s.out.word(height)
+}
+
+pub const KEEP: u32 = 0
+pub const CLEAR_DEPTH: u32 = 1
+pub const CLEAR_ALL: u32 = 2
+
+/// Starts drawing into a target. Target 0 is the page's canvas.
+pub fn Scene.pass(mut s: Scene, target: u64, width: u32, height: u32, clear: u32) {
+    s.out.word(OP_PASS)
+    s.out.count(target)
+    s.out.word(width)
+    s.out.word(height)
+    s.out.word(clear)
+}
+
+/// The first mesh below `root` to wear each look.
+pub fn Scene.one_of_each_look(s: Scene, root: u64) -> Vec<u64> {
+    let seen: Vec<u64> = []
+    let found: Vec<u64> = []
+    for i in root..s.nodes.len() {
+        let look = s.nodes[i].look
+        if look == NOTHING || seen.contains(look) || !s.is_within(i, root) { continue }
+        seen.push(look)
+        found.push(i)
+    }
+    found
+}

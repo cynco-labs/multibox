@@ -1,0 +1,624 @@
+/// The machines, models and tools a visitor picks from, as small machines that hang in front of
+/// the world.
+namespace landing
+
+/// One item of the inventory: a kind, and its place in that kind's list.
+@derive(Copy, Eq)
+pub struct Choice { pub reagent: Reagent, pub index: u64 }
+
+@derive(Copy)
+pub struct Held { pub x: f64, pub y: f64, pub scale: f64 }
+
+pub fn Reagent.accent(r: Reagent) -> V3 { match r { .Model => rgb(0xa78bfa), .Sandbox => rgb(0x22d3ee), .Tools => rgb(0xf5b544) } }
+
+const VIEW_ANGLE: f64 = 28.0
+const AWAY: f64 = 12.0
+const CAST_SECONDS: f64 = 1.5
+const CURVE_PIECES: u64 = 10
+
+@derive(Copy)
+priv struct Spring { value: f64 = 0.0, speed: f64 = 0.0 }
+
+priv fn Spring.snap(mut s: Spring, value: f64) {
+    s.value = value
+    s.speed = 0.0
+}
+
+priv fn Spring.chase(mut s: Spring, goal: f64, delta: f64, rate: f64) {
+    s.value = damp(s.value, goal, rate, delta)
+    s.speed = 0.0
+}
+
+priv fn Spring.step(mut s: Spring, goal: f64, delta: f64, stiffness: f64) {
+    s.speed += ((goal - s.value) * stiffness - s.speed * 1.45 * std.f64.sqrt(stiffness)) * delta
+    s.value += s.speed * delta
+}
+
+/// Where a relic belongs. `held` is 1 for one that follows the wizard.
+@derive(Copy)
+priv struct Place { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0, scale: f64, yaw: f64, held: f64 = 0.0 }
+
+@derive(Copy)
+priv struct Springs { x: Spring = Spring {}, y: Spring = Spring {}, z: Spring = Spring {}, scale: Spring = Spring {}, yaw: Spring = Spring {}, held: Spring = Spring { value: 1.0 } }
+
+const FRONT: Place = Place { scale: 0.69, yaw: -0.3 }
+
+priv fn beside_front(side: f64) -> Place { Place { x: side * 1.74, y: 0.16, z: -1.4, scale: 0.4, yaw: side * -0.42 } }
+
+priv fn beside_wizard(slot: u64) -> Place {
+    let side = if slot == 0 { -1.0f64 } else { 1.0 }
+    Place { x: side * 1.32, y: -0.72, scale: 0.25, yaw: side * -0.3, held: 1.0 }
+}
+
+priv fn above_wizard(slot: f64, cast: f64) -> Place {
+    let turn = cast * cast * (3.0 - 2.0 * cast) * PI * 2.0
+    let lift = sin(cast * PI)
+    let angle = (slot - 1.0) * (PI * 2.0 / 3.0) + turn
+    let x = sin(angle)
+    let depth = cos(angle)
+    Place { x: x * (1.5 - lift * 0.25), y: 0.42 + depth * 0.06 + lift * 0.5, z: depth * 0.6, scale: 0.31 + depth * 0.03 + lift * 0.09, yaw: -x * 0.34, held: 1.0 }
+}
+
+priv fn spiralling(slot: f64, pull: f64) -> Place {
+    let wind_up = sin(least(1.0, pull * 2.2) * PI) * 0.22
+    let fall = cubed(pull)
+    let angle = (slot - 1.0) * (PI * 2.0 / 3.0) + std.f64.pow(pull, 2.2) * PI * 4.6
+    let reach = (1.5 + wind_up) * (1.0 - fall)
+    let depth = cos(angle)
+    Place {
+        x: sin(angle) * reach
+        y: (0.42 + depth * 0.34 * least(1.0, pull * 2.0)) * (1.0 - fall)
+        z: depth * 0.6 * (1.0 - fall)
+        scale: (0.34 + wind_up * 0.4) * (1.0 - squared(squared(pull))) + 0.02
+        yaw: -sin(angle) * 0.34 + fall * 9.0
+        held: 1.0
+    }
+}
+
+/// What the relics are made of. Parts that several relics share are cut once.
+priv struct Workshop {
+    light: Lighting
+    dark: u64
+    steel: u64
+    steel_copies: u64
+    gold_copies: u64
+    black: u64
+    black_copies: u64
+    cut: Vec<(str, u64)> = []
+}
+
+priv fn Workshop.open(mut s: Scene) -> Workshop {
+    let light = Lighting.open(mut s)
+    let dark = Substance { color: rgb(0x3d4054), metal: 0.88, rough: 0.38 }
+    let steel = Substance { color: rgb(0xd5d7e4), metal: 1.0, rough: 0.2 }
+    let gold = Substance { color: rgb(0xf5b544), metal: 1.0, rough: 0.24, copies: true }
+    let black = Substance { color: rgb(0x06060a), metal: 0.3, rough: 0.6 }
+    let steel_copies = steel
+    steel_copies.copies = true
+    let black_copies = black
+    black_copies.copies = true
+    Workshop {
+        dark: s.surface(light, dark)
+        steel: s.surface(light, steel)
+        steel_copies: s.surface(light, steel_copies)
+        gold_copies: s.surface(light, gold)
+        black: s.surface(light, black)
+        black_copies: s.surface(light, black_copies)
+        light: move light
+    }
+}
+
+priv fn Workshop.known(w: Workshop, name: str) -> Option<u64> {
+    for (known, shape) in w.cut { if known == name { return .Some(shape) } }
+    .None
+}
+
+priv fn Workshop.block(mut w: Workshop, mut s: Scene, size: V3, radius: f64) -> u64 {
+    let name = "${size.x} ${size.y} ${size.z} $radius"
+    if w.known(name) is .Some(shape) { return shape }
+    let shape = s.solid(if radius > 0.0 { rounded_block(size.x, size.y, size.z, 4, radius) } else { block(size.x, size.y, size.z) })
+    w.cut.push((move name, shape))
+    shape
+}
+
+priv fn Workshop.box(mut w: Workshop, mut s: Scene, parent: u64, size: V3, at: V3, look: u64, radius: f64) -> u64 {
+    let shape = w.block(mut s, size, radius)
+    s.add(parent, shape, look, Node { at })
+}
+
+/// A part repeated at many places. `name` tells it from the other repeated parts.
+priv fn Workshop.repeat(mut w: Workshop, mut s: Scene, parent: u64, move name: str, g: Geometry, look: u64, places: [Mat4]) {
+    let shape = w.known(name) ?? NOTHING
+    if shape == NOTHING {
+        shape = s.copies(g, places)
+        w.cut.push((move name, shape))
+    }
+    let _ = s.add(parent, shape, look, Node { culled: false })
+}
+
+priv fn at_rest(x: f64, y: f64, z: f64) -> Mat4 { Mat4.compose(v3(x, y, z), Quat {}, same(1.0)) }
+
+priv fn turned_to(at: V3, turn: Quat) -> Mat4 { Mat4.compose(at, turn, same(1.0)) }
+
+priv fn Workshop.tile(w: Workshop, mut s: Scene, color: u32) -> u64 { s.surface(w.light, Substance { color: rgb(color), metal: 0.15, rough: 0.55, lacquer: true }) }
+
+priv fn Scene.name_plate(mut s: Scene, parent: u64, words: str, width: f64, at: V3) {
+    let look = s.label(words)
+    let shape = s.solid(plane(width, width * LABEL_HEIGHT.to_f64() / LABEL_WIDTH.to_f64()))
+    let _ = s.add(parent, shape, look, Node { at })
+}
+
+/// A cut-out piece of a logo.
+@derive(Copy)
+priv struct Part { shape: u64, look: u64, at: V3 }
+
+/// Puts a logo on the front and back of something.
+priv fn Workshop.mark(w: Workshop, mut s: Scene, parent: u64, mark: Mark, size: f64, depth: f64, glow: f64) {
+    let width = mark.view[2].to_f64()
+    let height = mark.view[3].to_f64()
+    let fine = least(width, height)
+    let parts: Vec<Part> = []
+    let bounds = Bounds.empty()
+    for order in 0..mark.cuts.len() {
+        let color = rgb(mark.cuts[order].paint ?? mark.ink)
+        let look = s.surface(w.light, Substance { color, metal: 0.12, rough: 0.28, glow })
+        let outlines = read_path(mark.cuts[order].d.clone())
+        if mark.pen > 0 {
+            let radius = mark.pen.to_f64() / 2.0
+            for line in outlines {
+                let points = line.points(18, true)
+                add_part(mut s, mut parts, mut bounds, tube_along(points, radius, 160, 14), look, V3 {})
+                let cap = sphere(radius, 16, 12)
+                for end in [points[0], points[points.len() - 1]] { add_part(mut s, mut parts, mut bounds, cap, look, v3(end.x, end.y, 0.0)) }
+            }
+            continue
+        }
+        let shapes = shapes_of(outlines, mark.cuts[order].evenodd, CURVE_PIECES)
+        let solid = extrude(shapes, Edge { depth: fine * 0.09, thickness: fine * 0.014, size: fine * 0.006 })
+        add_part(mut s, mut parts, mut bounds, solid, look, v3(0.0, 0.0, order.to_f64() * fine * 0.012))
+    }
+    let extent = bounds.high.sub(bounds.low)
+    let centre = bounds.low.add(bounds.high).scale(0.5)
+    let scale = size * if width > height * 2.0 { 1.22 } else { 1.0 } / most(extent.x, extent.y)
+    for turn in [Quat {}, Quat.around(UP, PI)] {
+        let side = if turn.w == 1.0 { depth } else { -depth }
+        let holder = s.group(parent, Node { at: v3(0.0, 0.0, side), turn })
+        let drawing = s.group(holder, Node { at: v3(-centre.x * scale, centre.y * scale, -bounds.low.z * scale), size: v3(scale, -scale, scale) })
+        for p in parts { let _ = s.add(drawing, p.shape, p.look, Node { at: p.at }) }
+    }
+}
+
+priv fn add_part(mut s: Scene, mut parts: Vec<Part>, mut bounds: Bounds, g: Geometry, look: u64, at: V3) {
+    for i in 0..g.count() { bounds.include(g.vertex(i).add(at)) }
+    parts.push(Part { shape: s.solid(g), look, at })
+}
+
+/// One relic and the parts of it that move by themselves.
+priv struct Piece { choice: Choice, root: u64, body: u64, ring: u64 = NOTHING, springs: Springs = Springs {} }
+
+priv fn bolt() -> Quat { Quat.around(v3(1.0, 0.0, 0.0), PI / 2.0) }
+
+const GLASS_VERTEX: str = """
+varying vec2 vUv;
+varying vec3 vNormalView;
+varying vec3 vView;
+varying vec3 vNormalWorld;
+void main() {
+  vUv = uv;
+  vec4 view = modelViewMatrix * vec4(position, 1.);
+  vView = -view.xyz;
+  vNormalView = normalize(normalMatrix * normal);
+  vNormalWorld = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * view;
+}
+"""
+
+const GLASS: str = """
+varying vec2 vUv;
+varying vec3 vNormalView;
+varying vec3 vView;
+varying vec3 vNormalWorld;
+uniform vec3 uAccent;
+void main() {
+  float facing = abs(dot(normalize(vNormalView), normalize(vView)));
+  float fresnel = pow(1. - facing, 2.2);
+  vec2 border = min(vUv, 1. - vUv);
+  float edge = 1. - smoothstep(0., .1, min(border.x, border.y));
+  float sweep = vUv.x + vUv.y * .55 + vNormalWorld.x * 1.6;
+  float streak = smoothstep(.62, .64, sweep) * smoothstep(.86, .84, sweep) + .6 * smoothstep(.91, .92, sweep) * smoothstep(.97, .96, sweep);
+  float front = step(0., vNormalView.z);
+  vec3 color = uAccent * (.008 + fresnel * .26 + edge * .13) + vec3(.80, .88, 1.) * streak * .07 * front;
+  color += uAccent * (1. - vUv.y) * (1. - vUv.y) * .035;
+  gl_FragColor = vec4(color, 1.);
+}
+"""
+
+const HALO: str = """
+varying vec2 vUv;
+uniform vec3 uAccent;
+uniform float uPower;
+void main() {
+  float d = length((vUv - .5) * 2.);
+  float glow = pow(max(1. - d, 0.), 2.6);
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;
+  gl_FragColor = vec4(uAccent * max(glow * .46 * uPower + grain * .012 * step(.001, glow), 0.), 1.);
+}
+"""
+
+priv fn Workshop.machine(mut w: Workshop, mut s: Scene, root: u64, mark: Mark, light: u64, glass: u64) -> u64 {
+    let _ = w.box(mut s, root, v3(2.36, 0.52, 2.36), v3(0.0, -1.12, 0.0), w.dark, 0.09)
+    let _ = w.box(mut s, root, v3(2.2, 0.05, 2.2), v3(0.0, -0.835, 0.0), light, 0.0)
+    let _ = w.box(mut s, root, v3(2.36, 0.2, 2.36), v3(0.0, 1.16, 0.0), w.dark, 0.07)
+    let _ = w.box(mut s, root, v3(2.2, 0.035, 2.2), v3(0.0, 1.045, 0.0), light, 0.0)
+    let _ = w.box(mut s, root, v3(2.2, 0.05, 2.2), v3(0.0, -0.79, 0.0), w.black, 0.0)
+    let corners = [v2(-1.0, -1.0), v2(-1.0, 1.0), v2(1.0, -1.0), v2(1.0, 1.0)]
+    for c in corners { let _ = w.box(mut s, root, v3(0.15, 1.9, 0.15), v3(c.x * 1.05, 0.12, c.y * 1.05), w.steel, 0.035) }
+    let studs = [at_rest(c.x * 1.02, 1.27, c.y * 1.02) for c in corners]
+    w.repeat(mut s, root, "studs", cylinder(0.075, 0.075, 0.06, 6, 1), w.steel_copies, studs)
+    let feet = [at_rest(c.x * 0.88, -1.42, c.y * 0.88) for c in corners]
+    w.repeat(mut s, root, "feet", cylinder(0.16, 0.2, 0.14, 20, 1), w.black_copies, feet)
+    let fins = [at_rest((i.to_f64() - 6.0) * 0.125, 1.3, 0.0) for i in 0..13]
+    w.repeat(mut s, root, "fins", block(0.05, 0.13, 1.5), w.steel_copies, fins)
+    let vents: Vec<Mat4> = []
+    for side in [-1.0f64, 1.0] { for i in 0..11 { vents.push(at_rest(side * 1.18, -1.12, (i.to_f64() - 5.0) * 0.16)) } }
+    w.repeat(mut s, root, "vents", block(0.03, 0.24, 0.07), w.black_copies, vents)
+    let _ = w.box(mut s, root, v3(1.86, 0.34, 0.03), v3(0.0, -1.12, 1.18), w.black, 0.012)
+    s.name_plate(root, mark.name, 1.72, v3(0.0, -1.12, 1.205))
+    let ready = s.lamp(rgb(0x7dffb0))
+    let _ = w.box(mut s, root, v3(0.055, 0.055, 0.03), v3(-1.03, -1.12, 1.185), ready, 0.0)
+    let _ = w.box(mut s, root, v3(0.055, 0.055, 0.03), v3(1.03, -1.12, 1.185), light, 0.0)
+
+    let core = s.group(root, Node { at: v3(0.0, 0.13, 0.0) })
+    let tile = w.tile(mut s, mark.tile)
+    let _ = w.box(mut s, core, v3(1.36, 1.36, 0.22), V3 {}, tile, 0.1)
+    w.mark(mut s, core, mark, 0.94, 0.11, 0.12)
+    let pane = w.block(mut s, v3(2.02, 1.8, 2.02), 0.0)
+    let _ = s.add(root, pane, glass, Node { at: v3(0.0, 0.12, 0.0), order: 2 })
+    core
+}
+
+priv fn Workshop.disc(mut w: Workshop, mut s: Scene, parent: u64, move name: str, g: Geometry, look: u64, z: f64) {
+    let shape = w.known(name) ?? NOTHING
+    if shape == NOTHING {
+        shape = s.solid(g)
+        w.cut.push((move name, shape))
+    }
+    let _ = s.add(parent, shape, look, Node { at: v3(0.0, 0.0, z) })
+}
+
+/// Returns the disc that sways and the ring that spins round it.
+priv fn Workshop.model(mut w: Workshop, mut s: Scene, root: u64, mark: Mark, light: u64) -> (u64, u64) {
+    let disc = s.group(root, Node { at: v3(0.0, 0.12, 0.0) })
+    w.disc(mut s, disc, "body", cylinder(1.2, 1.2, 0.34, 96, 1).turned_x(PI / 2.0), w.dark, 0.0)
+    let tile = w.tile(mut s, mark.tile)
+    w.disc(mut s, disc, "face", cylinder(0.94, 0.94, 0.4, 96, 1).turned_x(PI / 2.0), tile, 0.0)
+    for side in [-1.0f64, 1.0] { w.disc(mut s, disc, "rim", torus(1.13, 0.085, 18, 128), w.steel, 0.17 * side) }
+    for side in [-1.0f64, 1.0] { w.disc(mut s, disc, "band", torus(0.97, 0.022, 18, 128), light, 0.2 * side) }
+    let teeth: Vec<Mat4> = []
+    for i in 0..48 {
+        let angle = i.to_f64() / 48.0 * PI * 2.0
+        teeth.push(turned_to(v3(cos(angle) * 1.235, sin(angle) * 1.235, 0.0), Quat.around(v3(0.0, 0.0, 1.0), angle)))
+    }
+    w.repeat(mut s, disc, "teeth", block(0.1, 0.09, 0.3), w.steel_copies, teeth)
+    let bolts: Vec<Mat4> = []
+    for i in 0..6 {
+        let angle = (i.to_f64() + 0.5) / 6.0 * PI * 2.0
+        bolts.push(turned_to(v3(cos(angle) * 1.13, sin(angle) * 1.13, 0.0), bolt()))
+    }
+    w.repeat(mut s, disc, "bolts", cylinder(0.045, 0.045, 0.56, 6, 1), w.black_copies, bolts)
+    w.mark(mut s, disc, mark, 1.12, 0.2, 0.26)
+
+    let ring = s.group(root, Node { at: v3(0.0, 0.12, 0.0) })
+    w.disc(mut s, ring, "ring", torus(1.5, 0.03, 12, 128), w.steel, 0.0)
+    for i in 0..3 {
+        let angle = i.to_f64() / 3.0 * PI * 2.0
+        let bead = w.box(mut s, ring, v3(0.15, 0.15, 0.15), v3(cos(angle) * 1.5, sin(angle) * 1.5, 0.0), light, 0.03)
+        s.nodes[bead].turn = Quat.around(v3(0.0, 0.0, 1.0), angle)
+    }
+    w.plate(mut s, root, mark, light, -1.6)
+    (disc, ring)
+}
+
+priv fn Workshop.plate(mut w: Workshop, mut s: Scene, root: u64, mark: Mark, light: u64, y: f64) {
+    let plate = s.group(root, Node { at: v3(0.0, y, 0.3) })
+    let _ = w.box(mut s, plate, v3(1.96, 0.42, 0.24), V3 {}, w.dark, 0.08)
+    let _ = w.box(mut s, plate, v3(1.8, 0.022, 0.25), v3(0.0, -0.17, 0.0), light, 0.0)
+    s.name_plate(plate, mark.name, 1.76, v3(0.0, 0.015, 0.125))
+}
+
+priv fn Workshop.tool(mut w: Workshop, mut s: Scene, root: u64, mark: Mark, light: u64) -> u64 {
+    let card = s.group(root, Node { at: v3(0.0, 0.16, 0.0) })
+    let _ = w.box(mut s, card, v3(2.16, 2.16, 0.44), V3 {}, w.dark, 0.14)
+    let tile = w.tile(mut s, mark.tile)
+    for side in [-1.0f64, 1.0] {
+        for y in [0.96f64, -0.96] { let _ = w.box(mut s, card, v3(2.02, 0.1, 0.08), v3(0.0, y, side * 0.23), w.steel, 0.03) }
+        for x in [0.96f64, -0.96] { let _ = w.box(mut s, card, v3(0.1, 1.82, 0.08), v3(x, 0.0, side * 0.23), w.steel, 0.03) }
+        let _ = w.box(mut s, card, v3(1.8, 1.8, 0.03), v3(0.0, 0.0, side * 0.225), tile, 0.012)
+        let _ = w.box(mut s, card, v3(1.62, 0.02, 0.01), v3(0.0, -0.76, side * 0.245), light, 0.0)
+    }
+    let contacts = [at_rest((i.to_f64() - 4.5) * 0.18, 1.17, 0.0) for i in 0..10]
+    w.repeat(mut s, card, "contacts", block(0.11, 0.3, 0.36), w.gold_copies, contacts)
+    let clips: Vec<Mat4> = []
+    let pins: Vec<Mat4> = []
+    for x in [-1.0f64, 1.0] {
+        for y in [-1.0f64, 1.0] {
+            clips.push(at_rest(x * 1.07, y * 0.4, 0.0))
+            pins.push(turned_to(v3(x * 0.96, y * 0.96, 0.0), bolt()))
+        }
+    }
+    w.repeat(mut s, card, "clips", block(0.08, 0.5, 0.2), w.black_copies, clips)
+    w.repeat(mut s, card, "pins", cylinder(0.035, 0.035, 0.56, 6, 1), w.black_copies, pins)
+    w.mark(mut s, card, mark, 1.08, 0.24, 0.3)
+    w.plate(mut s, root, mark, light, -1.32)
+    card
+}
+
+/// Every relic of one kind, and the glow behind them.
+priv struct Rack { reagent: Reagent, halo: u64, shown: u64, glow: f64 = 0.0, pieces: Vec<Piece> }
+
+pub struct Relics {
+    shop: Workshop
+    root: u64
+    racks: Vec<Rack> = []
+    loadout: Vec<Choice> = []
+    /// The rack a visitor is choosing from.
+    browsed: Option<Reagent> = .None
+    power: f64 = 0.0
+    day: f64 = 0.0
+    held: bool = false
+    wizard: V2 = V2 {}
+    wizard_scale: f64 = 1.0
+    size: f64 = 1.0
+    narrow: bool = false
+    cast_age: f64 = CAST_SECONDS
+    merge_age: f64 = BLAST_RELICS_RETURN
+    projection: Mat4 = IDENTITY
+}
+
+priv fn view_height() -> f64 { 2.0 * AWAY * std.f64.tan(VIEW_ANGLE * PI / 360.0) }
+
+pub fn Relics.open(mut s: Scene) -> Relics {
+    let shop = Workshop.open(mut s)
+    // The camera stays at the origin, so no depth is lost to moving it.
+    let root = s.group(NOTHING, Node { at: v3(0.0, 0.0, -AWAY) })
+    Relics { shop: move shop, root }
+}
+
+pub fn Relics.visible(r: Relics, s: Scene) -> bool {
+    for rack in r.racks {
+        if s.nodes[rack.halo].visible { return true }
+        for piece in rack.pieces { if s.nodes[piece.root].visible { return true } }
+    }
+    false
+}
+
+pub fn Relics.browsing(r: Relics) -> Option<Reagent> { r.browsed }
+
+pub fn Relics.strength(r: Relics) -> f64 { r.power }
+
+pub fn Relics.light(mut r: Relics, mut s: Scene, day: f64) {
+    r.day = day
+    r.shop.light.set(mut s, day)
+}
+
+pub fn Relics.equip(mut r: Relics, mut s: Scene, loadout: [Choice]) {
+    r.loadout = loadout.to_vec()
+    for c in loadout { let _ = r.prepare(mut s, c.reagent) }
+}
+
+/// Opens the rack of the last thing chosen, or closes it when nothing is.
+pub fn Relics.browse(mut r: Relics) -> Option<Reagent> {
+    let last: Option<Reagent> = .None
+    if r.loadout.len() > 0 { last = .Some(r.loadout[r.loadout.len() - 1].reagent) }
+    if last != r.browsed { r.power = 0.0 }
+    r.browsed = last
+    r.cast_age = CAST_SECONDS
+    r.rest()
+    last
+}
+
+pub fn Relics.close(mut r: Relics) { r.browsed = .None }
+
+pub fn Relics.cast(mut r: Relics) {
+    r.close()
+    r.rest()
+    r.cast_age = 0.0
+}
+
+pub fn Relics.merge(mut r: Relics) {
+    r.close()
+    r.cast_age = CAST_SECONDS
+    r.merge_age = 0.0
+}
+
+pub fn Relics.rest(mut r: Relics) { r.merge_age = BLAST_RELICS_RETURN }
+
+pub fn Relics.frame(mut r: Relics, aspect: f64, reach: V2, wizard: Option<Held>) {
+    r.held = false
+    if wizard is .Some(w) {
+        r.held = true
+        r.wizard = v2((w.x - reach.x) * aspect * (view_height() / 2.0), (w.y - reach.y) * (view_height() / 2.0))
+        r.wizard_scale = w.scale
+    }
+    r.narrow = aspect < 0.8
+    r.projection = Mat4.perspective(VIEW_ANGLE, aspect, 1.0, 40.0, 1.0)
+    r.projection.e[8] = -reach.x
+    r.projection.e[9] = -reach.y
+    r.size = least(1.0, most(0.5, aspect / 1.66)) * (view_height() / 6.0)
+}
+
+/// Builds a rack the first time it is wanted, and says which it is.
+pub fn Relics.prepare(mut r: Relics, mut s: Scene, reagent: Reagent) -> u64 {
+    for i in 0..r.racks.len() { if r.racks[i].reagent == reagent { return i } }
+    let accent = s.vector("uAccent", reagent.accent())
+    let shown = s.number("uPower", 0.0)
+    let glow = s.look(Paint { vertex: FLAT_VERTEX, fragment: HALO, uniforms: [accent, shown], blend: .Glow, side: .Front })
+    let sheet = s.solid(plane(9.0, 7.0))
+    let halo = s.add(r.root, sheet, glow, Node { at: v3(0.0, 0.0, -2.4), order: -1, visible: false })
+    let light = s.lamp(reagent.accent().scale(if reagent == .Tools { 1.2 } else { 1.25 }))
+    let glass = if reagent == .Sandbox { s.look(Paint { vertex: GLASS_VERTEX, fragment: GLASS, uniforms: [accent], blend: .Glow }) } else { NOTHING }
+    let pieces: Vec<Piece> = []
+    let marks = marks_of(reagent)
+    for index in 0..marks.len() {
+        let root = s.group(r.root, Node { visible: false })
+        let choice = Choice { reagent, index }
+        match reagent {
+            .Sandbox => {
+                let body = r.shop.machine(mut s, root, marks[index], light, glass)
+                pieces.push(Piece { choice, root, body })
+            }
+            .Model => {
+                let (body, ring) = r.shop.model(mut s, root, marks[index], light)
+                pieces.push(Piece { choice, root, body, ring })
+            }
+            .Tools => {
+                let body = r.shop.tool(mut s, root, marks[index], light)
+                pieces.push(Piece { choice, root, body })
+            }
+        }
+    }
+    r.racks.push(Rack { reagent, halo, shown, pieces: move pieces })
+    r.racks.len() - 1
+}
+
+priv fn Relics.waiting(r: Relics, slot: u64) -> Place { if r.narrow { beside_front(if slot == 0 { -1.0 } else { 1.0 }) } else { beside_wizard(slot) } }
+
+/// Where each relic on show belongs. A later entry for the same relic wins.
+priv fn Relics.arrange(r: Relics) -> Vec<(Choice, Place)> {
+    let places: Vec<(Choice, Place)> = []
+    let chosen = r.loadout.len()
+    if r.merge_age < BLAST_RELICS_RETURN {
+        let pull = r.merge_age / BLAST_GATHERED
+        if r.held && pull < 1.0 { for slot in 0..chosen { places.push((r.loadout[slot], spiralling(slot.to_f64(), pull))) } }
+        return places
+    }
+    let open = r.browsed is .Some(_)
+    if r.held {
+        let cast = r.cast_age / CAST_SECONDS
+        let middle = (3.0 - chosen.to_f64()) / 2.0
+        for slot in 0..chosen { places.push((r.loadout[slot], if open { r.waiting(slot) } else { above_wizard(slot.to_f64() + middle, cast) })) }
+    }
+    if !open || chosen == 0 { return places }
+    let front = r.loadout[chosen - 1]
+    places.push((front, FRONT))
+    let spare: Vec<Choice> = []
+    let after: u64 = 0
+    for i in 0..r.count_of(front.reagent) {
+        let c = Choice { reagent: front.reagent, index: i }
+        if r.loadout.contains(c) { continue }
+        if i < front.index { after += 1 }
+        spare.push(c)
+    }
+    if after == spare.len() { after = 0 }
+    let room: u64 = if r.narrow && r.held { 3 - chosen } else { 2 }
+    if spare.len() > 0 && room > 0 { places.push((spare[after], beside_front(1.0))) }
+    if spare.len() > 1 && room > 1 { places.push((spare[(after + spare.len() - 1) % spare.len()], beside_front(-1.0))) }
+    places
+}
+
+priv fn Relics.count_of(r: Relics, reagent: Reagent) -> u64 {
+    for rack in r.racks { if rack.reagent == reagent { return rack.pieces.len() } }
+    0
+}
+
+pub fn Relics.update(mut r: Relics, mut s: Scene, time: f64, delta: f64, pointer: V2, still: bool) {
+    r.cast_age = if still { CAST_SECONDS } else { least(CAST_SECONDS, r.cast_age + delta) }
+    r.merge_age = if still { BLAST_RELICS_RETURN } else { least(BLAST_RELICS_RETURN, r.merge_age + delta) }
+    r.power = if still { 1.0 } else { least(1.0, r.power + delta / 0.95) }
+    let places = r.arrange()
+    for i in 0..r.racks.len() {
+        let open = r.browsed == .Some(r.racks[i].reagent)
+        let goal = if open { 1.0 - r.day * 0.75 } else { 0.0 }
+        r.racks[i].glow = if still { goal } else { damp(r.racks[i].glow, goal, if goal != 0.0 { 4.0 } else { 9.0 }, delta) }
+        s.set(r.racks[i].shown, r.racks[i].glow)
+        let halo = r.racks[i].halo
+        s.nodes[halo].visible = r.racks[i].glow > 0.01
+        s.nodes[halo].size = same(r.size)
+        for k in 0..r.racks[i].pieces.len() {
+            let place: Option<Place> = .None
+            for (choice, at) in places { if choice == r.racks[i].pieces[k].choice { place = .Some(at) } }
+            r.pose(mut s, i, k, place, time, delta, pointer, still)
+        }
+    }
+}
+
+priv fn Relics.pose(mut r: Relics, mut s: Scene, rack: u64, index: u64, place: Option<Place>, time: f64, delta: f64, pointer: V2, still: bool) {
+    let root = r.racks[rack].pieces[index].root
+    let k = r.racks[rack].pieces[index].springs
+    let merging = r.merge_age < BLAST_RELICS_RETURN
+    if place is .Some(p) {
+        if !s.nodes[root].visible {
+            let joining = p.held == 0.0 && p.scale < FRONT.scale && r.power > 0.5
+            k.scale.snap(0.0)
+            k.x.snap(if joining { p.x * 1.5 } else { 0.0 })
+            k.y.snap(if joining { p.y } else { 0.0 })
+            k.z.snap(p.z)
+            k.yaw.snap(if joining { p.yaw } else { p.yaw - 3.4 })
+            k.held.snap(if joining { 0.0 } else { 1.0 })
+        }
+        if still {
+            k.x.snap(p.x)
+            k.y.snap(p.y)
+            k.z.snap(p.z)
+            k.scale.snap(p.scale)
+            k.yaw.snap(p.yaw)
+            k.held.snap(p.held)
+        } else if merging {
+            let rate = 12.0 + r.merge_age / BLAST_GATHERED * 60.0
+            k.x.chase(p.x, delta, rate)
+            k.y.chase(p.y, delta, rate)
+            k.z.chase(p.z, delta, rate)
+            k.scale.chase(p.scale, delta, rate)
+            k.yaw.chase(p.yaw, delta, rate)
+            k.held.chase(p.held, delta, rate)
+        } else {
+            k.x.step(p.x, delta, 58.0)
+            k.y.step(p.y, delta, 58.0)
+            k.z.step(p.z, delta, 58.0)
+            k.scale.step(p.scale, delta, 58.0)
+            k.yaw.step(p.yaw, delta, 58.0)
+            k.held.step(p.held, delta, 58.0)
+        }
+    } else if !s.nodes[root].visible {
+        return
+    } else if merging || still {
+        k.scale.snap(0.0)
+    } else {
+        k.scale.step(-0.05, delta, 130.0)
+    }
+    r.racks[rack].pieces[index].springs = k
+    let grow = 1.0 + (r.wizard_scale - 1.0) * k.held.value
+    let scale = most(0.0, k.scale.value) * r.size * grow
+    s.nodes[root].visible = scale > 0.004
+    if scale <= 0.004 { return }
+    let bob = if still { 0.0 } else { sin(time * 1.3 + index.to_f64() * 1.7) * 0.05 }
+    s.nodes[root].at = v3(k.x.value * r.size * grow + r.wizard.x * k.held.value, (k.y.value * grow + bob) * r.size + r.wizard.y * k.held.value, k.z.value * r.size)
+    s.nodes[root].turn = Quat.xyz(0.2 - pointer.y * 0.08, k.yaw.value + pointer.x * 0.22, 0.0)
+    s.nodes[root].size = same(scale)
+    sway(mut s, r.racks[rack].pieces[index], if still { 0.0 } else { time }, 0.4 + 0.6 * clamp01((k.scale.value - 0.4) / 0.29))
+}
+
+/// The movement a relic has of its own.
+priv fn sway(mut s: Scene, piece: Piece, time: f64, focus: f64) {
+    let body = piece.body
+    match piece.choice.reagent {
+        .Sandbox => {
+            s.nodes[body].turn = Quat.around(UP, sin(time * 0.8) * 0.28 * focus)
+            s.nodes[body].at.y = 0.13 + sin(time * 1.7) * 0.045
+        }
+        .Model => {
+            s.nodes[body].turn = Quat.around(UP, sin(time * 0.7) * 0.34 * focus)
+            s.nodes[piece.ring].turn = Quat.xyz(-1.12 + sin(time * 0.6) * 0.1, 0.2, time * 0.7)
+        }
+        .Tools => {
+            s.nodes[body].turn = Quat.xyz(sin(time * 0.9) * 0.07 * focus, sin(time * 0.75) * 0.36 * focus, 0.0)
+            s.nodes[body].at.y = 0.16 + sin(time * 1.6) * 0.04
+        }
+    }
+}
+
+pub fn Relics.render(r: Relics, mut s: Scene, width: u32, height: u32) {
+    if !r.visible(s) { return }
+    s.pass(0, width, height, CLEAR_DEPTH)
+    s.draw(r.root, View { projection: r.projection, inverse: IDENTITY, eye: V3 {} }, false)
+}

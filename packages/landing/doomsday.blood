@@ -1,0 +1,196 @@
+/// The storm the tornado comes out of: a wall of black cloud that turns over the whole valley, and
+/// a tornado as wide as a town that walks in from the horizon with something looking out of it.
+namespace landing
+
+/// The column of the great tornado up to the cloud, and the cloud from there out to the hills.
+/// Each point is given as how far out and how high.
+priv const GIANT: str = """
+uniform vec3 uPlace;
+vec2 giantShape(float v) {
+  float low = min(v / .5, 1.), high = max(v - .5, 0.) / .5;
+  return vec2(8.5 + 13. * low * low + 20. * high + 125. * pow(high, 2.1), 34. * low + 9. * (1. - exp(-high * 3.)));
+}
+vec2 giantLean(float v) {
+  float low = min(v / .5, 1.);
+  return vec2(sin(uTime * .55 + low * 3.1), cos(uTime * .43 + low * 2.3)) * 3.4 * (1. - low) * (.35 + low);
+}
+"""
+
+@derive(Copy)
+pub struct Doomsday { place: u64, tip: u64, sheet: u64, seed: u64, face: u64, skirt: u64, wreck: u64 }
+
+pub fn Doomsday.open(mut s: Scene, group: u64, age: u64, power: u64) -> Doomsday {
+    let place = s.vector("uPlace", V3 {})
+    let tip = s.number("uTip", 0.5)
+    let sheet = s.number("uSheet", 0.0)
+    let seed = s.number("uSeed", 0.0)
+    let face = s.number("uFace", 0.0)
+    let own = [age, power, place, tip, sheet, seed, face]
+    let _ = s.add(group, s.solid(tube_wall(1.0, 1.0, 1.0, 120, 84).moved(0.0, 0.5, 0.0)), s.paint(Paint { blend: .Alpha, side: .Front, uniforms: own.to_vec(), vertex: """
+    varying vec3 vP;
+    varying vec2 vRound;
+    varying float vV;
+    ${GIANT}
+    void main() {
+      vV = position.y;
+      vRound = position.xz;
+      vec2 shape = giantShape(vV);
+      vec2 lean = giantLean(vV);
+      float bulge = 1. + (noise3(vec3(rot(uTime * .7 - vV * 8.) * position.xz * 2.4, vV * 9.)) - .5) * .34;
+      vP = uPlace + vec3(lean.x + position.x * shape.x * bulge, shape.y, lean.y + position.z * shape.x * bulge);
+      gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
+    }
+    """, fragment: """
+    uniform float uAge;
+    uniform float uPower;
+    uniform float uTip;
+    uniform float uSheet;
+    uniform float uSeed;
+    uniform float uFace;
+    varying vec3 vP;
+    varying vec2 vRound;
+    varying float vV;
+    ${GIANT}
+    void main() {
+      vec2 round = normalize(vRound);
+      float cloud = smoothstep(.46, .62, vV);
+      vec2 turned = rot(uTime * mix(1.15, .34, cloud) - vV * mix(9., 15., cloud)) * round;
+      vec3 q = vec3(turned * mix(2.1, 2.8, cloud), vV * mix(9., 17., cloud) - uTime * .4);
+      float big = fbm3(q);
+      float fine = fbm3(q * vec3(3.1, 3.1, 2.4) + 5.);
+      float n = big * .68 + fine * .32;
+      vec3 color = mix(vec3(.004, .007, .009), vec3(.085, .125, .110), smoothstep(.30, .72, n));
+      color *= mix(1., 3.1, uDay);
+      color += vec3(.040, .190, .110) * smoothstep(.40, .75, n) * cloud * smoothstep(1., .6, vV) * mix(1., 1.6, uDay);
+      float cell = smoothstep(.50, .78, noise3(vec3(round * 1.7 + uSeed * 3.7, vV * 6. + uSeed)));
+      color += uSheet * cell * (.25 + n) * mix(vec3(.50, .42, 1.25), vec3(.45, 1.05, .85), step(.5, fract(uSeed * .37)));
+
+      vec2 toEye = normalize(cameraPosition.xz - uPlace.xz);
+      float front = dot(round, toEye);
+      float reach = giantShape(vV).x;
+      float x = abs(dot(round, vec2(-toEye.y, toEye.x))) * reach;
+      float y = vP.y;
+      float smoke = (fine - .5) * 1.5;
+      float seen = smoothstep(.05, .35, front) * (1. - cloud) * uFace;
+      float brow = y - 24. - (x - 5.6) * .55;
+      float eye = smoothstep(1.1, .55, length(vec2((x - 5.6) / 4., brow / 2.1)) + smoke * .35) * step(brow, 1.1 + smoke * .4);
+      float gape = 1. + 6.2 * uFace;
+      float wide = x / 7.6;
+      float gap = gape * sqrt(max(1. - wide * wide, 0.)) - abs(y - 11.) + smoke * .5;
+      float fang = pow(abs(fract(x * .36 + .5) - .5) * 2., 1.4) * (.5 + 2.6 * uFace) * (1. - wide * .5);
+      float mouth = smoothstep(0., .35, gap);
+      float throat = smoothstep(0., .3, gap - fang);
+      float socket = smoothstep(1.9, .7, length(vec2((x - 5.6) / 4.6, brow / 3.4)) + smoke * .3);
+      color *= 1. - max(socket * .9, mouth * .9) * seen;
+      color += eye * seen * vec3(1.6, 5.2, 3.) * (1. - .93 * smoothstep(.62, .30, abs(x - 5.3 + brow * .25))) * (.85 + .15 * sin(uTime * 31.));
+      color += (mouth - throat) * seen * vec3(.20, .46, .32) * (.45 + fine);
+      color += throat * seen * vec3(.10, .80, .38) * smoothstep(.75, .0, length(vec2(wide, (y - 9.5) / gape))) * (.15 + fine * .5);
+
+      float edge = smoothstep(uTip - .03, uTip + .05, vV + smoke * .03) * smoothstep(1., .62, vV);
+      float thick = mix(smoothstep(.12, .34, n), smoothstep(.26, .50, n), cloud);
+      gl_FragColor = vec4(color, edge * thick * uPower * smoothstep(0., .9, uAge) * .98);
+    }
+    """ }), Node { culled: false })
+
+    let skirt = s.add(group, s.solid(tube_wall(1.35, 1.0, 1.0, 72, 8).moved(0.0, 0.5, 0.0)), s.paint(Paint { blend: .Alpha, uniforms: own.to_vec(), fragment: """
+    uniform float uPower;
+    uniform float uTip;
+    varying vec3 vP;
+    varying vec2 vUv;
+    void main() {
+      float x = vUv.x * 6.28318;
+      vec2 round = rot(uTime * 1.9) * vec2(cos(x), sin(x));
+      float n = fbm3(vec3(round * 4.6, vUv.y * 2.4 - uTime * .9));
+      float body = smoothstep(.9, .15, vUv.y + (n - .5) * 1.1) * smoothstep(.22, .55, n + .12);
+      vec3 color = mix(vec3(.030, .032, .034), vec3(.30, .27, .25), uDay) * (.4 + n * 1.2);
+      gl_FragColor = vec4(color, body * uPower * smoothstep(.10, .0, uTip) * .95);
+    }
+    """ }), Node { culled: false })
+
+    let wreck = s.debris(group, 230, """
+    uniform float uAge;
+    uniform float uPower;
+    uniform float uTip;
+    ${GIANT}
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float close = step(.70, s.z);
+      float life = fract(s.y + uTime * mix(.05, .10, close) * (.6 + s.w));
+      float angle = s.x * 6.28318 - uTime * mix(.95, 1.5, close) * (1.2 - life * .5);
+      float v = life * .5;
+      vec2 shape = giantShape(v);
+      float r = mix(shape.x * (1.12 + s.w * .7) + 1., 8.5 + s.w * 7. + life * 5., close);
+      vec3 heart = mix(uPlace + vec3(giantLean(v).x, 0., giantLean(v).y), vec3(0., 0., -14.), close);
+      p = heart + vec3(cos(angle) * r, .6 + mix(shape.y, life * 17., close), sin(angle) * r);
+      float plank = step(.55, fract(s.w * 13.7));
+      vec3 bulk = mix(vec3(1.5, 1.2, 1.3), vec3(.34, 3.4, .30), plank) * (.5 + fract(s.w * 5.3));
+      size = bulk * mix(.95, .34, close) * smoothstep(0., .07, life) * smoothstep(1., .85, life) * smoothstep(.12, .0, uTip) * uPower;
+      spin = vec2(s.w * 9. + uTime * (1.5 + s.y * 3.), angle);
+    }
+    """, """
+    void main() {
+      vec3 albedo = vPick < .45 ? vec3(.11, .10, .14) : vPick < .8 ? vec3(.17, .11, .07) : vec3(.07, .12, .07);
+      gl_FragColor = vec4(fogged(shade(albedo * mix(1., 1.8, uDay), normalize(vN), vP), vP), 1.);
+    }
+    """, own)
+
+    let _ = s.debris(group, 900, """
+    uniform float uAge;
+    uniform float uPower;
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float life = fract(s.y + uTime * (1.3 + s.w * .5));
+      vec3 way = vec3(-9., -15., 3.);
+      p = vec3((s.x - .5) * 44., 15., mix(-34., 6., s.z)) + way * (life - .1) * 1.05;
+      float pour = smoothstep(.2, 1.4, uAge);
+      size = vec3(.022, .75 + s.w * .7, .022) * step(s.w, pour) * uPower * step(.35, p.y);
+      spin = vec2(-.54, .2);
+    }
+    """, """
+    void main() { gl_FragColor = vec4(mix(vec3(.13, .17, .19), vec3(.42, .47, .52), uDay) + uLightColor * .02, 1.); }
+    """, own)
+    Doomsday { place, tip, sheet, seed, face, skirt, wreck }
+}
+
+/// How brightly the cloud is lit from inside, and which part of it. It never flashes more than twice
+/// a second.
+priv fn sheet_at(age: f64) -> (f64, f64) {
+    let beat = std.f64.floor(age * 1.9)
+    let random = Rng.from(beat.to_i64() * 53 + 11)
+    let begins = random.next() * 0.35
+    let since = age * 1.9 - beat - begins
+    let strength = random.next()
+    (if since < 0.0 || strength < 0.25 { 0.0 } else { strength * exp(-since * 5.0) }, beat)
+}
+
+/// Draws the storm, and gives how much of it is out.
+pub fn Doomsday.update(d: Doomsday, mut s: Scene, age: f64, power: f64) -> f64 {
+    let walked = 1.0 - squared(1.0 - ramp(age, 0.0, TORNADO_RIP + 0.6))
+    let leaving = ramp(age, TORNADO_CLOSE, TORNADO_CLOSE + 2.6)
+    let gone = leaving * leaving * (3.0 - 2.0 * leaving)
+    let far = mix(-96.0, -54.0, walked) - gone * 34.0
+    let at = v3(-4.5 + (7.0 - far) * 0.52, -0.6, far)
+    s.set3(d.place, at)
+    let descent = ramp(age, 0.35, TORNADO_TOUCH)
+    s.set(d.tip, 0.5 * (1.0 - descent * descent))
+    let (sheet, seed) = sheet_at(age)
+    s.set(d.sheet, sheet * (1.0 - gone * 0.6))
+    s.set(d.seed, seed)
+    let rising = ramp(age, TORNADO_TOUCH + 0.25, TORNADO_RIP - 0.1)
+    let after = most(0.0, age - TORNADO_RIP)
+    s.set(d.face, rising * mix(0.32 * (1.0 - gone) * (0.4 + sheet), 1.0, exp(-after * 1.1)))
+    let front = most(0.001, 13.0 * ramp(age, TORNADO_TOUCH - 0.05, TORNADO_TOUCH + 0.5))
+    s.nodes[d.skirt].at = at
+    s.nodes[d.skirt].size = v3(front * 1.25, front * 0.75, front * 1.25)
+    s.nodes[d.skirt].visible = age > TORNADO_TOUCH - 0.05
+    s.nodes[d.wreck].visible = age > TORNADO_TOUCH - 0.1
+    power * (1.0 - gone * 0.55)
+}
+
+/// Bolts out of the great cloud, all round the valley.
+pub fn Bolts.rage(mut b: Bolts, age: f64) {
+    let (sheet, seed) = sheet_at(age)
+    if sheet < 0.12 || age < 0.5 { return }
+    let place = Rng.from(seed.to_i64() * 17 + 3)
+    let x = -6.0 + place.next() * 62.0
+    let z = -78.0 + place.next() * 38.0
+    b.strike(v3(x + place.next() * 14.0 - 7.0, 41.0, z), v3(x, 0.0, z), 0.55 * sheet + 0.12, 14, true)
+}

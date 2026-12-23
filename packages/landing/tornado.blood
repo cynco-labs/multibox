@@ -1,0 +1,388 @@
+/// Tornado: under the end of the world, the code on a laptop is torn out of its screen and lands on
+/// a machine in the sky. Shutting the laptop lets the storm go.
+namespace landing
+
+const FACING: f64 = -0.28
+const LAPTOP: V3 = V3 { x: 0.0, y: 0.34, z: -8.8 }
+const SCREEN: V3 = V3 { x: 0.0, y: 1.89, z: -10.1 }
+const MACHINE: V3 = V3 { x: 0.2, y: 6.5, z: -8.6 }
+const LID_OPEN: f64 = -0.3
+const LID_THICK: f64 = 0.2
+const STORM: u32 = 0x8f7bff
+
+priv const RIP: str = "${fixed(TORNADO_RIP, 2)}"
+
+priv const FUNNEL: str = """
+float funnelRadius(float v) { return .42 + 4.3 * pow(v, 1.75) + .22 * sin(v * 9. - uTime * 3.); }
+vec2 funnelCenter(float v) {
+  return vec2(sin(uTime * 1.1 + v * 3.4) * .9 * v + sin(uTime * .5) * .35 * (1. - v), cos(uTime * .9 + v * 2.7) * .8 * v);
+}
+"""
+
+priv const TORNADO_INK: str = "vec3 ink(float pick) { return pick < .24 ? vec3(.36, .22, .92) : pick < .42 ? vec3(.02, .56, .76) : pick < .52 ? vec3(.88, .40, .04) : vec3(.62, .60, .74); }"
+
+@derive(Copy)
+pub struct Tornado {
+    pub group: u64
+    age: u64
+    power: u64
+    descent: u64
+    drain: u64
+    bolt: u64
+    typed: u64
+    awake: u64
+    laptop: u64
+    lid: u64
+    machine: u64
+    flash: u64
+    bolts: u64
+    doom: Doomsday
+}
+
+priv const LAPTOP_SCREEN: str = """
+    if (vFace.z > .5) {
+      float bezel = step(min(e.x, e.y), .12);
+      float y = (.92 - vUv.y) / .84 * 8.;
+      float row = floor(y);
+      float x = (vUv.x - .08) / .84;
+      float indent = floor(hash11(row * 3.1 + 2.) * 3.) * .08;
+      float lit = step(uDrain * 1.04, hash21(vec2(row, floor(x * 7.)))) * step(uDrain, .99);
+      float text = step(0., row) * step(row, 7.) * step(indent, x) * step(x, indent + .3 + .5 * hash11(row + 4.)) * step(.3, fract(y)) * step(fract(y), .74);
+      vec3 glass = vec3(.035, .030, .085) * (1. - uDrain * .75);
+      color = mix(glass + text * lit * ink(hash11(row * 5.3 + 1.)) * 1.9, vec3(.012, .010, .022), bezel);
+    }
+    """
+
+priv const LAPTOP_KEYS: str = """
+    if (vFace.y > .5) {
+      vec2 key = fract(vUv * vec2(13., 7.));
+      float board = step(.05, vUv.x) * step(vUv.x, .95) * step(.38, vUv.y) * step(vUv.y, .94);
+      float pad = step(.36, vUv.x) * step(vUv.x, .64) * step(.06, vUv.y) * step(vUv.y, .30);
+      color *= 1. - board * step(.16, min(key.x, key.y)) * .72 - pad * .25;
+    } else if (vFace.z > .5) {
+      float lamp = step(abs(vUv.x - .5), .09) * step(abs(vUv.y - .5), .2);
+      color += lamp * mix(vec3(.5, .45, .9), vec3(1.5, 1.4, 2.) * (.55 + .45 * sin(uTime * 2.2)), step(.99, uDrain));
+    }
+    """
+
+priv fn laptop_look(mut s: Scene, uniforms: [u64], face: str) -> u64 {
+    s.paint(Paint {
+        uniforms: uniforms.to_vec()
+        vertex: """
+        varying vec3 vP;
+        varying vec3 vN;
+        varying vec3 vFace;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vFace = normal;
+          vec4 world = modelMatrix * vec4(position, 1.);
+          vP = world.xyz;
+          vN = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+        """
+        fragment: """
+            uniform float uDrain;
+            uniform float uBolt;
+            varying vec3 vP;
+            varying vec3 vN;
+            varying vec3 vFace;
+            varying vec2 vUv;
+            $TORNADO_INK
+            void main() {
+              vec3 color = shade(vec3(.30, .29, .38), normalize(vN), vP) + uBolt * vec3(.35, .32, .5);
+              vec2 e = min(vUv, 1. - vUv) * vec2(3.8, 2.60);
+              $face
+              gl_FragColor = vec4(fogged(color, vP), 1.);
+            }
+            """
+    })
+}
+
+pub fn Tornado.open(mut s: Scene, group: u64) -> Tornado {
+    let age = s.number("uAge", 0.0)
+    let power = s.number("uPower", 0.0)
+    let descent = s.number("uDescent", 0.0)
+    let drain = s.number("uDrain", 0.0)
+    let bolt = s.number("uBolt", 0.0)
+    let typed = s.number("uTyped", 0.0)
+    let awake = s.number("uAwake", 0.0)
+    let own = [age, power, descent, drain, bolt, typed, awake]
+
+    let doom = Doomsday.open(mut s, group, age, power)
+    let laptop = s.group(group, Node { at: LAPTOP })
+    let base = s.solid(block(3.8, 0.3, 2.6).moved(0.0, 0.15, 0.0))
+    let keys = laptop_look(mut s, own, LAPTOP_KEYS)
+    let _ = s.mesh(laptop, base, keys)
+    let screen = s.solid(block(3.8, 2.6, LID_THICK).moved(0.0, 1.3, LID_THICK / 2.0))
+    let screen_look = laptop_look(mut s, own, LAPTOP_SCREEN)
+    let lid = s.add(laptop, screen, screen_look, Node { at: v3(0.0, 0.3, -1.3) })
+    let machine = s.machine(group, v3(4.6, 3.2, 1.5), own, Node {})
+
+    let flash_shape = s.solid(plane_of(1.0, 1.0, 1, 30))
+    let flash_look = s.paint(Paint { blend: .Add, uniforms: own.to_vec(), vertex: """
+    varying float vAcross;
+    void main() {
+      float v = position.y + .5;
+      vAcross = position.x;
+      vec3 p = mix(${glsl(SCREEN)}, vec3(1.8, 15., -12.), v);
+      float loose = sin(v * 3.14159);
+      p.x += ((noise2(vec2(v * 7., 3.)) - .5) * 4.4 + (noise2(vec2(v * 26., 9.)) - .5) * 1.1) * loose;
+      p.x += position.x * mix(.30, .55, v);
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+    }
+    """, fragment: """
+    uniform float uBolt;
+    varying float vAcross;
+    void main() {
+      float heart = smoothstep(.5, .1, abs(vAcross));
+      gl_FragColor = vec4(mix(vec3(.7, .5, 2.2), vec3(3.), heart), heart * uBolt);
+    }
+    """ })
+    let flash = s.add(group, flash_shape, flash_look, Node { culled: false })
+
+    let _ = s.debris(group, 620, """
+    uniform float uAge;
+    uniform float uPower;
+    ${FUNNEL}
+    void debris(vec4 s, inout vec3 p, inout vec3 size, inout vec2 spin) {
+      float seat = fract(s.w * 11.3);
+      vec3 bar = vec3(.24 + s.w * s.w * 1.1, .13, .07);
+      float tilt = (s.z - .5) * 1.1 + sin(uAge * 2. + s.x * 20.) * .3;
+      if (seat < .64) {
+        float early = step(s.z, .10);
+        float birth = mix(${RIP} + ${fixed(TORNADO_FREEZE, 2)} + s.z * s.z * 1.15, ${RIP} - .65 + s.y * .5, early);
+        float k = (uAge - birth) / (1.15 + s.w * .5);
+        if (k <= 0. || k >= 1.) return;
+        float across = (s.x - .5) * 3.;
+        vec3 home = ${glsl(SCREEN)} + vec3(across * ${fixed(cos(FACING), 3)}, (s.y - .5) * 1.7, across * ${fixed(-sin(FACING), 3)});
+        float v = k * .56;
+        float angle = 1.2 - k * 13. + s.x * 1.8;
+        float r = funnelRadius(v) * (1.05 + s.w * .3) + .35;
+        vec2 center = funnelCenter(v);
+        vec3 swirl = vec3(center.x + cos(angle) * r, 1.6 + v * 11., -12. + center.y + sin(angle) * r);
+        vec3 dock = ${glsl(MACHINE)} + vec3((s.x - .5) * 3.6, (s.y - .5) * 2.4, .8);
+        float leave = smoothstep(0., .26, k);
+        float land = smoothstep(.70, 1., k);
+        p = mix(mix(home, swirl, leave), dock, land * land);
+        size = bar * 1.3 * smoothstep(0., .05, k) * smoothstep(1., .93, k) * uPower;
+        spin = vec2(tilt * leave * (1. - land), mix(${fixed(-FACING, 2)}, angle + 1.5708, leave * (1. - land)));
+        return;
+      }
+      float life = fract(s.y + uAge * (.055 + s.z * .06));
+      float v = pow(life, .85);
+      float angle = -(s.x * 6.283 + uAge * (3.4 - v * 1.7) + v * 7.);
+      float r = funnelRadius(v) * (1.02 + s.w * .5) + .35;
+      vec2 center = funnelCenter(v);
+      p = vec3(center.x + cos(angle) * r, ${DAIS_TOP} + .2 + v * 12.5, -12. + center.y + sin(angle) * r);
+      size = bar * smoothstep(0., .08, life) * smoothstep(1., .85, life) * uPower * smoothstep(${RIP}, ${fixed(TORNADO_RIP + 0.7, 2)}, uAge);
+      spin = vec2(tilt, angle + 1.5708);
+    }
+    """, """
+    $TORNADO_INK
+    void main() {
+      vec3 color = ink(vPick);
+      gl_FragColor = vec4(fogged(color * .85 + shade(color, normalize(vN), vP) * .7, vP), 1.);
+    }
+    """, own)
+
+    let funnel = s.solid(tube_wall(1.0, 1.0, 1.0, 48, 42).moved(0.0, 0.5, 0.0))
+    let scales: [f64; 3] = [1.0, 0.72, 1.32]
+    let orders: [i32; 3] = [2, 1, 4]
+    for layer in 0..3 {
+        let uniforms = own.to_vec()
+        uniforms.push(s.number("uScale", scales[layer]))
+        uniforms.push(s.number("uLayer", layer.to_f64()))
+        let look = s.paint(Paint { blend: .Alpha, uniforms, vertex: """
+        uniform float uDescent;
+        uniform float uScale;
+        varying vec2 vUv;
+        varying float vFacing;
+        ${FUNNEL}
+        void main() {
+          vUv = uv;
+          float v = position.y;
+          vec2 center = funnelCenter(v);
+          float r = funnelRadius(v) * uScale * mix(.55, 1., uDescent);
+          vec3 p = vec3(center.x + position.x * r, ${DAIS_TOP} + v * 13.5 * (1. + v * .7), -12. + center.y + position.z * r);
+          vFacing = abs(dot(normalize(vec3(position.x, 0., position.z)), normalize(cameraPosition - p)));
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+        }
+        """, fragment: """
+        uniform float uDescent;
+        uniform float uPower;
+        uniform float uLayer;
+        uniform float uBolt;
+        varying vec2 vUv;
+        varying float vFacing;
+        void main() {
+          float turns = vUv.x * 6.;
+          float speed = uTime * (2.7 - uLayer * .5);
+          float a = noise2(vec2(mod(turns + speed + vUv.y * 5., 6.), vUv.y * 15. - uTime * 1.4 + uLayer * 7.));
+          float b = noise2(vec2(mod(turns * 2. + speed * 1.7 + vUv.y * 9., 12.), vUv.y * 34. - uTime * 2.));
+          float n = a * .65 + b * .35;
+          vec3 color = mix(vec3(.012, .015, .022), vec3(.095, .125, .135), smoothstep(.34, .68, n)) * mix(1., 1.9, uDay);
+          color = mix(color, vec3(.20, .62, .52), smoothstep(.68, .86, n) * (1. - uLayer * .2));
+          color *= mix(1.45, .7, smoothstep(.0, .75, vFacing));
+          color += uLightColor * .012 * (1. - vUv.y) + uBolt * vec3(.16, .14, .34);
+          float tip = 1. - uDescent;
+          float edge = smoothstep(tip - .02, tip + .05, vUv.y) * smoothstep(1., .62, vUv.y);
+          float alpha = smoothstep(.36 + uLayer * .07, .60, n) * edge * mix(.92, .55, vUv.y);
+          gl_FragColor = vec4(color, alpha * uPower);
+        }
+        """ })
+        let _ = s.add(group, funnel, look, Node { culled: false, order: orders[layer] })
+    }
+    let _ = s.particles(group, 760, """
+    uniform float uDescent;
+    ${FUNNEL}
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float kind = fract(s.w * 9.7);
+      if (kind < .16) {
+        float t = uAge - ${fixed(TORNADO_CLOSE, 2)};
+        float life = t / (.5 + s.z * .6);
+        if (life < 0. || life > 1.) { color = vec4(0.); return; }
+        float a = s.x * 6.283;
+        p = ${glsl(LAPTOP)} + vec3(cos(a) * 2., .15, sin(a) * 1.4) * (1. + (1. - exp(-t * 4.)) * (.5 + s.y));
+        p.y += s.y * t * 1.1;
+        size = .10 * (1. - life * .5);
+        color = vec4(vec3(.75, .70, 1.05), (1. - life) * uPower * .8);
+        return;
+      }
+      float ground = step(.55, s.w);
+      float life = fract(s.y + uAge * (.18 + s.z * .3));
+      float angle = -(s.x * 6.283 + uAge * (4. + s.z * 2.5));
+      float v = life * .95;
+      float r = mix(funnelRadius(v) * (1. + s.z * .45), mix(7.5, .7, life * life), ground);
+      vec2 center = funnelCenter(mix(v, 0., ground));
+      p = vec3(center.x + cos(angle) * r, .4 + mix(v * 13., pow(life, 4.) * 1.6 + s.z * .4, ground), -12. + center.y + sin(angle) * r);
+      size = .07;
+      float shown = mix(step(1. - uDescent, v), uDescent, ground);
+      color = vec4(mix(vec3(.30, .34, .42), vec3(.35, 1., .75), s.z), sin(life * 3.14159) * uPower * .9 * shown);
+    }
+    """, own, .Add)
+    let bolts = s.lightning(group, power, v3(0.38, 0.24, 1.4), v3(2.5, 2.3, 3.4))
+    Tornado { group, age, power, descent, drain, bolt, typed, awake, laptop, lid, machine, flash, bolts, doom }
+}
+
+pub fn Tornado.update(t: Tornado, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    let struck = age >= TORNADO_RIP
+    let clock = if struck { most(TORNADO_RIP, age - TORNADO_FREEZE) } else { age }
+    let after = clock - TORNADO_RIP
+    let pull = clamp01((age - TORNADO_RIP + 0.75) / 0.75)
+    let shut = cubed(clamp01((age - TORNADO_CLOSE + 0.22) / 0.22))
+    let clap = age - TORNADO_CLOSE
+    let thump = if clap > 0.0 { exp(-clap * 7.0) } else { 0.0 }
+    let awake = ramp(age, TORNADO_WAKE, TORNADO_WAKE + 0.35)
+    let strike = if !struck || after > 0.24 { 0.0 } else if after < 0.07 { 1.0 } else if after < 0.12 { 0.15 } else { 0.7 * (1.0 - (after - 0.12) / 0.12) }
+    s.set(t.age, clock)
+    s.set(t.power, power)
+    s.set(t.descent, pull * pull)
+    s.set(t.drain, if struck { 0.12 + ramp(after, 0.0, 0.9) * 0.9 } else { ramp(age, TORNADO_RIP - 0.65, TORNADO_RIP) * 0.12 })
+    s.set(t.bolt, strike * power)
+    s.set(t.awake, awake)
+    s.set(t.typed, most(0.0, age - TORNADO_WAKE) * 2.4)
+    s.nodes[t.flash].visible = strike > 0.0
+
+    let doom = t.doom.update(mut s, age, power)
+    let b = Bolts.at(age)
+    let near = arcs(mut b, age)
+    b.rage(age)
+    if near {
+        for _ in 0..2 {
+            let from = v3((b.random.next() - 0.5) * 9.0, 11.0 + b.random.next() * 9.0, FOCUS.z - 1.0 + b.random.next() * 4.0)
+            let angle = b.random.next() * PI * 2.0
+            b.strike(from, v3(cos(angle) * 6.5, 0.4, FOCUS.z + sin(angle) * 6.5), 0.2, 12, true)
+        }
+    }
+    b.draw(mut s, t.bolts)
+
+    let lift = if struck { most(0.0, sin(least(after / 0.42, 1.0) * PI)) * 0.55 } else { cubed(pull) * 0.18 }
+    let rattle = if struck { exp(-after * 4.0) } else { squared(pull) }
+    s.nodes[t.laptop].size = same(most(0.001, overshoot((age - 0.02) / 0.35) * power))
+    s.nodes[t.laptop].at.y = LAPTOP.y + lift
+    s.nodes[t.laptop].turn = Quat.xyz(-lift * 0.25, FACING, sin(age * 58.0) * 0.022 * rattle)
+    s.nodes[t.lid].at.y = 0.3 + LID_THICK * shut
+    let bounce = sin(least(1.0, most(0.0, clap) / 0.16) * PI) * 0.06
+    s.nodes[t.lid].turn = Quat.xyz(LID_OPEN + sin(age * 41.0) * 0.05 * rattle + (PI / 2.0 - LID_OPEN) * shut - bounce, 0.0, 0.0)
+
+    let arrival = overshoot((clock - TORNADO_ARRIVE + 0.62) / 0.62)
+    s.nodes[t.machine].visible = clock > TORNADO_ARRIVE - 0.62
+    s.nodes[t.machine].size = same(most(0.001, least(1.0, arrival) * power))
+    s.nodes[t.machine].at = v3(MACHINE.x, MACHINE.y + (1.0 - arrival) * 5.0 + sin(age * 1.3) * 0.12, MACHINE.z)
+    s.nodes[t.machine].turn = Quat.xyz(0.06, FACING + (1.0 - arrival) * 1.6 + sin(age * 0.8) * 0.03, sin(age * 1.1) * 0.025)
+
+    out.shock_at = SCREEN
+    out.mood = rgb(0x3aa374).lerp(rgb(0x4a4a86), ramp(age, TORNADO_WAKE, TORNADO_CLOSE + 1.5))
+    out.cast = 1.0 - ramp(age, TORNADO_ARRIVE - 0.3, TORNADO_ARRIVE + 0.4)
+    if !struck {
+        let dread = ramp(age, 0.0, TORNADO_TOUCH)
+        let touch = most(0.0, age - TORNADO_TOUCH)
+        let landed = if age > TORNADO_TOUCH { exp(-touch * 2.6) } else { 0.0 }
+        let hush = ramp(age, TORNADO_RIP - 0.14, TORNADO_RIP - 0.1)
+        out.light_at = v3(FOCUS.x, 3.0, LAPTOP.z + 2.0)
+        out.light = rgb(0x6fe0b0).lerp(rgb(STORM), pull)
+        out.light_power = (1.4 + pull * 5.0) * (1.0 - hush * 0.8)
+        out.dim = dread * 0.34 + hush * 0.4
+        out.push = -1.2 * dread * (1.0 - pull) + squared(pull) * 1.6
+        out.zoom = squared(pull) * 0.06
+        out.lift = 4.4 * dread * (1.0 - squared(pull) * 0.75)
+        out.shake = 0.03 + landed * 0.55 + ramp(age, TORNADO_TOUCH, TORNADO_RIP) * 0.16 + cubed(pull) * 0.4
+        out.roll = sin(age * 1.7) * 0.02 * dread
+        out.wind = 0.2 + dread * 1.4 + pull * 2.6
+        out.pace = 1.0 - hush * 0.8
+        if age > TORNADO_TOUCH {
+            out.quake_radius = 40.0 * (1.0 - exp(-touch * 1.4))
+            out.quake_power = 1.1 * exp(-touch * 1.6)
+        }
+        return
+    }
+    let hit = if after > 0.0 { exp(-after * 3.0) } else { 1.0 }
+    let calm = 1.0 - doom
+    out.light_at = v3(FOCUS.x, 3.4 + awake * 1.4, FOCUS.z + 3.2)
+    out.light = rgb(STORM).lerp(rgb(0xefeaff), hit)
+    out.light_power = 7.0 + hit * 16.0
+    out.flash = strike * 0.3
+    if after <= 0.0 {
+        out.impact = if age < TORNADO_RIP + 0.075 { 1.0 } else { 0.0 }
+        out.push = 1.6
+        out.zoom = 0.06
+        out.lift = 2.0
+        out.pace = 0.0
+        return
+    }
+    out.dim = 0.2 * (1.0 - calm)
+    out.wind = 1.6 + 2.2 * exp(-after * 0.4)
+    out.shake = most(0.17 * (1.0 - ramp(age, TORNADO_ARRIVE, TORNADO_CLOSE) * 0.7), most(1.6 * exp(-after * 2.2), thump * 0.7))
+    out.push = -1.9 * exp(-after * 1.3) - thump * 0.4
+    out.zoom = -0.07 * exp(-after * 2.2)
+    out.lift = 3.2 * exp(-after * 0.8)
+    out.roll = 0.085 * exp(-after * 1.8) * cos(after * 12.0) + sin(age * 1.7) * 0.012
+    out.shock_radius = after * 1.3
+    out.shock_power = 1.7 * exp(-after * 2.0)
+    let ring = if clap > 0.0 { clap } else { after }
+    out.quake_radius = 34.0 * (1.0 - exp(-ring * 1.7))
+    out.quake_power = if clap > 0.0 { 0.8 } else { 1.9 } * exp(-ring * 1.3)
+    out.blast = if after < 1.8 { after * 18.0 } else { -100.0 }
+    out.brace = exp(-after * 2.6)
+    out.pace = 0.45 + 0.55 * ramp(after, 0.2, 0.9)
+}
+
+/// Whether lightning is out near by in this fifteenth of a second: more as the funnel comes down,
+/// then less.
+priv fn arcs(mut b: Bolts, age: f64) -> bool { b.random.next() < if age < TORNADO_RIP { squared(ramp(age, TORNADO_TOUCH, TORNADO_RIP)) * 0.8 } else { exp(-(age - TORNADO_RIP) * 0.6) } }
+
+/// When each burst of the tornado's lightning begins.
+pub fn tornado_bolts() -> Vec<f64> {
+    let begins: Vec<f64> = []
+    let out = false
+    for beat in 0..100 {
+        let age = (beat.to_f64() + 0.5) / 15.0
+        let b = Bolts.at(age)
+        let now = arcs(mut b, age)
+        if now && !out { begins.push(beat.to_f64() / 15.0) }
+        out = now
+    }
+    begins
+}

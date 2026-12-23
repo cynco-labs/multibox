@@ -1,0 +1,307 @@
+/// The three spells cast from the console alone: Ghost Walk, EMP and Alacrity.
+namespace landing
+
+@derive(Copy)
+pub struct GhostWalk { pub group: u64, age: u64, power: u64 }
+
+pub fn GhostWalk.open(mut s: Scene, group: u64) -> GhostWalk {
+    let age = s.number("uAge", 0.0)
+    let power = s.number("uPower", 0.0)
+    let own = [age, power]
+    let veil = s.paint(Paint { blend: .Alpha, uniforms: own.to_vec(), fragment: """
+    uniform float uPower;
+    varying vec3 vP;
+    varying vec2 vUv;
+    void main() {
+      float n = fbm(vec2(vP.x * .28 + uTime * .22, vP.y * .7 - uTime * .12 + vP.z * .6));
+      float edge = smoothstep(0., .2, vUv.x) * smoothstep(1., .8, vUv.x) * smoothstep(1., .1, vUv.y);
+      gl_FragColor = vec4(mix(vec3(.10, .24, .42), vec3(.35, .85, 1.), smoothstep(.55, .8, n)), smoothstep(.42, .8, n) * edge * uPower * .75);
+    }
+    """ })
+    for place in [v2(-1.5, 3.0), v2(-6.0, 4.5), v2(-11.0, 6.0)] {
+        let sheet = s.solid(plane(34.0, place.y))
+        let _ = s.add(group, sheet, veil, Node { at: v3(0.0, place.y * 0.45, place.x) })
+    }
+    let _ = s.particles(group, 420, """
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float life = fract(s.y + uAge * (.12 + s.w * .18));
+      float angle = s.x * 6.283 + life * 2.4;
+      float r = .5 + s.z * .7 + life * 2.6;
+      p = vec3(cos(angle) * r, .6 + s.w * 2.3 + life * 1.6, 2. + sin(angle) * r - life * 6.);
+      size = .05;
+      color = vec4(mix(vec3(.3, 1., 1.3), vec3(.6, .5, 1.4), s.z), sin(life * 3.14159) * uPower);
+    }
+    """, own, .Add)
+    GhostWalk { group, age, power }
+}
+
+pub fn GhostWalk.update(g: GhostWalk, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    s.set(g.age, age)
+    s.set(g.power, power * ramp(age, 0.0, 1.0))
+    out.ghost = ramp(age, 0.0, 0.8) * power
+    out.light_at = v3(0.0, 1.8, 0.4)
+    out.light = rgb(0x3fd0ee)
+    out.light_power = 3.4
+    out.mood = rgb(0x1a4f7a)
+    out.wind = 0.5 + 1.8 * exp(-age * 1.2)
+    out.cast = 0.6 * (1.0 - ramp(age, 0.5, 1.0))
+    out.shock_at = OVERHEAD
+    out.shock_radius = age * 0.8
+    out.shock_power = 1.2 * exp(-age * 1.8)
+    out.push = 0.8 * sin(least(1.0, age / 1.6) * PI)
+    out.dim = 0.35 * ramp(age, 0.0, 0.6) * power
+}
+
+const EMP_CENTRE: V3 = V3 { x: 0.0, y: 5.0, z: -12.0 }
+
+@derive(Copy)
+pub struct Emp { pub group: u64, age: u64, power: u64, spent: u64, orb: u64, bolts: u64, hoops: [u64; 3] }
+
+pub fn Emp.open(mut s: Scene, group: u64) -> Emp {
+    let age = s.number("uAge", 0.0)
+    let power = s.number("uPower", 0.0)
+    let spent = s.number("uSpent", 0.0)
+    let own = [age, power]
+    let orb_shape = s.solid(sphere(1.0, 32, 24))
+    let orb_look = s.paint(Paint { uniforms: own.to_vec(), fragment: """
+    uniform float uAge;
+    varying vec3 vP;
+    varying vec3 vN;
+    void main() {
+      vec3 n = normalize(vN);
+      float f = 1. - max(dot(n, normalize(cameraPosition - vP)), 0.);
+      float swirl = fbm3(n * 2.6 + vec3(0., uTime * 2.6, uTime * 1.3));
+      float cracks = smoothstep(.10, .0, abs(swirl - .5));
+      float fine = smoothstep(.05, .0, abs(fbm3(n * 6. - uTime * 3.) - .5));
+      vec3 color = mix(vec3(.015, .008, .05), vec3(.32, .16, .95), smoothstep(.35, .7, swirl) * .6);
+      color += cracks * vec3(1.5, 1.1, 3.3) + fine * vec3(.5, .35, 1.4) + pow(f, 2.2) * vec3(1.5, 1., 3.4);
+      gl_FragColor = vec4(color, 1.);
+    }
+    """ })
+    let orb = s.add(group, orb_shape, orb_look, Node { at: EMP_CENTRE })
+    let hoop_shape = s.solid(torus(1.0, 0.035, 6, 72))
+    let hoop_look = s.paint(Paint { blend: .Add, uniforms: [power, spent], fragment: """
+    uniform float uPower;
+    uniform float uSpent;
+    varying vec2 vUv;
+    void main() {
+      float run = step(.35, noise2(vec2(vUv.x * 40. - uTime * 22., floor(uTime * 15.))));
+      gl_FragColor = vec4(vec3(.9, .6, 2.8) * (.35 + run * 1.3), uPower * exp(-uSpent * 5.));
+    }
+    """ })
+    let hoops: [u64; 3] = [0, 0, 0]
+    for i in 0..3 { hoops[i] = s.add(group, hoop_shape, hoop_look, Node { at: EMP_CENTRE, culled: false }) }
+
+    let bolts = s.lightning(group, power, v3(0.42, 0.20, 1.5), v3(2.6, 2.3, 3.6))
+    let strike = fixed(EMP_STRIKE, 2)
+    let _ = s.decal(group, 60.0, """
+    uniform float uAge;
+    uniform float uPower;
+    varying vec2 vUv;
+    void main() {
+      vec2 q = (vUv - .5) * 60.;
+      float r = length(q);
+      float t = uAge - $strike;
+      float after = max(t, 0.);
+      float struck = step(0., t);
+      float wave = smoothstep(3., 0., abs(r - after * 30.)) * struck * exp(-after * 1.8);
+      float pull = (1. - struck) * smoothstep(.12, 0., abs(fract(r * .28 + uAge * (1. + uAge * .5)) - .5) - .02) * smoothstep(10., 1., r) * smoothstep(0., 1.4, uAge);
+      float beat = floor(uTime * 13.);
+      vec2 bent = q + (vec2(noise2(q * 1.4 + 3.), noise2(q * 1.4 + 9.)) - .5) * 1.6;
+      float vein = smoothstep(.030, .0, abs(fbm(bent * .30 + 5.) - .47)) + .6 * smoothstep(.022, .0, abs(fbm(bent * .62 + 11.) - .47));
+      float alive = step(.42, noise2(q * .22 + beat * 5.3));
+      float reach = mix(smoothstep(9., 2., r) * smoothstep(.6, 2.2, uAge) * .7, smoothstep(after * 34. + 2., after * 34. - 6., r) * exp(-after * .55), struck);
+      vec3 color = vec3(.75, .5, 2.2) * (wave + pull * .5) + vec3(1.3, 1., 3.) * vein * alive * reach;
+      gl_FragColor = vec4(color, uPower * smoothstep(30., 20., r));
+    }
+    """, own)
+    let _ = s.particles(group, 1100, """
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float t = uAge - $strike;
+      float a = s.x * 6.283, e = (s.y - .35) * 2.4;
+      vec3 dir = normalize(vec3(cos(a), e, sin(a)));
+      float after = max(t, 0.);
+      float gone = step(0., t);
+      float life = fract(s.z + uAge * (.5 + .35 * uAge));
+      float inward = mix(13., .9, life * life);
+      float outward = 1. + (12. + s.w * 30.) * (1. - exp(-after * 1.5));
+      vec3 swirl = dir;
+      swirl.xz = rot(life * 2.6 * (1. - gone)) * swirl.xz;
+      p = ${glsl(EMP_CENTRE)} + swirl * mix(inward, outward, gone);
+      p.y -= after * after * (1. + s.w * 2.) * gone;
+      p.xy += (vec2(hash11(s.x * 91. + floor(uTime * 20.)), hash11(s.y * 77. + floor(uTime * 20.))) - .5) * .5 * gone * exp(-after);
+      p.y = max(p.y, .4);
+      size = .05 + .06 * s.w;
+      float blink = step(.25, hash11(s.w * 53. + floor(uTime * 14.)));
+      float fade = mix(life * smoothstep(0., .9, uAge), exp(-after * (.5 + s.z)) * blink, gone);
+      color = vec4(mix(vec3(.8, .5, 2.3), vec3(1.6, 1.5, 2.8), s.w), fade * uPower);
+    }
+    """, own, .Add)
+    Emp { group, age, power, spent, orb, bolts, hoops }
+}
+
+/// Redraws the lightning fifteen times a second: from the orb while it gathers, down out of the
+/// sky when it goes, and from the ground after that.
+priv fn lightning(mut s: Scene, shape: u64, age: f64, charge: f64) {
+    let b = Bolts.at(age)
+    let after = age - EMP_STRIKE
+    if after < 0.0 {
+        let live = (2.0 + charge * 9.0).to_u64()
+        for i in 0..live {
+            let angle = (i.to_f64() + b.random.next()) / live.to_f64() * PI * 2.0
+            let reach = 3.0 + charge * 7.0 * b.random.next()
+            let high = if b.random.next() < 0.35 { 4.0 + b.random.next() * 6.0 } else { 0.4 }
+            b.strike(EMP_CENTRE, v3(cos(angle) * reach, high, FOCUS.z + sin(angle) * reach), 0.10 + charge * 0.12, 9, charge > 0.4)
+        }
+    } else if after < 0.42 {
+        b.strike(v3(-3.0, 46.0, -20.0), v3(0.0, 0.4, FOCUS.z), 1.5 * (1.0 - after * 1.6), 16, true)
+        b.strike(v3(6.0, 44.0, -24.0), v3(0.0, 0.4, FOCUS.z), 0.6, 14, true)
+        for i in 0..11 {
+            let angle = (i.to_f64() + b.random.next()) / 11.0 * PI * 2.0
+            let reach = 8.0 + b.random.next() * 11.0
+            b.strike(v3(0.0, 0.5, FOCUS.z), v3(cos(angle) * reach, 0.4 + b.random.next() * 3.0, FOCUS.z + sin(angle) * reach), 0.24, 8, false)
+        }
+    } else if after < 4.0 {
+        let left = exp(-after * 0.75)
+        for _ in 0..7 {
+            if b.random.next() > left { continue }
+            let angle = b.random.next() * PI * 2.0
+            let reach = 2.0 + b.random.next() * 11.0
+            let from = v3(cos(angle) * reach, 0.4, FOCUS.z + sin(angle) * reach)
+            let far = 1.5 + b.random.next() * 4.0
+            let turn = b.random.next() * PI * 2.0
+            b.strike(from, v3(from.x + cos(turn) * far, 0.4 + b.random.next() * 1.6, from.z + sin(turn) * far), 0.12, 7, true)
+        }
+    }
+    b.draw(mut s, shape)
+}
+
+pub fn Emp.update(e: Emp, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    let after = age - EMP_STRIKE
+    let struck = after >= 0.0
+    let charge = squared(ramp(age, 0.15, EMP_STRIKE - 0.2))
+    let collapse = 1.0 - ramp(age, EMP_STRIKE - 0.2, EMP_STRIKE)
+    s.set(e.age, age)
+    s.set(e.power, power)
+    s.set(e.spent, most(0.0, after))
+    s.nodes[e.orb].size = same(most(0.001, (0.25 + charge * 1.75 + sin(age * 34.0) * 0.05 * charge) * collapse * power))
+    s.nodes[e.orb].visible = !struck
+    for i in 0..3 {
+        let k = i.to_f64()
+        let spin = age * (2.0 + charge * 9.0) + k * 2.1
+        let wide = if struck { 1.0 + after * (26.0 + k * 9.0) } else { (1.2 + k * 0.55 + charge * 1.7) * ramp(age, 0.2 + k * 0.2, 0.8 + k * 0.2) * mix(0.15, 1.0, collapse) }
+        s.nodes[e.hoops[i]].turn = Quat.xyz(spin * 0.7 + k, spin, k * 1.3)
+        s.nodes[e.hoops[i]].size = same(most(0.001, wide * power))
+        s.nodes[e.hoops[i]].visible = after < 0.8
+    }
+    lightning(mut s, e.bolts, age, charge)
+
+    out.light_at = EMP_CENTRE
+    out.light = rgb(0x8a66ff)
+    out.mood = rgb(0x4427a8)
+    out.rift = 1.0
+    out.shock_at = EMP_CENTRE
+    if !struck {
+        out.light_power = (2.0 + charge * 12.0) * most(0.12, collapse)
+        out.dim = ramp(age, 0.0, 0.7) * 0.5 + charge * 0.25
+        out.shake = charge * 0.16
+        out.push = charge * 1.5 * collapse
+        out.zoom = charge * 0.05
+        out.cast = ramp(age, 0.0, 0.5)
+        out.wind = charge * -1.4
+        return
+    }
+    let pop = exp(-after * 3.2)
+    out.impact = if after < 0.07 { 1.0 } else { 0.0 }
+    out.light = rgb(0xb79dff)
+    out.light_power = 3.0 * exp(-after * 0.5) + pop * 40.0
+    out.flash = pop * 0.4
+    out.shake = pop * 1.1
+    out.push = -1.0 * exp(-after * 2.4)
+    out.cast = 1.0 - ramp(after, 0.0, 0.2)
+    out.thrust = ramp(after, 0.0, 0.08) * (1.0 - ramp(after, 0.8, 1.6))
+    out.brace = exp(-after * 3.0)
+    out.dim = 0.35 * exp(-after * 0.6)
+    out.wind = 1.4 * exp(-after)
+    out.blast = after * 26.0
+    out.shock_radius = after * 1.2
+    out.shock_power = exp(-after * 2.4)
+    out.quake_radius = 32.0 * (1.0 - exp(-after * 1.5))
+    out.quake_power = 1.3 * exp(-after * 1.1)
+    out.glass = age - EMP_CRACK
+}
+
+@derive(Copy)
+pub struct Alacrity { pub group: u64, age: u64, power: u64, bolts: u64 }
+
+pub fn Alacrity.open(mut s: Scene, group: u64) -> Alacrity {
+    let age = s.number("uAge", 0.0)
+    let power = s.number("uPower", 0.0)
+    let ribbon = s.solid(plane_of(1.0, 1.0, 90, 1))
+    for strand in 0..3 {
+        let uniforms = [age, power, s.number("uStrand", strand.to_f64())]
+        let look = s.paint(Paint { blend: .Add, uniforms: uniforms.to_vec(), vertex: """
+        uniform float uStrand;
+        uniform float uPower;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          float a = uv.x * 11. - uTime * 7. + uStrand * 2.094;
+          float r = 1.15 + .5 * sin(uv.x * 3.14159);
+          vec3 p = vec3(cos(a) * r, .4 + uv.x * 3.3 + position.y * .10, 2. + sin(a) * r);
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+        }
+        """, fragment: """
+        uniform float uStrand;
+        uniform float uPower;
+        varying vec2 vUv;
+        void main() {
+          float dash = step(.32, fract(vUv.x * 5. - uTime * 2.4 + uStrand * .33));
+          vec3 color = mix(vec3(1.9, .75, .06), vec3(.62, .34, 1.9), step(1.5, uStrand));
+          gl_FragColor = vec4(color, dash * sin(vUv.x * 3.14159) * uPower);
+        }
+        """ })
+        let _ = s.add(group, ribbon, look, Node { culled: false })
+    }
+    let _ = s.particles(group, 460, """
+    void particle(vec4 s, inout vec3 p, inout float size, inout vec4 color) {
+      float life = fract(s.y + uAge * (.7 + s.w * 1.1));
+      float a = s.x * 6.283;
+      float r = 1.4 + s.z * 5.5;
+      p = vec3(cos(a) * r, .5 + s.w * 4.2, mix(9., -24., life) + sin(a));
+      size = .03 + .03 * s.z;
+      color = vec4(mix(vec3(1.9, .75, .08), vec3(.62, .36, 1.9), step(.62, s.z)), sin(life * 3.14159) * uPower);
+    }
+    """, [age, power], .Add)
+    let bolts = s.lightning(group, power, v3(1.3, 0.42, 0.05), v3(3.0, 2.3, 1.2))
+    Alacrity { group, age, power, bolts }
+}
+
+pub fn Alacrity.update(a: Alacrity, mut s: Scene, age: f64, power: f64, mut out: Output) {
+    s.set(a.age, age)
+    s.set(a.power, power * ramp(age, 0.0, 0.35))
+    out.light_at = v3(0.0, 2.4, 1.2)
+    out.light = rgb(0xffb13b)
+    out.light_power = 5.5 + sin(age * 18.0) * 0.7
+    out.mood = rgb(0x7a4a8a)
+    let surge = exp(-age * 3.0)
+    let b = Bolts.at(age)
+    for i in 0..5 {
+        let angle = (i.to_f64() + b.random.next()) / 5.0 * PI * 2.0
+        let foot = v3(cos(angle) * 1.5, 0.45, CASTER.z + sin(angle) * 1.5)
+        b.strike(foot, v3(-foot.x * 0.5, 2.2 + b.random.next() * 2.4, CASTER.z - sin(angle) * 0.7), 0.05 + surge * 0.08, 7, surge > 0.2)
+    }
+    if age < 0.5 { b.strike(v3(-2.0, 34.0, -8.0), v3(0.0, 1.6, CASTER.z), 0.7 * (1.0 - age * 1.9), 14, true) }
+    b.draw(mut s, a.bolts)
+    out.light_power += surge * 14.0
+    out.wind = 2.0
+    out.cast = 1.0 - ramp(age, 0.7, 1.1)
+    out.flash = 0.22 * exp(-age * 8.0)
+    out.shake = 0.7 * exp(-age * 4.0)
+    out.shock_at = OVERHEAD
+    out.shock_radius = age * 1.5
+    out.shock_power = 0.9 * exp(-age * 3.0)
+    out.quake_radius = 24.0 * (1.0 - exp(-age * 2.0))
+    out.quake_power = 1.1 * exp(-age * 1.6)
+    out.push = 0.7 * exp(-age * 2.0)
+}

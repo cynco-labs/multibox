@@ -1,0 +1,4 @@
+/// Writes the page's HTML out while the site is built. Nothing here is sent to a visitor.
+namespace landing.print
+
+pub fn main() needs { std.os.Libc } fails { std.os.Errno } { std.os.print("${landing.whole_page()}\n")? }

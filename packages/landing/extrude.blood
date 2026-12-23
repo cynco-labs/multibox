@@ -1,0 +1,221 @@
+/// Solids made from drawings: flat shapes given depth and a rounded edge, and lines given
+/// thickness. Both follow three.js's ExtrudeGeometry and TubeGeometry (MIT, copyright three.js
+/// authors).
+namespace landing
+
+const EDGE_STEPS: u64 = 3
+
+/// Drops a point that repeats the one before it, and the first when the last repeats it.
+priv fn drop_repeats(points: [V2]) -> Vec<V2> {
+    let kept: Vec<V2> = [points[0]]
+    for i in 1..points.len() {
+        if !repeats(points[i], kept[kept.len() - 1]) { kept.push(points[i]) }
+    }
+    if kept.len() > 1 && repeats(kept[0], kept[kept.len() - 1]) { let _ = kept.remove(0) ?? V2 {} }
+    kept
+}
+
+priv fn repeats(a: V2, b: V2) -> bool {
+    let size = most(most(a.x.abs(), a.y.abs()), most(b.x.abs(), b.y.abs()))
+    squared(a.x - b.x) + squared(a.y - b.y) <= squared(1e-10 * size)
+}
+
+/// Which way a corner moves so that both its edges move out by one.
+priv fn push_out(at: V2, before: V2, after: V2) -> V2 {
+    let ax = at.x - before.x
+    let ay = at.y - before.y
+    let bx = after.x - at.x
+    let by = after.y - at.y
+    let squared_length = ax * ax + ay * ay
+    let turn = ax * by - ay * bx
+    let epsilon = 2.220446049250313e-16
+    if turn.abs() > epsilon {
+        let a = std.f64.sqrt(squared_length)
+        let b = std.f64.sqrt(bx * bx + by * by)
+        let px = before.x - ay / a
+        let py = before.y + ax / a
+        let qx = after.x - by / b
+        let qy = after.y + bx / b
+        let along = ((qx - px) * by - (qy - py) * bx) / turn
+        let x = px + ax * along - at.x
+        let y = py + ay * along - at.y
+        let size = x * x + y * y
+        if size <= 2.0 { return v2(x, y) }
+        let shrink = std.f64.sqrt(size / 2.0)
+        return v2(x / shrink, y / shrink)
+    }
+    let onward = if ax > epsilon { bx > epsilon } else if ax < -epsilon { bx < -epsilon } else { way_of(ay) == way_of(by) }
+    let shrink = std.f64.sqrt(if onward { squared_length } else { squared_length / 2.0 })
+    if onward { v2(-ay / shrink, ax / shrink) } else { v2(ax / shrink, ay / shrink) }
+}
+
+@derive(Copy)
+pub struct Edge { pub depth: f64, pub thickness: f64, pub size: f64 }
+
+/// Adds one shape, `depth` deep, to `g`. Its normals are flat, so `g` is left without them.
+priv fn extrude_shape(mut g: Geometry, shape: Shape2, edge: Edge) {
+    let rim = shape.rim.clone()
+    if area_of(rim) >= 0.0 { rim.reverse() }
+    let solid = Shape2 { rim: drop_repeats(rim) }
+    for hole in shape.holes {
+        let ring = hole.clone()
+        if area_of(ring) < 0.0 { ring.reverse() }
+        solid.holes.push(drop_repeats(ring))
+    }
+    let corners: Vec<V2> = []
+    let moves: Vec<V2> = []
+    let rings: Vec<(u64, u64)> = []
+    trace(solid.rim, mut corners, mut moves, mut rings)
+    for hole in solid.holes { trace(hole, mut corners, mut moves, mut rings) }
+
+    let layers: Vec<V2> = []
+    for b in 0..EDGE_STEPS {
+        let t = b.to_f64() / EDGE_STEPS.to_f64()
+        layers.push(v2(-edge.thickness * cos(t * PI / 2.0), edge.size * sin(t * PI / 2.0)))
+    }
+    layers.push(v2(0.0, edge.size))
+    layers.push(v2(edge.depth, edge.size))
+    for k in 0..EDGE_STEPS {
+        let t = (EDGE_STEPS - 1 - k).to_f64() / EDGE_STEPS.to_f64()
+        layers.push(v2(edge.depth + edge.thickness * cos(t * PI / 2.0), edge.size * sin(t * PI / 2.0)))
+    }
+    let faces = triangles_of(solid)
+    let top = layers.len() - 1
+    for f in 0..faces.len() / 3 { for k in 0..3 { put(mut g, corners, moves, layers[0], faces[f * 3 + 2 - k].to_u64()) } }
+    for i in faces { put(mut g, corners, moves, layers[top], i.to_u64()) }
+    for (first, count) in rings {
+        for back in 0..count {
+            let i = count - 1 - back
+            let j = first + i
+            let k = first + if i == 0 { count - 1 } else { i - 1 }
+            for s in 0..top {
+                put(mut g, corners, moves, layers[s], j)
+                put(mut g, corners, moves, layers[s], k)
+                put(mut g, corners, moves, layers[s + 1], j)
+                put(mut g, corners, moves, layers[s], k)
+                put(mut g, corners, moves, layers[s + 1], k)
+                put(mut g, corners, moves, layers[s + 1], j)
+            }
+        }
+    }
+}
+
+priv fn trace(ring: [V2], mut corners: Vec<V2>, mut moves: Vec<V2>, mut rings: Vec<(u64, u64)>) {
+    let n = ring.len()
+    rings.push((corners.len(), n))
+    for i in 0..n {
+        corners.push(ring[i])
+        moves.push(push_out(ring[i], ring[(i + n - 1) % n], ring[(i + 1) % n]))
+    }
+}
+
+/// `layer` holds a height and how far out the edge stands there.
+@inline
+priv fn put(mut g: Geometry, corners: [V2], moves: [V2], layer: V2, i: u64) {
+    g.position.push((corners[i].x + moves[i].x * layer.y).to_f32())
+    g.position.push((corners[i].y + moves[i].y * layer.y).to_f32())
+    g.position.push(layer.x.to_f32())
+}
+
+pub fn extrude(shapes: [Shape2], edge: Edge) -> Geometry {
+    let g = Geometry {}
+    for shape in shapes { extrude_shape(mut g, shape, edge) }
+    g.normal = [0.0 for _ in 0..g.position.len()]
+    g.smooth()
+    g
+}
+
+/// A centripetal Catmull-Rom curve through points on the page.
+priv struct Spline { points: Vec<V3>, lengths: Vec<f64> = [] }
+
+const LENGTHS: u64 = 200
+
+priv fn spline_through(points: [V2]) -> Spline {
+    let s = Spline { points: [v3(p.x, p.y, 0.0) for p in points] }
+    let last = s.at(0.0)
+    let sum: f64 = 0.0
+    s.lengths.push(0.0)
+    for i in 1..LENGTHS + 1 {
+        let p = s.at(i.to_f64() / LENGTHS.to_f64())
+        sum += p.sub(last).length()
+        s.lengths.push(sum)
+        last = p
+    }
+    s
+}
+
+priv fn spline_part(a: f64, b: f64, c: f64, d: f64, before: f64, across: f64, after: f64, t: f64) -> f64 {
+    let from = ((b - a) / before - (c - a) / (before + across) + (c - b) / across) * across
+    let to = ((c - b) / across - (d - b) / (across + after) + (d - c) / after) * across
+    b + from * t + (-3.0 * b + 3.0 * c - 2.0 * from - to) * t * t + (2.0 * b - 2.0 * c + from + to) * t * t * t
+}
+
+priv fn Spline.at(s: Spline, t: f64) -> V3 {
+    let n = s.points.len()
+    let p = (n - 1).to_f64() * t
+    let i = std.f64.floor(p).to_u64()
+    let weight = p - i.to_f64()
+    if weight == 0.0 && i == n - 1 {
+        i = n - 2
+        weight = 1.0
+    }
+    let b = s.points[i]
+    let c = s.points[i + 1]
+    let a = if i > 0 { s.points[i - 1] } else { b.sub(c).add(b) }
+    let d = if i + 2 < n { s.points[i + 2] } else { c.sub(b).add(c) }
+    let across = gap(b, c)
+    if across < 0.0001 { across = 1.0 }
+    let before = gap(a, b)
+    if before < 0.0001 { before = across }
+    let after = gap(c, d)
+    if after < 0.0001 { after = across }
+    v3(spline_part(a.x, b.x, c.x, d.x, before, across, after, weight), spline_part(a.y, b.y, c.y, d.y, before, across, after, weight), 0.0)
+}
+
+priv fn gap(a: V3, b: V3) -> f64 {
+    let way = a.sub(b)
+    std.f64.pow(way.dot(way), 0.25)
+}
+
+/// The curve's own measure at a share of its length.
+priv fn Spline.measure(s: Spline, share: f64) -> f64 {
+    let wanted = share * s.lengths[LENGTHS]
+    let i: u64 = 0
+    while i < LENGTHS && s.lengths[i + 1] <= wanted { i += 1 }
+    if i == LENGTHS { return 1.0 }
+    (i.to_f64() + (wanted - s.lengths[i]) / (s.lengths[i + 1] - s.lengths[i])) / LENGTHS.to_f64()
+}
+
+/// A round tube along a line through `points`.
+pub fn tube_along(points: [V2], radius: f64, along: u64, around: u64) -> Geometry {
+    let s = spline_through(points)
+    let g = Geometry {}
+    let last = V3 {}
+    let normal = V3 {}
+    for i in 0..along + 1 {
+        let t = s.measure(i.to_f64() / along.to_f64())
+        let tangent = s.at(least(1.0, t + 0.0001)).sub(s.at(most(0.0, t - 0.0001))).unit()
+        if i == 0 {
+            // The curve is flat, so it always has least depth and starts from that axis.
+            normal = tangent.cross(tangent.cross(v3(0.0, 0.0, 1.0)).unit())
+        } else {
+            let axle = last.cross(tangent)
+            if axle.length() > 2.220446049250313e-16 { normal = normal.turn(Quat.around(axle.unit(), std.f64.acos(std.f64.clamp(last.dot(tangent), -1.0, 1.0)))) }
+        }
+        last = tangent
+        let side = tangent.cross(normal)
+        let centre = s.at(t)
+        for j in 0..around + 1 {
+            let angle = j.to_f64() / around.to_f64() * PI * 2.0
+            let out = normal.scale(-cos(angle)).add(side.scale(sin(angle))).unit()
+            g.add(centre.add(out.scale(radius)), out, 0.0, 0.0)
+        }
+    }
+    for j in 1..along + 1 {
+        for i in 1..around + 1 {
+            let row = around + 1
+            g.quad(row * (j - 1) + i - 1, row * j + i - 1, row * j + i, row * (j - 1) + i)
+        }
+    }
+    g
+}

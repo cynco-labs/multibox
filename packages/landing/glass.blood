@@ -1,0 +1,154 @@
+/// The broken screen: the frame it stopped on, cracked from one point into shards that hold for a
+/// moment, with lightning running between them, and then fall away from the live scene behind.
+namespace landing
+
+const SPOKES: u64 = 17
+const RINGS: [f64; 8] = [0.09, 0.22, 0.42, 0.7, 1.05, 1.55, 2.3, 5.2]
+/// How long the shards hold before they fall.
+const HOLD: f64 = EMP_SHATTER - EMP_CRACK
+pub const GLASS_GONE: f64 = 2.9
+
+@derive(Copy)
+pub struct Glass { shards: u64, look: u64, at: u64, aspect: u64, age: u64 }
+
+priv struct Pane { place: Vec<f32> = [], edge: Vec<f32> = [], seed: Vec<f32> = [] }
+
+priv fn Pane.corner(mut p: Pane, at: V2, edge: f64, centre: V2, a: f64, b: f64) {
+    for x in [at.x, at.y, 0.0] { p.place.push(x.to_f32()) }
+    for x in [edge, 0.0] { p.edge.push(x.to_f32()) }
+    for x in [centre.x, centre.y, a, b] { p.seed.push(x.to_f32()) }
+}
+
+/// One shard, as a fan around its middle. Each middle corner carries its distance to the rim, so
+/// every pixel knows how far it is from the nearest crack.
+priv fn Pane.shard(mut p: Pane, rim: [V2], a: f64, b: f64) {
+    let centre = v2(0.0, 0.0)
+    for c in rim { centre = v2(centre.x + c.x / rim.len().to_f64(), centre.y + c.y / rim.len().to_f64()) }
+    for i in 0..rim.len() {
+        let from = rim[i]
+        let to = rim[(i + 1) % rim.len()]
+        let along = v2(to.x - from.x, to.y - from.y)
+        let reach = ((centre.x - from.x) * along.y - (centre.y - from.y) * along.x).abs() / most(0.0001, hypot(along.x, along.y))
+        p.corner(from, 0.0, centre, a, b)
+        p.corner(to, 0.0, centre, a, b)
+        p.corner(centre, reach, centre, a, b)
+    }
+}
+
+priv fn panes() -> Pane {
+    let random = Rng.from(4242)
+    let knots: Vec<V2> = []
+    for ring in RINGS {
+        for spoke in 0..SPOKES {
+            let angle = (spoke.to_f64() + (random.next() - 0.5) * 0.7) / SPOKES.to_f64() * PI * 2.0
+            let reach = ring * (0.8 + random.next() * 0.4)
+            knots.push(v2(cos(angle) * reach, sin(angle) * reach))
+        }
+    }
+    let p = Pane {}
+    for ring in 0..RINGS.len() {
+        for spoke in 0..SPOKES {
+            let next = (spoke + 1) % SPOKES
+            let a = random.next()
+            let b = random.next()
+            let outer = [knots[ring * SPOKES + spoke], knots[ring * SPOKES + next]]
+            if ring == 0 {
+                p.shard([v2(0.0, 0.0), outer[0], outer[1]], a, b)
+            } else {
+                p.shard([knots[(ring - 1) * SPOKES + spoke], outer[0], outer[1], knots[(ring - 1) * SPOKES + next]], a, b)
+            }
+        }
+    }
+    p
+}
+
+pub fn Glass.open(mut s: Scene, stopped: Target) -> Glass {
+    let at = s.pair("uAt", 0.0, 0.0)
+    let aspect = s.number("uAspect", 1.0)
+    let age = s.number("uGlass", 0.0)
+    let p = panes()
+    let shards = s.shape(Geometry { position: p.place.clone(), uv: p.edge.clone() }, [Extra { slot: SEED, size: 4, data: p.seed.clone() }], 0)
+    let look = s.look(Paint { uniforms: [at, aspect, age], textures: ["tMap"], bound: [stopped.id], depth_test: false, depth_write: .Some(false), vertex: """
+    attribute vec4 seed;
+    uniform vec2 uAt;
+    uniform float uAspect;
+    uniform float uGlass;
+    varying vec2 vShot;
+    varying vec2 vFrom;
+    varying float vEdge;
+    varying float vCracked;
+    varying float vShine;
+    varying float vFall;
+    mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+    void main() {
+      vec2 unit = vec2(1. / uAspect, 1.);
+      float far = length(seed.xy);
+      vec2 away = seed.xy / max(far, .001);
+      float since = uGlass - far * .07;
+      float cracked = step(0., since);
+      since = max(since, 0.);
+      float fall = max(uGlass - ${fixed(HOLD, 2)} - far * .16 - seed.z * .3, 0.);
+      vec3 tilt = vec3(seed.z, seed.w, fract(seed.z * 7.3 + seed.w * 3.1)) - .5;
+      float jolt = exp(-since * 9.) + .5 * exp(-abs(uGlass - ${fixed(HOLD * 0.55, 2)}) * 16.);
+      vec3 turn = tilt * cracked * (.16 + .5 * jolt) + tilt * vec3(11., 9., 6.) * fall;
+      vec3 p = vec3(position.xy - seed.xy, 0.);
+      p.yz = rot(turn.x) * p.yz;
+      p.xz = rot(turn.y) * p.xz;
+      p.xy = rot(turn.z * .35) * p.xy;
+      p.xy += seed.xy + away * cracked * (.006 + .03 * jolt) + away * fall * (.35 + seed.w * .7);
+      p.y += fall * .5 - fall * fall * 3.1;
+      p.z += fall * (.3 + seed.z * 1.3);
+      float near = 1. / max(1. - p.z * .42, .22);
+      gl_Position = vec4((uAt + p.xy * unit) * near, 0., 1.);
+      vShot = (uAt + position.xy * unit) * .5 + .5 + tilt.xy * cracked * .014;
+      vFrom = position.xy;
+      vEdge = uv.x;
+      vCracked = cracked * exp(-since * .2);
+      vShine = (sin(turn.x * 2. + 1.) * cos(turn.y * 2.) - .84) * cracked;
+      vFall = fall;
+    }
+    """, fragment: """
+    uniform sampler2D tMap;
+    uniform float uGlass;
+    varying vec2 vShot;
+    varying vec2 vFrom;
+    varying float vEdge;
+    varying float vCracked;
+    varying float vShine;
+    varying float vFall;
+    float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3. - 2. * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+    void main() {
+      float slip = .004 * vCracked;
+      vec3 color = vec3(texture2D(tMap, vShot + vec2(slip, 0.)).r, texture2D(tMap, vShot).g, texture2D(tMap, vShot - vec2(slip, 0.)).b);
+      color = mix(color, vec3(dot(color, vec3(.3, .5, .2))) * vec3(.80, .74, 1.12), .55 * vCracked);
+      color += vec3(.55, .5, .8) * clamp(vShine, -.35, .6) * (.5 + vFall);
+      float r = length(vFrom);
+      float beat = floor(uGlass * 15.);
+      float run = noise(vec2(r * 5. - uGlass * 16., atan(vFrom.y, vFrom.x) * 4. + uGlass * 2.));
+      float live = smoothstep(.52, .86, run) * (1. - smoothstep(.0, .5, vFall)) + exp(-abs(r - uGlass * 9.) * 3.);
+      float wobble = (noise(vFrom * 46. + beat * 3.) - .5) * .022;
+      float line = smoothstep(.009, .002, vEdge);
+      float arc = smoothstep(.016, .0, abs(vEdge - .012 + wobble));
+      float halo = smoothstep(.10, 0., vEdge);
+      color = mix(color, vec3(.02, .015, .05), line * vCracked * .7);
+      color += line * vec3(.62, .58, .95) * vCracked * .55;
+      color += (arc * vec3(1.05, .95, 1.5) + halo * halo * vec3(.36, .18, 1.05)) * live * vCracked;
+      gl_FragColor = vec4(color, 1.);
+    }
+    """ })
+    Glass { shards, look, at, aspect, age }
+}
+
+/// Draws the shards over whatever is bound. `at` is where the screen was struck, from 0 to 1.
+pub fn Glass.draw(g: Glass, mut s: Scene, age: f64, at: V2, aspect: f64) {
+    s.set2(g.at, std.f64.clamp(at.x, 0.1, 0.9) * 2.0 - 1.0, std.f64.clamp(at.y, 0.15, 0.85) * 2.0 - 1.0)
+    s.set(g.aspect, aspect)
+    s.set(g.age, age)
+    s.wear(g.look, NOTHING, false)
+    s.stamp(g.shards)
+}

@@ -1,0 +1,230 @@
+/// The shader code and the few kinds of mesh every scene is made from.
+namespace landing
+
+pub const FOCUS: V3 = V3 { x: 0.0, y: 0.0, z: -12.0 }
+pub const CASTER: V3 = V3 { x: 0.0, y: 0.55, z: 2.0 }
+pub const OVERHEAD: V3 = V3 { x: 0.0, y: 3.25, z: 2.0 }
+pub const DAIS_TOP: f64 = 0.34
+
+priv const COMMON: str = """
+uniform sampler2D tShadow;
+
+
+float hash11(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
+float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float hash31(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float noise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+float noise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(
+    mix(mix(hash31(i), hash31(i + vec3(1, 0, 0)), f.x), mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z);
+}
+float fbm(vec2 p) {
+  float v = 0., a = .5;
+  for (int i = 0; i < 4; i++) { v += a * noise2(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; }
+  return v;
+}
+float fbm3(vec3 p) { return noise3(p) * .55 + noise3(p * 2.1 + 7.) * .3 + noise3(p * 4.3 + 3.) * .15; }
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+float sunlit(vec3 p) {
+  vec3 s = (uShadowMatrix * vec4(p, 1.)).xyz;
+  vec2 inside = smoothstep(vec2(.5), vec2(.45), abs(s.xy - .5));
+  return 1. - step(texture2D(tShadow, s.xy).x, s.z - .0014) * inside.x * inside.y;
+}
+float ripple(vec2 p) {
+  return smoothstep(.55, 0., abs(length(p - uRipple.xy) - uRipple.z)) * min(uRipple.w * 5., 5.);
+}
+vec3 shade(vec3 albedo, vec3 n, vec3 p) {
+  float sun = sunlit(p + n * .08);
+  float key = floor(max(dot(n, uKeyDir), 0.) * 5. + .5) / 5. * sun;
+  float grounded = mix(1., mix(.50, 1., sun), smoothstep(.3, .8, n.y));
+  vec3 ambient = mix(vec3(.045, .032, .095), vec3(.085, .080, .21), n.y * .5 + .5);
+  vec3 toLight = uLightPos - p;
+  float lambert = max(dot(n, normalize(toLight)) * .72 + .28, 0.);
+  float spell = lambert / (1. + dot(toLight, toLight) * .022);
+  spell = floor(spell * 10. + .5) / 10.;
+  vec3 night = ambient * .85 + key * vec3(.40, .45, .86);
+  float cloud = smoothstep(.42, .60, noise2(p.xz * .05 + vec2(uTime * .05, uTime * .018)));
+  float open = mix(1., .42, cloud) * (1. - uStorm * .38);
+  vec3 day = mix(vec3(.20, .23, .37), vec3(.33, .41, .62), n.y * .5 + .5) * (1. - uStorm * .1) + key * open * vec3(1.95, 1.56, 1.02);
+  return albedo * grounded * (mix(night, day, uDay) + uLightColor * spell * mix(1., .6, uDay));
+}
+vec3 fogged(vec3 color, vec3 p) {
+  float d = length(p - cameraPosition);
+  float low = exp(-max(p.y, 0.) * .22);
+  float f = (1. - exp(-pow(d * .0175, 1.8))) * mix(.72, 1., low);
+  vec3 haze = mix(vec3(.64, .72, .92), uMood * 1.3, .10 + uStorm * .22) * (1. - uStorm * .24);
+  return mix(color, mix(mix(vec3(.022, .017, .062), uMood * .5, .42), haze, uDay), clamp(f * mix(1., .8, uDay), 0., 1.));
+}
+"""
+
+pub const WORLD_VERTEX: str = """
+varying vec3 vP;
+varying vec3 vN;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec4 world = modelMatrix * vec4(position, 1.);
+  vP = world.xyz;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * world;
+}
+"""
+
+/// Turns an additive colour into light plus the cover it needs to stay visible by day.
+priv const GLOW: str = """
+#undef main
+void main() {
+  paint();
+  vec3 glow = gl_FragColor.rgb * max(gl_FragColor.a, 0.);
+  float cover = clamp(max(glow.r, max(glow.g, glow.b)), 0., 1.) * uDay * .9;
+  gl_FragColor = vec4(glow * mix(1., .82, uDay), cover);
+}
+"""
+
+pub const FACE_NORMAL: str = """
+vec3 faceNormal(vec3 p) {
+  vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+  return dot(n, cameraPosition - p) < 0. ? -n : n;
+}
+"""
+
+pub const FIRE: str = """
+vec3 fire(float heat) {
+  vec3 color = mix(vec3(.22, .012, .012), vec3(1.35, .15, .015), smoothstep(.15, .5, heat));
+  color = mix(color, vec3(2.5, .68, .06), smoothstep(.45, .75, heat));
+  return mix(color, vec3(3.1, 1.75, .62), smoothstep(.78, 1., heat));
+}
+"""
+
+/// A look for the lit world: `paint` with the shared shader code around it.
+pub fn Scene.paint(mut s: Scene, move paint: Paint) -> u64 {
+    let glows = paint.blend == .Add
+    let vertex = if paint.vertex.len() == 0 { WORLD_VERTEX } else { paint.vertex.clone() }
+    paint.vertex = "$COMMON$vertex"
+    let fragment = paint.fragment.clone()
+    paint.fragment = if glows { "$COMMON\n#define main paint\n$fragment\n$GLOW" } else { "$COMMON$fragment" }
+    s.look(paint)
+}
+
+pub fn Scene.particles(mut s: Scene, parent: u64, count: u64, source: str, uniforms: [u64], blend: Blend) -> u64 {
+    let random = Rng.from(count.to_i64())
+    let seeds: Vec<f32> = []
+    for _ in 0..count * 4 { seeds.push(random.next().to_f32()) }
+    let shape = s.shape(Geometry {}, [Extra { slot: SEED, size: 4, data: move seeds }], 0)
+    let look = s.paint(Paint {
+        blend
+        uniforms: uniforms.to_vec()
+        vertex: """
+        attribute vec4 seed;
+        varying vec4 vColor;
+        uniform float uAge;
+        uniform float uPower;
+        ${source}
+        void main() {
+          vec3 p = vec3(0.);
+          float size = .06;
+          vec4 color = vec4(1.);
+          particle(seed, p, size, color);
+          vColor = color;
+          vec4 view = viewMatrix * vec4(p, 1.);
+          gl_Position = projectionMatrix * view;
+          gl_PointSize = color.a <= .01 ? 0. : clamp(size * uPixels / max(-view.z, .1), 1., 7.);
+          if (color.a <= .01) gl_Position = vec4(2., 2., 2., 1.);
+        }
+        """
+        fragment: """
+        varying vec4 vColor;
+        void main() { gl_FragColor = vColor; }
+        """
+    })
+    s.add(parent, shape, look, Node { culled: false })
+}
+
+pub fn Scene.debris(mut s: Scene, parent: u64, count: u64, motion: str, fragment: str, uniforms: [u64]) -> u64 {
+    let random = Rng.from(count.to_i64())
+    let seeds: Vec<f32> = []
+    for _ in 0..count * 4 { seeds.push(random.next().to_f32()) }
+    let shape = s.shape(block(1.0, 1.0, 1.0), [Extra { slot: SEED, size: 4, each: true, data: move seeds }], count)
+    let look = s.paint(Paint {
+        uniforms: uniforms.to_vec()
+        vertex: """
+        attribute vec4 seed;
+        varying vec3 vP;
+        varying vec3 vN;
+        varying float vPick;
+        ${motion}
+        void main() {
+          vec3 p = vec3(0.);
+          vec3 size = vec3(0.);
+          vec2 spin = vec2(0.);
+          debris(seed, p, size, spin);
+          vec3 local = position * size * smoothstep(1.5, 6., distance(p, cameraPosition));
+          vec3 n = normal;
+          local.xy = rot(spin.x) * local.xy; n.xy = rot(spin.x) * n.xy;
+          local.xz = rot(spin.y) * local.xz; n.xz = rot(spin.y) * n.xz;
+          vN = n;
+          vP = p + local;
+          vPick = fract(seed.w * 7.31);
+          gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
+        }
+        """
+        fragment: """
+        varying vec3 vP;
+        varying vec3 vN;
+        varying float vPick;
+        ${fragment}
+        """
+    })
+    s.add(parent, shape, look, Node { culled: false })
+}
+
+pub fn Scene.decal(mut s: Scene, parent: u64, size: f64, move fragment: str, uniforms: [u64]) -> u64 {
+    let shape = s.solid(floor_plane(size, size, 1, 1))
+    let look = s.paint(Paint { fragment, uniforms: uniforms.to_vec(), blend: .Add })
+    s.add(parent, shape, look, Node { at: v3(FOCUS.x, DAIS_TOP + 0.05, FOCUS.z) })
+}
+
+/// What a spell asks of the light, the camera and the screen on one frame.
+@derive(Copy)
+pub struct Output {
+    pub light_at: V3 = V3 { x: 0.0, y: 5.0, z: -12.0 }
+    pub light: V3 = V3 {}
+    pub light_power: f64 = 1.4
+    pub mood: V3 = V3 {}
+    pub frost: f64 = 0.0
+    pub rift: f64 = 0.0
+    pub wind: f64 = 0.15
+    pub blast: f64 = -100.0
+    pub ghost: f64 = 0.0
+    pub cast: f64 = 0.0
+    pub shake: f64 = 0.0
+    pub flash: f64 = 0.0
+    pub shock_at: V3 = V3 {}
+    pub shock_radius: f64 = 0.0
+    pub shock_power: f64 = 0.0
+    pub quake_radius: f64 = 0.0
+    pub quake_power: f64 = 0.0
+    pub thrust: f64 = 0.0
+    pub brace: f64 = 0.0
+    pub impact: f64 = 0.0
+    pub dim: f64 = 0.0
+    pub push: f64 = 0.0
+    pub zoom: f64 = 0.0
+    pub roll: f64 = 0.0
+    pub pace: f64 = 1.0
+    /// How far the camera looks up, in metres at the arena.
+    pub lift: f64 = 0.0
+    /// Seconds since the screen broke. It is whole below zero.
+    pub glass: f64 = -1.0
+}
+
+/// The world at rest. A shock stays where it last struck.
+pub fn Output.rest(before: Output) -> Output { Output { light: rgb(0x7a63e8), mood: rgb(0x4b3aa6), shock_at: before.shock_at } }

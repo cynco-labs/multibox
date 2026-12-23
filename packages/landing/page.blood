@@ -1,0 +1,373 @@
+/// What the visitor has done, and what the page shows for it. Every call from the page changes the
+/// state first; `Page.show` then compares what should be on screen with what is, and writes down
+/// the difference.
+namespace landing
+
+@derive(Copy, Eq)
+priv struct Shown {
+    section: SceneId = .Hero
+    /// The scene is drawn and running.
+    ready: bool = false
+    /// The scene has started, or never will.
+    settled: bool = false
+    playing: Option<SpellId> = .None
+    rack: Option<Reagent> = .None
+    slots: [Option<Choice>; 3] = [.None, .None, .None]
+    next: SpellId = .DeafeningBlast
+    casts: u64 = 0
+    /// How long the last cast lasts, until something else is picked.
+    lasts: f64 = 0.0
+    sound: bool = false
+    day: bool = false
+    demo: bool = false
+}
+
+/// What the page does by itself until someone touches it.
+priv const DEMO: [(Option<Reagent>, u64); 4] = [(.Some(.Sandbox), 3400), (.Some(.Model), 3400), (.Some(.Tools), 3400), (.None, 8500)]
+priv const DEMO_DELAY: u64 = 1400
+
+pub struct Page {
+    /// The scene, once it is built. There is never more than one: `for t in mut` changes it in place,
+    /// where taking it out of an `Option` would change a copy.
+    pub stage: Vec<Stage> = []
+    pub edits: Edits = Edits {}
+    reduced: bool
+    now: Shown = Shown {}
+    shown: Shown = Shown {}
+    chosen: Vec<Choice> = []
+    last: LastPicked = LastPicked {}
+    /// Something was picked since the page reached this section.
+    picked: bool = false
+    touched: bool = false
+    demo_step: u64 = 0
+    announced: str = ""
+    said: str = ""
+}
+
+pub fn Page.open(reduced: bool, day: bool) -> Page {
+    let p = Page { reduced }
+    p.now.day = day
+    p.show()
+    p
+}
+
+/// What the console holds: the visitor's picks, or the section's own spell until they pick.
+priv fn Page.loadout(p: Page) -> Vec<Choice> {
+    if p.now.section is .Cast(id) { if !p.picked { return equip(id.info().recipe, p.chosen, p.last) } }
+    p.chosen.clone()
+}
+
+pub fn Page.start_stage(mut p: Page, small: bool, width: f64, height: f64, ratio: f64) {
+    let t = Stage.open(small, p.reduced, p.now.day)
+    t.resize(width, height, ratio)
+    p.stage.push(move t)
+}
+
+pub fn Page.scroll(mut p: Page, section: SceneId, progress: f64) {
+    if section != p.now.section {
+        p.now.section = section
+        p.picked = false
+        p.now.lasts = 0.0
+    }
+    for t in mut p.stage { t.set_scene(section, progress) }
+    p.show()
+}
+
+/// The scene is ready to be seen.
+pub fn Page.begin(mut p: Page) {
+    p.now.ready = true
+    p.now.settled = true
+    p.show()
+}
+
+/// The scene couldn't start, or was lost.
+pub fn Page.fail(mut p: Page) {
+    p.now.ready = false
+    p.now.settled = true
+    p.show()
+}
+
+priv fn Page.hold(mut p: Page, picks: Vec<Choice>) {
+    p.chosen = picks.clone()
+    p.picked = true
+}
+
+priv fn Page.add(mut p: Page, reagent: Reagent) -> Choice {
+    let picks = p.loadout()
+    if picks.len() == 3 { let _ = picks.remove(0) ?? picks[0] }
+    let choice = next_choice(reagent, picks, p.last.of(reagent))
+    picks.push(choice)
+    p.hold(picks)
+    p.last.note(choice)
+    p.edits.press(reagent.key())
+    p.now.lasts = 0.0
+    for t in mut p.stage { t.browse(picks) }
+    choice
+}
+
+priv fn Page.invoke(mut p: Page, id: SpellId, picks: Vec<Choice>) {
+    p.hold(picks)
+    p.edits.press("R")
+    p.now.casts += 1
+    p.now.lasts = 0.0
+    for t in mut p.stage {
+        t.equip(picks)
+        t.cast(id)
+        p.now.lasts = id.duration()
+    }
+}
+
+pub fn Page.pick(mut p: Page, reagent: Reagent) {
+    p.touched = true
+    let choice = p.add(reagent)
+    p.announced = "${item_name(choice)}, ${reagent.slug()}"
+    p.show()
+}
+
+priv fn Page.cast(mut p: Page, id: SpellId, picks: Vec<Choice>) {
+    p.touched = true
+    p.invoke(id, picks)
+    let info = id.info()
+    p.announced = "${info.name}, with ${item_name(picks[0])}, ${item_name(picks[1])} and ${item_name(picks[2])}. ${info.meaning}"
+    p.show()
+}
+
+/// Casts whatever the console holds.
+pub fn Page.cast_held(mut p: Page) {
+    let full = complete(p.loadout(), p.last)
+    p.cast(spell_for(recipe_of(full)), full)
+}
+
+pub fn Page.cast_listed(mut p: Page, id: SpellId) {
+    let picks = equip(id.info().recipe, p.loadout(), p.last)
+    p.cast(id, picks)
+}
+
+/// The next step of the demo. It holds still while nobody can see it.
+pub fn Page.wake(mut p: Page, hidden: bool) {
+    if !p.shown.demo { return }
+    let (reagent, hold) = DEMO[p.demo_step % DEMO.len()]
+    if !hidden {
+        if reagent is .Some(r) {
+            let _ = p.add(r)
+        } else {
+            let full = complete(p.loadout(), p.last)
+            p.invoke(spell_for(recipe_of(full)), full)
+        }
+        p.demo_step += 1
+    }
+    p.edits.wait(hold)
+    p.show()
+}
+
+/// Sound that comes on takes the spell on show from its start, so that the two match.
+pub fn Page.toggle_sound(mut p: Page) {
+    p.now.sound = !p.now.sound
+    if p.now.sound { for t in mut p.stage { t.replay() } }
+    p.show()
+}
+
+pub fn Page.land(mut p: Page) {
+    for t in mut p.stage { t.land() }
+    if p.now.sound { p.edits.thump() }
+}
+
+pub fn Page.turn(mut p: Page, day: bool) {
+    p.now.day = day
+    for t in mut p.stage { t.turn(day) }
+    p.show()
+}
+
+pub fn Page.tick(mut p: Page, now: f64) {
+    for t in mut p.stage { t.tick(now) }
+    p.show()
+}
+
+/// Whether a chapter shows its words, and whether what it describes is playing.
+priv fn cue(v: Shown, id: SpellId) -> (bool, bool) {
+    let here = v.section == .Cast(id)
+    let playing = here && v.settled
+    (if id == .DeafeningBlast { playing } else { here }, playing)
+}
+
+priv fn eclipsed(v: Shown) -> bool { v.ready && v.section == .Cast(.SunStrike) && v.playing == .Some(.SunStrike) }
+
+pub fn Page.show(mut p: Page) {
+    p.hear()
+    let held = p.loadout()
+    for i in 0..3 { if i < held.len() { p.now.slots[i] = .Some(held[i]) } else { p.now.slots[i] = .None } }
+    p.now.next = spell_for(recipe_of(complete(held, p.last)))
+    p.now.demo = p.now.ready && p.now.section == .Hero && !p.touched && !p.reduced
+    if p.now.ready && (!p.shown.ready || p.now.slots != p.shown.slots) {
+        for t in mut p.stage { t.equip(held) }
+        p.hear()
+    }
+    if p.announced != p.said {
+        p.said = p.announced.clone()
+        p.edits.fill("[role=\"status\"]", p.said)
+    }
+    if p.now == p.shown { return }
+    let was = p.shown
+    let now = p.now
+    p.shown = now
+    p.edits.show(was, now)
+}
+
+/// Takes in what the scene did by itself.
+priv fn Page.hear(mut p: Page) {
+    for t in mut p.stage {
+        for event in t.events {
+            match event {
+                .Spell(id) => p.now.playing = id
+                .Rack(kind) => p.now.rack = kind
+                .Strike(id) => p.edits.jolt(id)
+                .Round => if p.now.sound { p.edits.forge(0.0) }
+            }
+        }
+        t.events.clear()
+    }
+}
+
+priv fn Edits.show(mut e: Edits, was: Shown, now: Shown) {
+    if was.section != now.section { e.set("#top", "data-at", now.section.slug()) }
+    if was.ready != now.ready { e.mark("#top", "data-ready", now.ready) }
+    for section in SECTIONS {
+        if section is .Cast(id) {
+            let (was_live, was_cued) = cue(was, id)
+            let (live, cued) = cue(now, id)
+            let where = "section[data-scene=\"${section.slug()}\"]"
+            if live != was_live { e.mark(where, "data-live", live) }
+            if cued != was_cued { e.mark(where, "data-cued", cued) }
+        }
+    }
+    if was.day != now.day {
+        e.set(".lp-sky", "aria-label", sky_label(now.day))
+        e.fill(".lp-sky", sky_icon(now.day))
+    }
+    if eclipsed(was) != eclipsed(now) { e.mark(".lp-wordmark-text", "data-eclipsed", eclipsed(now)) }
+    if was.casts != now.casts { e.renew(".lp-wordmark-text") }
+    if was.playing != now.playing {
+        if was.playing is .Some(id) { e.drop("[data-spell=\"${id.info().slug}\"]", "data-casting") }
+        if now.playing is .Some(id) { e.set("[data-spell=\"${id.info().slug}\"]", "data-casting", "true") }
+    }
+    e.show_console(was, now)
+    if was.sound != now.sound {
+        e.set(".lp-sound", "aria-pressed", if now.sound { "true" } else { "false" })
+        e.fill(".lp-sound", sound_icon(now.sound))
+    }
+    if now.sound && (!was.sound || was.playing != now.playing || was.casts != now.casts) { if now.playing is .Some(id) { e.play(id) } }
+    if was.demo != now.demo { e.wait(if now.demo { DEMO_DELAY } else { 0 }) }
+}
+
+const SLOTS: str = ".lp-console-slots"
+
+priv fn Edits.show_console(mut e: Edits, was: Shown, now: Shown) {
+    if (was.lasts > 0.0) != (now.lasts > 0.0) { e.mark(SLOTS, "data-cast", now.lasts > 0.0) }
+    if was.casts != now.casts {
+        let html = ""
+        for i in 0..3 { html.push(slot(now.slots[i], i)) }
+        e.fill(SLOTS, html)
+    } else if was.slots != now.slots {
+        e.show_slots(was.slots, now.slots)
+    }
+    if was.next != now.next {
+        let name = now.next.info().name
+        e.set(".lp-key-invoke", "aria-label", "Invoke $name")
+        e.fill(".lp-key-invoke > span", name)
+    }
+    if was.rack != now.rack { for r in KEYS { e.mark(".lp-key-${r.slug()}", "data-shown", now.rack == .Some(r)) } }
+    if was.casts != now.casts || was.lasts != now.lasts {
+        e.cut(".lp-key-sweep")
+        if now.lasts > 0.0 { e.place(".lp-key-invoke", 2, sweep(now.lasts)) }
+    }
+}
+
+/// Keeps the slots whose items stay, in order, so that only what was picked drops in.
+priv fn Edits.show_slots(mut e: Edits, was: [Option<Choice>; 3], now: [Option<Choice>; 3]) {
+    let from: [u64; 3] = [NOTHING, NOTHING, NOTHING]
+    let kept: [bool; 3] = [false, false, false]
+    let least_from: u64 = 0
+    for i in 0..3 {
+        for j in least_from..3 {
+            let same = if now[i] is .None { was[j] is .None && i == j } else { was[j] == now[i] }
+            if from[i] == NOTHING && same {
+                from[i] = j
+                kept[j] = true
+            }
+        }
+        if from[i] != NOTHING { least_from = from[i] + 1 }
+    }
+    for back in 0..3 { if !kept[2 - back] { e.cut("$SLOTS > :nth-child(${3 - back})") } }
+    for i in 0..3 {
+        if from[i] == NOTHING {
+            e.place(SLOTS, i, slot(now[i], i))
+        } else if from[i] != i {
+            if now[i] is .Some(c) {
+                let marks = marks_of(c.reagent)
+                e.set("$SLOTS > :nth-child(${i + 1})", "style", "--i:$i;--tile:${hex(marks[c.index].tile)};--ink:${hex(marks[c.index].ink)}")
+            }
+        }
+    }
+}
+
+priv fn open_page() -> Page {
+    let p = Page.open(false, false)
+    p.edits.text = ""
+    p
+}
+
+test "a pick fills the next slot and says so" {
+    let p = open_page()
+    p.pick(.Sandbox)
+    assert(p.edits.text.contains("BoxCompute, sandbox"))
+    assert(p.now.slots[0] == .Some(Choice { reagent: .Sandbox, index: 0 }))
+    p.pick(.Model)
+    p.pick(.Tools)
+    p.edits.text = ""
+    p.pick(.Tools)
+    assert(p.edits.text.contains("cut\t.lp-console-slots > :nth-child(1)"))
+    assert(p.edits.text.contains("place\t.lp-console-slots\t2"))
+    assert(p.now.slots[2] == .Some(Choice { reagent: .Tools, index: 1 }))
+}
+
+test "a chapter shows its own spell until the visitor picks" {
+    let p = open_page()
+    p.scroll(.Cast(.ColdSnap), 0.1)
+    assert(p.now.next == .ColdSnap)
+    assert(p.edits.text.contains("set\tsection[data-scene=\"cold-snap\"]\tdata-live"))
+    assert(!p.edits.text.contains("data-cued"))
+    p.fail()
+    assert(p.edits.text.contains("set\tsection[data-scene=\"cold-snap\"]\tdata-cued"))
+    p.pick(.Model)
+    p.scroll(.Cast(.Meteor), 0.1)
+    assert(p.now.next == .Meteor)
+}
+
+test "the demo runs in the hero until the page is touched" {
+    let p = open_page()
+    p.begin()
+    assert(p.edits.text.contains("wait\t\t\t1400\n"))
+    p.wake(false)
+    assert(p.now.slots[0] is .Some(_))
+    p.wake(true)
+    assert(p.demo_step == 1)
+    p.edits.text = ""
+    p.pick(.Tools)
+    assert(p.edits.text.contains("wait\t\t\t0\n"))
+}
+
+test "the demo doesn't run for visitors who asked for less motion" {
+    let p = Page.open(true, false)
+    p.begin()
+    assert(!p.edits.text.contains("wait"))
+}
+
+test "a sound plays when it is switched on and for each cast after" {
+    let p = open_page()
+    p.now.playing = .Some(.Emp)
+    p.toggle_sound()
+    assert(p.edits.text.contains("noise"))
+    p.edits.text = ""
+    p.cast_listed(.Emp)
+    assert(p.edits.text.contains("hush"))
+}

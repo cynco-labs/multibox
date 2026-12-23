@@ -1,0 +1,133 @@
+/// What the page's script calls. A `Page` lives in a box, and each call leaves drawing commands
+/// and edits behind for `kael_drawn` and `kael_edited` to hand over.
+namespace landing
+
+@export("kael_open")
+pub fn open(reduced: u32, day: u32) -> u64 { std.hot.box_new<Page>(Page.open(reduced == 1, day == 1)) }
+
+/// Builds the scene, as it is before anything is on the console.
+@export("kael_stage")
+pub fn stage(page: u64, small: u32, width: f64, height: f64, ratio: f64) {
+    std.hot.with_box_mut<Page, ()>(page) { p => p.start_stage(small == 1, width, height, ratio) }
+}
+
+@export("kael_resize")
+pub fn resize(page: u64, width: f64, height: f64, ratio: f64) { std.hot.with_box_mut<Page, ()>(page) { p => for t in mut p.stage { t.resize(width, height, ratio) } } }
+
+/// The section under the reader's eye, counted from the top, and how far through it they are.
+@export("kael_scroll")
+pub fn scroll(page: u64, section: u32, progress: f64) { std.hot.with_box_mut<Page, ()>(page) { p => p.scroll(SECTIONS[section.to_u64()], progress) } }
+
+/// Builds one rack of relics. Returns 0 once there are none left to build.
+@export("kael_build")
+pub fn build(page: u64) -> u32 { std.hot.with_box_mut<Page, u32>(page) { p =>
+        let more: u32 = 0
+        for t in mut p.stage { if t.build() { more = 1 } }
+        more
+    }
+}
+
+/// Prepares the next thing a visitor may see: 0 waits for its programs, 1 for two frames, 2 is done.
+@export("kael_warm")
+pub fn warm(page: u64) -> u32 {
+    std.hot.with_box_mut<Page, u32>(page) { p =>
+        let next: u32 = 2
+        for t in mut p.stage { next = match t.warm() { .Programs => 0, .Frames => 1, .Ready => 2 } }
+        next
+    }
+}
+
+@export("kael_begin")
+pub fn begin(page: u64) { std.hot.with_box_mut<Page, ()>(page) { p => p.begin() } }
+
+@export("kael_fail")
+pub fn fail(page: u64) { std.hot.with_box_mut<Page, ()>(page) { p => p.fail() } }
+
+/// Returns 1 when the scene wants a frame drawn, and 0 when one picture is enough.
+@export("kael_start")
+pub fn start(page: u64, now: f64) -> u32 {
+    std.hot.with_box_mut<Page, u32>(page) { p =>
+        let running: u32 = 0
+        for t in mut p.stage {
+            t.start(now)
+            if t.is_running() { running = 1 }
+        }
+        running
+    }
+}
+
+@export("kael_stop")
+pub fn stop(page: u64) { std.hot.with_box_mut<Page, ()>(page) { p => for t in mut p.stage { t.stop() } } }
+
+@export("kael_tick")
+pub fn tick(page: u64, now: f64) { std.hot.with_box_mut<Page, ()>(page) { p => p.tick(now) } }
+
+@export("kael_point")
+pub fn point(page: u64, x: f64, y: f64, hovering: u32) { std.hot.with_box_mut<Page, ()>(page) { p => for t in mut p.stage { t.point(x, y, hovering == 1) } } }
+
+@export("kael_leave")
+pub fn leave(page: u64) { std.hot.with_box_mut<Page, ()>(page) { p => for t in mut p.stage { t.leave() } } }
+
+@export("kael_tap")
+pub fn tap(page: u64, x: f64, y: f64) { std.hot.with_box_mut<Page, ()>(page) { p => for t in mut p.stage { t.tap(x, y) } } }
+
+/// A key of the console, by its letter's code. Other keys do nothing.
+@export("kael_key")
+pub fn key(page: u64, code: u32) {
+    std.hot.with_box_mut<Page, ()>(page) { p => match code {
+        81 => p.pick(.Sandbox)
+        87 => p.pick(.Model)
+        69 => p.pick(.Tools)
+        82 => p.cast_held()
+        _ => {}
+    } }
+}
+
+/// A spell chosen from the list, counted from the top.
+@export("kael_choose")
+pub fn choose(page: u64, spell: u32) { std.hot.with_box_mut<Page, ()>(page) { p => p.cast_listed(SPELL_IDS[spell.to_u64()]) } }
+
+@export("kael_sound")
+pub fn sound(page: u64) { std.hot.with_box_mut<Page, ()>(page) { p => p.toggle_sound() } }
+
+@export("kael_turn")
+pub fn turn(page: u64, day: u32) { std.hot.with_box_mut<Page, ()>(page) { p => p.turn(day == 1) } }
+
+/// The pull request's window hit the ground.
+@export("kael_land")
+pub fn land(page: u64) { std.hot.with_box_mut<Page, ()>(page) { p => p.land() } }
+
+/// The time the page was asked to wait has passed.
+@export("kael_wake")
+pub fn wake(page: u64, hidden: u32) { std.hot.with_box_mut<Page, ()>(page) { p => p.wake(hidden == 1) } }
+
+/// Settles on one moment of one section, for comparing pictures. `spell` counts from 1, and 0 is none.
+@export("kael_still")
+pub fn still(page: u64, section: u32, progress: f64, spell: u32, age: f64) {
+    std.hot.with_box_mut<Page, ()>(page) { p => for t in mut p.stage { t.render_at(SECTIONS[section.to_u64()], progress, spell, age) } }
+}
+
+/// How many words of drawing are waiting.
+@export("kael_drawing")
+pub fn drawing(page: u64) -> u32 { std.hot.with_box_mut<Page, u32>(page) { p => if p.stage.len() > 0 { p.stage[0].scene.out.words.len().to_u32() } else { 0 } } }
+
+/// Hands over the waiting words and forgets them.
+@export("kael_drawn")
+pub fn drawn(page: u64, mut out: [u32]) {
+    std.hot.with_box_mut<Page, ()>(page) { p => for t in mut p.stage {
+        for i in 0..t.scene.out.words.len() { out[i] = t.scene.out.words[i] }
+        t.scene.out.words.clear()
+    } }
+}
+
+/// How many bytes of edits are waiting.
+@export("kael_editing")
+pub fn editing(page: u64) -> u32 { std.hot.with_box_mut<Page, u32>(page) { p => p.edits.text.len().to_u32() } }
+
+@export("kael_edited")
+pub fn edited(page: u64, mut out: [u8]) {
+    std.hot.with_box_mut<Page, ()>(page) { p =>
+        for i in 0..p.edits.text.len() { out[i] = p.edits.text.byte(i) }
+        p.edits.text = ""
+    }
+}
