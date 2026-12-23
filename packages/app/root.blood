@@ -5,6 +5,7 @@ namespace app
 pub enum Screen {
     Blank
     Appearance(app.appearance.State)
+    Drive(app.drive.State)
     General(app.general.State)
     Git(app.git.State)
     Models(app.models.State)
@@ -18,6 +19,7 @@ pub enum Screen {
 /// which answer they belong to.
 pub enum Msg {
     Appearance(app.appearance.Msg)
+    Drive(app.drive.Msg)
     General(app.general.Msg)
     Git(app.git.Msg)
     Github(app.github.Msg)
@@ -37,6 +39,7 @@ pub struct Page {
 pub fn Page.open(name: str) -> Page {
     let p = Page {}
     if name == "settings.appearance" { p.screen = .Appearance(app.appearance.State.open(mut p.out)) }
+    if name == "settings.drive" { p.screen = .Drive(app.drive.State.open(mut p.out)) }
     if name == "settings.general" { p.screen = .General(app.general.State.open(mut p.out)) }
     if name == "settings.git" { p.screen = .Git(app.git.State.open(mut p.out)) }
     if name == "settings.github" { p.screen = .Github(app.github.State.open(mut p.out)) }
@@ -53,6 +56,7 @@ priv fn Page.show(mut p: Page) {
     match p.screen {
         .Blank => {}
         .Appearance(s) => s.show(mut v)
+        .Drive(s) => s.show(mut v)
         .General(s) => s.show(mut v)
         .Git(s) => s.show(mut v)
         .Models(s) => s.show(mut v)
@@ -73,6 +77,11 @@ priv fn Page.tell(mut p: Page, msg: Msg, said: view.Said) {
             let next = move s
             if msg is .Appearance(m) { next.on(m, said, mut p.out) }
             p.screen = .Appearance(move next)
+        }
+        .Drive(s) => {
+            let next = move s
+            if msg is .Drive(m) { next.on(m, said, mut p.out) }
+            p.screen = .Drive(move next)
         }
         .General(s) => {
             let next = move s

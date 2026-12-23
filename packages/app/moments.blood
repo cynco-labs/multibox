@@ -14,6 +14,12 @@ pub fn since(then: f64, now: f64) -> str {
     "${days / 30}mo"
 }
 
+/// The same, as part of a sentence.
+pub fn ago(then: f64, now: f64) -> str {
+    let label = since(then, now)
+    if label == "now" { "just now" } else if label.len() > 0 { "$label ago" } else { "" }
+}
+
 test "a moment is named by its largest whole unit" {
     let minute = 60000.0
     let now = 1766000000000.5
@@ -24,4 +30,7 @@ test "a moment is named by its largest whole unit" {
     assert since(now - minute * 60.0, now) == "1h"
     assert since(now - minute * 1440.0, now) == "1d"
     assert since(now - minute * 43200.0, now) == "1mo"
+    assert ago(now - minute * 60.0, now) == "1h ago"
+    assert ago(now, now) == "just now"
+    assert ago(0.0, now) == ""
 }

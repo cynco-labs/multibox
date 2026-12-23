@@ -83,7 +83,7 @@ pub fn Edits.save_as(mut e: Edits, mutation: str, args: Args, shown: Args, query
     e.push("[\"save\",${quoted(mutation)},${args.done()},${shown.done()},${quoted(query)},$id]")
 }
 
-/// Runs a Convex action or mutation. A failure comes back as `failed`, whose `message` is `sorry`
+/// Runs a Convex action or mutation. What it returns comes back as `done`. A failure comes back as `failed`, whose `message` is `sorry`
 /// when Convex gives none.
 pub fn Edits.run(mut e: Edits, kind: Kind, name: str, args: Args, sorry: str, done: app.Msg, failed: app.Msg) {
     let id = e.wait(.Some(done.clone()), .Some(failed.clone()), false)
