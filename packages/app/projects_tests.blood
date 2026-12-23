@@ -1,0 +1,18 @@
+namespace app
+
+test "projects show their branch and when they were last opened" {
+    let p = Page.open("settings.projects")
+    p.give(.Projects(.Now), "1766000000000")?
+    p.out.json = ""
+    p.give(.Projects(.Loaded), "[{\"projectId\":\"p1\",\"repoFullName\":\"ada/engine\",\"currentBranch\":\"next\",\"defaultBranch\":\"main\",\"lastOpenedAt\":1765992800000.0,\"updatedAt\":1.5},{\"projectId\":\"p2\",\"repoFullName\":\"notes\",\"updatedAt\":1765999000000.25}]")?
+    for shown in ["\"ada\"", "\"engine\"", "\"next\"", "\"2h\"", "\"notes\"", "\"main\"", "\"16m\""] { assert p.out.json.contains(shown) }
+    p.out.json = ""
+    p.say(.Projects(.Open { id: "p2" }), "")
+    assert p.out.json == "[\"ask\",\"openProject\",\"p2\"]"
+}
+
+test "someone without projects is told how to start" {
+    let p = Page.open("settings.projects")
+    p.give(.Projects(.Loaded), "[]")?
+    assert p.out.json.contains("Create a project to get started.")
+}

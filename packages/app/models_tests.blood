@@ -1,0 +1,93 @@
+namespace app
+
+priv fn models(plan: str, hint: str) -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.models")
+    p.give(.Models(.Known), "{\"providers\":[{\"id\":\"openai\",\"label\":\"OpenAI\",\"url\":\"https://platform.openai.com/api-keys\",\"hint\":$hint},{\"id\":\"openrouter\",\"label\":\"OpenRouter\",\"url\":\"https://openrouter.ai\",\"hint\":null}],\"loading\":false,\"error\":\"\",\"plan\":$plan,\"device\":true,\"usageUrl\":\"https://chatgpt.com\"}")?
+    p
+}
+
+priv fn login(mut p: Page, step: app.chatgpt.Msg, value: str) fails { std.json.Bad } {
+    p.out.json = ""
+    if value.starts_with("{") { p.give(.Models(.Login { step }), value)? } else { p.say(.Models(.Login { step }), value) }
+}
+
+priv fn waiting() -> Page fails { std.json.Bad } {
+    let p = models("\"available\"", "null")?
+    login(mut p, .Begin, "")?
+    login(mut p, .Start, "")?
+    assert p.out.json.contains("{\"action\":\"start\"}")
+    login(mut p, .Started, "{\"id\":\"c1\",\"userCode\":\"ABCD-1234\",\"verificationUrl\":\"https://auth.openai.com\",\"interval\":5}")?
+    p
+}
+
+test "a key is saved for its own provider and then forgotten" {
+    let p = models("null", "null")?
+    p.say(.Models(.TypeKey { of: .OpenRouter }), " sk-or-1 ")
+    p.out.json = ""
+    p.say(.Models(.SaveKey { of: .OpenAi }), "")
+    assert p.out.json == ""
+    p.say(.Models(.SaveKey { of: .OpenRouter }), "")
+    assert p.out.json.contains("[\"fetch\",\"PUT\",\"/api/harness/keys\",{\"name\":\"openrouter\",\"key\":\" sk-or-1 \"}")
+    p.give(.Models(.KeySent { of: .OpenRouter }), "{}")?
+    p.out.json = ""
+    p.say(.Models(.KeySettled { of: .OpenRouter }), "")
+    assert p.out.json.contains("\"value\",\"\"]")
+}
+
+test "a key that is refused stays to be corrected" {
+    let p = models("null", "null")?
+    p.say(.Models(.TypeKey { of: .OpenAi }), "sk-1")
+    p.say(.Models(.SaveKey { of: .OpenAi }), "")
+    p.out.json = ""
+    p.give(.Models(.KeyFailed { of: .OpenAi }), "{\"status\":400,\"message\":\"That key was refused.\"}")?
+    assert p.out.json.contains("That key was refused.")
+    assert !p.out.json.contains("\"value\",\"\"]")
+}
+
+test "sign-in polls until ChatGPT answers" {
+    let p = waiting()?
+    assert p.out.json.contains("[\"after\",5000,")
+    assert p.out.json.contains("ABCD-1234")
+    login(mut p, .Poll { turn: 3 }, "")?
+    assert p.out.json.contains("{\"action\":\"poll\",\"id\":\"c1\"}")
+    login(mut p, .Polled { turn: 3 }, "{\"connected\":false}")?
+    assert p.out.json.starts_with("[\"after\",5000,")
+    login(mut p, .Polled { turn: 3 }, "{\"connected\":true}")?
+    assert p.out.json.starts_with("[\"call\",\"modelsChanged\",")
+}
+
+test "an answer that comes after sign-in was cancelled changes nothing" {
+    let p = waiting()?
+    login(mut p, .Cancel, "")?
+    assert p.out.json.contains("{\"action\":\"cancel\",\"id\":\"c1\"}")
+    login(mut p, .Poll { turn: 3 }, "")?
+    assert p.out.json == ""
+    login(mut p, .Polled { turn: 3 }, "{\"connected\":false}")?
+    assert p.out.json == ""
+    login(mut p, .PollFailed { turn: 3 }, "{\"status\":410,\"message\":\"Expired.\"}")?
+    assert p.out.json == ""
+}
+
+test "a wrong email code can be tried again, and an expired one cannot" {
+    let p = waiting()?
+    login(mut p, .Polled { turn: 3 }, "{\"connected\":false,\"confirm\":\"ada@example.com\"}")?
+    assert p.out.json.contains("Enter the code we sent to ada@example.com to connect it.")
+    login(mut p, .TypeCode, "123456")?
+    login(mut p, .Confirm, "")?
+    assert p.out.json.contains("{\"action\":\"confirm\",\"id\":\"c1\",\"code\":\"123456\"}")
+    login(mut p, .ConfirmFailed, "{\"status\":400,\"message\":\"Wrong code.\"}")?
+    assert p.out.json.contains("Wrong code.")
+    assert !p.out.json.contains("Get sign-in code")
+    login(mut p, .ConfirmFailed, "{\"status\":410,\"message\":\"Expired.\"}")?
+    assert p.out.json.contains("Get sign-in code")
+}
+
+test "disconnecting says when access was not revoked" {
+    let p = models("\"connected\"", "\"wxyz\"")?
+    assert p.out.json.contains("Use for new GPT runs")
+    p.say(.Models(.Disconnect), "")
+    p.out.json = ""
+    p.give(.Models(.Disconnected), "{\"revoked\":false}")?
+    assert p.out.json.contains("Review active sessions in ChatGPT security settings.")
+    assert p.out.json.contains("[\"call\",\"modelsChanged\",")
+}

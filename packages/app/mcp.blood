@@ -1,0 +1,475 @@
+/// Settings, MCP servers: the remote tools that Kael's own agent can use.
+namespace app.mcp
+
+/// A server the user added. The last three are this screen's own and outlive a fresh list.
+pub struct Server {
+    id: str
+    name: str
+    host: str
+    /// "none", "oauth", "token" or "header".
+    access: str
+    header: str
+    enabled: bool
+    signed_in: bool
+    /// The projects that use it, or `None` for all of them.
+    projects: Option<Vec<str>>
+    testing: bool = false
+    tools: Option<Vec<Tool>> = .None
+    error: str = ""
+}
+
+pub struct Tool {
+    name: str
+    about: str
+}
+
+pub struct Project {
+    id: str
+    repo: str
+}
+
+/// What is being typed: a new server, or a new secret for the server called `replaces`.
+pub struct Draft {
+    replaces: Option<str> = .None
+    name: str = ""
+    url: str = ""
+    access: str = "oauth"
+    header: str = ""
+    secret: str = ""
+}
+
+pub enum Msg {
+    Loaded
+    LoadFailed
+    Projects
+    Outcome
+    Add
+    Replace { id: str }
+    Cancel
+    TypeName
+    TypeUrl
+    PickAccess
+    TypeHeader
+    TypeSecret
+    Submit
+    Submitted
+    AddFailed
+    Test { id: str }
+    Tested { id: str }
+    TestFailed { id: str }
+    Enable { id: str }
+    /// Turns "every project" on, or off when it is on.
+    Everywhere { id: str }
+    Choose { id: str, project: str }
+    Remove { id: str }
+    Changed
+    ChangeFailed { id: str }
+}
+
+pub struct State {
+    servers: Option<Vec<Server>> = .None
+    projects: Vec<Project> = []
+    load_error: str = ""
+    add_error: str = ""
+    /// How a sign-in that left the page ended.
+    outcome: str = ""
+    connected: bool = false
+    draft: Option<Draft> = .None
+    /// Changes that have not been answered.
+    pending: u64 = 0
+}
+
+const MOST: u64 = 20
+const SERVERS: str = "/api/mcp/servers"
+const TROUBLE: str = "Could not change your MCP servers."
+const QUIET: str = "px-4 py-6 text-center text-xs text-muted-foreground"
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.follow("outcome", .Mcp(.Outcome))
+    out.watch("projects:list", view.args(), .Mcp(.Projects))
+    load(mut out)
+    State {}
+}
+
+priv fn load(mut out: view.Edits) { out.fetch("GET", SERVERS, .None, "Could not load your MCP servers.", .Mcp(.Loaded), .Mcp(.LoadFailed)) }
+
+/// Only where a server is. The rest of its address can hold a key.
+priv fn host(url: str) -> str {
+    let rest = after(url, "://")
+    for end in ["/", "?", "#"] { rest = before(rest, end) }
+    after(rest, "@")
+}
+
+priv fn before(s: str, sep: str) -> str {
+    try { std.text.split_once(s, sep)?.before } catch { std.NotFound { .. } => s.clone() }
+}
+
+priv fn after(s: str, sep: str) -> str {
+    try { std.text.split_once(s, sep)?.after } catch { std.NotFound { .. } => s.clone() }
+}
+
+priv fn Server.read(n: std.json.Value) -> Server {
+    let projects: Option<Vec<str>> = .None
+    if n.get_view("projectIds") is .Some(list) { if list is .Null {} else { projects = .Some(view.words(list)) } }
+    Server {
+        id: view.text(n, "id"),
+        name: view.text(n, "name"),
+        host: host(view.text(n, "url")),
+        access: view.text(n, "auth"),
+        header: view.maybe(n, "headerName") ?? "Custom",
+        enabled: view.flag(n, "enabled", false),
+        signed_in: view.flag(n, "signedIn", false),
+        projects: move projects,
+    }
+}
+
+priv fn Server.access_line(s: Server) -> str {
+    if s.access == "oauth" { return if s.signed_in { "Signed in" } else { "Not signed in" } }
+    if s.access == "token" { return "Access token" }
+    if s.access == "header" { "${s.header} header" } else { "No sign-in" }
+}
+
+/// The access details to send, or nothing until they are complete.
+priv fn Draft.auth(d: Draft) -> Option<view.Args> {
+    let auth = view.args().text("kind", d.access)
+    let secret = d.secret.trim()
+    if d.access == "token" { return if secret.len() > 0 { .Some((move auth).text("token", secret)) } else { .None } }
+    if d.access == "header" { return if secret.len() > 0 && d.header.trim().len() > 0 { .Some((move auth).text("name", d.header.trim()).text("value", secret)) } else { .None } }
+    .Some(move auth)
+}
+
+priv fn Draft.ready(d: Draft) -> bool { d.auth().is_some() && (d.replaces.is_some() || (d.name.trim().len() > 0 && d.url.trim().len() > 0)) }
+
+priv fn State.server(s: State, id: str) -> Option<Server> {
+    if s.servers is .Some(all) { for x in all { if x.id == id { return .Some(x.clone()) } } }
+    .None
+}
+
+priv fn State.put(mut s: State, changed: Server) {
+    let next: Vec<Server> = []
+    if s.servers is .Some(all) { for x in all { next.push(if x.id == changed.id { changed.clone() } else { x.clone() }) } }
+    s.servers = .Some(move next)
+}
+
+/// Clears a server's error and sends a change to it.
+priv fn State.change(mut s: State, id: str, method: str, body: view.Args, done: Msg, mut out: view.Edits) {
+    if s.server(id) is .Some(x) { s.put(Server { error: "", ..x }) }
+    s.pending += 1
+    out.fetch(method, SERVERS, .Some(body.clone()), TROUBLE, .Mcp(done.clone()), .Mcp(.ChangeFailed { id: id.clone() }))
+}
+
+/// Reads the list again once nothing is left that could still change it.
+priv fn State.settle(mut s: State, mut out: view.Edits) {
+    s.pending -= 1
+    if s.pending == 0 { load(mut out) }
+}
+
+/// Shows a choice of projects at once, so that the next one is made on top of it.
+priv fn State.use_in(mut s: State, x: Server, projects: Option<Vec<str>>, mut out: view.Edits) {
+    let body = view.args().text("id", x.id)
+    s.put(Server { projects: projects.clone(), ..x.clone() })
+    s.change(x.id, "PATCH", if projects is .Some(ids) { (move body).words("projectIds", ids.view_of()) } else { (move body).nothing("projectIds") }, .Changed, mut out)
+}
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Loaded => if s.pending == 0 {
+            let next: Vec<Server> = []
+            if said.json.get_view("servers") is .Some(list) {
+                view.each(list) { n =>
+                    let fresh = Server.read(n)
+                    if s.server(fresh.id) is .Some(was) { fresh = Server { testing: was.testing, tools: was.tools.clone(), error: was.error.clone(), ..fresh } }
+                    next.push(move fresh)
+                }
+            }
+            s.servers = .Some(move next)
+            s.load_error = ""
+        }
+        .LoadFailed => s.load_error = said.why()
+        .Projects => {
+            s.projects = []
+            view.each(said.json) { n => s.projects.push(Project { id: view.text(n, "projectId"), repo: view.text(n, "repoFullName") }) }
+        }
+        .Outcome => {
+            s.outcome = view.text(said.json, "text")
+            s.connected = view.flag(said.json, "connected", false)
+        }
+        .Add => s.draft = .Some(Draft {})
+        .Replace { id } => if s.server(id) is .Some(x) { s.draft = .Some(Draft { replaces: .Some(id.clone()), access: x.access.clone() }) }
+        .Cancel => s.draft = .None
+        .TypeName => if s.draft.clone() is .Some(d) { s.draft = .Some(Draft { name: said.text.clone(), ..d }) }
+        .TypeUrl => if s.draft.clone() is .Some(d) { s.draft = .Some(Draft { url: said.text.clone(), ..d }) }
+        .PickAccess => if s.draft.clone() is .Some(d) { s.draft = .Some(Draft { access: said.text.clone(), ..d }) }
+        .TypeHeader => if s.draft.clone() is .Some(d) { s.draft = .Some(Draft { header: said.text.clone(), ..d }) }
+        .TypeSecret => if s.draft.clone() is .Some(d) { s.draft = .Some(Draft { secret: said.text.clone(), ..d }) }
+        .Submit => if s.pending == 0 { s.submit(mut out) }
+        .Submitted => {
+            s.draft = .None
+            s.settle(mut out)
+        }
+        .AddFailed => {
+            s.add_error = said.why()
+            s.settle(mut out)
+        }
+        .Test { id } => if s.server(id) is .Some(x) {
+            s.put(Server { testing: true, tools: .None, error: "", ..x })
+            out.fetch("POST", "/api/mcp/tools", .Some(view.args().text("id", id)), "Could not test the server.", .Mcp(.Tested { id: id.clone() }), .Mcp(.TestFailed { id: id.clone() }))
+        }
+        .Tested { id } => if s.server(id) is .Some(x) {
+            let tools: Vec<Tool> = []
+            if said.json.get_view("tools") is .Some(list) { view.each(list) { n => tools.push(Tool { name: view.text(n, "name"), about: view.text(n, "description") }) } }
+            s.put(Server { testing: false, tools: .Some(move tools), ..x })
+        }
+        .TestFailed { id } => if s.server(id) is .Some(x) { s.put(Server { testing: false, error: said.why(), ..x }) }
+        .Enable { id } => if s.server(id) is .Some(x) { s.change(id, "PATCH", view.args().text("id", id).flag("enabled", !x.enabled), .Changed, mut out) }
+        .Everywhere { id } => if s.server(id) is .Some(x) { s.use_in(x, if x.projects.is_some() { .None } else { .Some([]) }, mut out) }
+        .Choose { id, project } => if s.server(id) is .Some(x) {
+            let was = x.projects.clone() ?? []
+            let next: Vec<str> = []
+            for p in s.projects { if was.contains(p.id) != (p.id == project) { next.push(p.id.clone()) } }
+            s.use_in(x, .Some(move next), mut out)
+        }
+        .Remove { id } => s.change(id, "DELETE", view.args().text("id", id), .Changed, mut out)
+        .Changed => s.settle(mut out)
+        .ChangeFailed { id } => {
+            if s.server(id) is .Some(x) { s.put(Server { error: said.why(), ..x }) }
+            s.settle(mut out)
+        }
+    }
+}
+
+priv fn State.submit(mut s: State, mut out: view.Edits) {
+    if s.draft is .Some(d) {
+        if !d.ready() { return }
+        let auth = d.auth() ?? view.args()
+        if d.replaces is .Some(id) {
+            s.change(id, "PATCH", view.args().text("id", id).inside("auth", auth), .Submitted, mut out)
+            return
+        }
+        s.add_error = ""
+        s.pending += 1
+        out.fetch("POST", SERVERS, .Some(view.args().text("name", d.name.trim()).text("url", d.url.trim()).inside("auth", auth)), TROUBLE, .Mcp(.Submitted), .Mcp(.AddFailed))
+    }
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    v.el("div", "flex flex-col gap-4") { mut v =>
+        if s.outcome.len() > 0 {
+            if s.connected {
+                v.el("p", "text-xs leading-5 text-foreground/80") { mut v =>
+                    v.attr("role", "status")
+                    v.text(s.outcome)
+                }
+            } else { app.settings.alert(mut v, "text-xs leading-5 text-destructive", s.outcome) }
+        }
+        if s.load_error.len() > 0 { app.settings.alert(mut v, "text-xs leading-5 text-destructive", s.load_error) } else { v.el("div", "flex flex-col gap-3") { mut v => s.show_servers(mut v) } }
+    }
+}
+
+priv fn State.adding(s: State) -> bool { if s.draft is .Some(d) { d.replaces.is_none() } else { false } }
+
+priv fn State.show_servers(s: State, mut v: view.View) {
+    let adding = s.adding()
+    app.settings.titled(mut v, "Servers", "Remote servers over Streamable HTTP. Their tools join your threads from the next message.", { mut v => if s.servers is .Some(all) { if !adding {
+        v.el("button", app.settings.ACTION) { mut v =>
+            v.attr("type", "button")
+            v.flag("disabled", all.len() >= MOST)
+            v.on("click", .Mcp(.Add))
+            v.icon(.Plus, "size-3.5")
+            v.text("Add server")
+        }
+    } } }, { mut v =>
+        if s.draft is .Some(d) { if adding { d.show(s.pending > 0, mut v) } }
+        match s.servers {
+            .None => v.label("p", QUIET, "Loading servers…")
+            .Some(all) => {
+                for x in all { s.show_server(x, mut v) }
+                if all.len() == 0 && !adding { v.label("p", QUIET, "No servers yet.") }
+            }
+        }
+    })
+    if s.add_error.len() > 0 { app.settings.alert(mut v, "px-1 text-xs leading-5 text-destructive", s.add_error) }
+    v.label("p", "px-1 text-xs leading-5 text-muted-foreground", "Only Kael’s own agent uses these tools. Claude Code, Codex, OpenCode, Grok Build and Amp do not: they run inside the sandbox, and Kael keeps your credentials out of it. Subagents that only read on a shared sandbox do not get them either.")
+}
+
+priv struct Field {
+    label: str
+    value: str
+    hint: str = ""
+    kind: str = "text"
+    first: bool = false
+}
+
+priv fn field(mut v: view.View, f: Field, msg: app.Msg) {
+    v.keyed("label", f.kind, "flex min-w-0 flex-1 flex-col gap-1.5 text-xs text-muted-foreground") { mut v =>
+        v.text(f.label)
+        app.controls.input(mut v, "w-full") { mut v =>
+            v.attr("type", f.kind)
+            v.attr("autocomplete", "off")
+            v.attr("spellcheck", "false")
+            if f.hint.len() > 0 { v.attr("placeholder", f.hint) }
+            v.flag("autofocus", f.first)
+            v.attr("value", f.value)
+            v.on("input", msg)
+        }
+    }
+}
+
+/// The fields for a secret, when this kind of access has one.
+priv fn Draft.show_secret(d: Draft, mut v: view.View) {
+    let header = d.access == "header"
+    if header || d.access == "token" {
+        v.keyed("div", "secret", "flex flex-col gap-3 sm:flex-row") { mut v =>
+            if header { field(mut v, Field { label: "Header name", value: d.header.clone(), hint: "X-Api-Key" }, .Mcp(.TypeHeader)) }
+            field(mut v, Field { label: if header { "Header value" } else { "Access token" }, value: d.secret.clone(), kind: "password" }, .Mcp(.TypeSecret))
+        }
+    }
+}
+
+priv fn Draft.show_buttons(d: Draft, busy: bool, mut v: view.View) {
+    let adding = d.replaces.is_none()
+    v.keyed("div", "buttons", "flex items-center gap-2") { mut v =>
+        app.controls.button(mut v, .Primary, .Small) { mut v =>
+            v.attr("type", "submit")
+            v.flag("disabled", busy || !d.ready())
+            if busy && adding { app.settings.loader(mut v) }
+            v.text(if adding { "Add server" } else { "Replace" })
+        }
+        app.controls.button(mut v, .Ghost, .Small) { mut v =>
+            v.attr("type", "button")
+            v.flag("disabled", busy)
+            v.on("click", .Mcp(.Cancel))
+            v.text("Cancel")
+        }
+    }
+}
+
+priv fn Draft.show(d: Draft, busy: bool, mut v: view.View) {
+    v.el("form", "flex flex-col gap-3 px-4 py-4") { mut v =>
+        v.on("submit", .Mcp(.Submit))
+        v.el("div", "flex flex-col gap-3 sm:flex-row") { mut v =>
+            field(mut v, Field { label: "Name", value: d.name.clone(), hint: "Linear", first: true }, .Mcp(.TypeName))
+            field(mut v, Field { label: "Address", value: d.url.clone(), hint: "https://mcp.example.com/mcp", kind: "url" }, .Mcp(.TypeUrl))
+        }
+        v.el("div", "flex items-center justify-between gap-3") { mut v =>
+            v.label("span", "text-xs text-muted-foreground", "Access")
+            app.settings.select(mut v, "Access", d.access, [
+                app.settings.Choice { value: "oauth", label: "Sign in" },
+                app.settings.Choice { value: "token", label: "Access token" },
+                app.settings.Choice { value: "header", label: "Custom header" },
+                app.settings.Choice { value: "none", label: "None" },
+            ], false, "w-40", .Mcp(.PickAccess))
+        }
+        d.show_secret(mut v)
+        v.label("p", "text-xs leading-5 text-muted-foreground", "Kael can use every tool a server offers, including ones that change things, and does so without asking first. Add only servers you trust, with the least access that works.")
+        d.show_buttons(busy, mut v)
+    }
+}
+
+priv fn State.show_server(s: State, x: Server, mut v: view.View) {
+    let busy = s.pending > 0
+    let oauth = x.access == "oauth"
+    let must_sign_in = oauth && !x.signed_in
+    let form = "mcp-sign-in-${x.id}"
+    v.keyed("div", x.id, "px-4 py-3.5") { mut v =>
+        v.el("div", "flex flex-wrap items-center gap-3") { mut v =>
+            v.el("div", "min-w-0 flex-1 basis-48") { mut v =>
+                v.label("p", "truncate text-[13px] font-medium text-foreground", x.name)
+                v.label("p", "mt-0.5 truncate text-xs leading-5 text-muted-foreground", "${x.access_line()} · ${x.host}")
+            }
+            v.el("div", "flex flex-wrap items-center gap-2") { mut v =>
+                if oauth {
+                    v.el("form", if must_sign_in { "" } else { "hidden" }) { mut v =>
+                        v.attr("id", form)
+                        v.attr("method", "post")
+                        v.attr("action", "/api/mcp/connect?server=${x.id}")
+                        if must_sign_in {
+                            v.el("button", app.settings.ACTION) { mut v =>
+                                v.attr("type", "submit")
+                                v.text("Sign in")
+                            }
+                        }
+                    }
+                }
+                if !must_sign_in {
+                    v.keyed("button", "test", app.settings.ACTION) { mut v =>
+                        v.attr("type", "button")
+                        v.flag("disabled", busy || x.testing)
+                        v.on("click", .Mcp(.Test { id: x.id.clone() }))
+                        if x.testing { app.settings.loader(mut v) } else { v.icon(.Wrench, "size-3.5") }
+                        v.text("Test")
+                    }
+                }
+                s.show_projects(x, busy, mut v)
+                app.settings.toggle(mut v, app.settings.Switch { label: "Use ${x.name}", on: x.enabled, disabled: busy }, .Mcp(.Enable { id: x.id.clone() }))
+                x.show_options(busy, form, mut v)
+            }
+        }
+        if s.draft is .Some(d) {
+            if d.replaces == .Some(x.id.clone()) {
+                v.el("form", "mt-3 flex flex-col gap-3") { mut v =>
+                    v.on("submit", .Mcp(.Submit))
+                    d.show_secret(mut v)
+                    d.show_buttons(busy, mut v)
+                }
+            }
+        }
+        if x.tools is .Some(tools) { show_tools(tools.view_of(), mut v) }
+        if x.error.len() > 0 { app.settings.alert(mut v, "mt-2.5 text-xs leading-5 text-destructive", x.error) }
+    }
+}
+
+priv fn State.show_projects(s: State, x: Server, busy: bool, mut v: view.View) {
+    let summary = if x.projects is .Some(ids) { if ids.len() == 1 { "1 project" } else { "${ids.len()} projects" } } else { "Every project" }
+    app.menus.menu(mut v, app.menus.Menu { id: "mcp-projects-${x.id}", label: "Projects that use ${x.name}", class: "${app.settings.ACTION} !px-2.5", width: "w-64", disabled: busy }, { mut v =>
+        v.icon(.Folder, "size-3.5")
+        v.text(summary)
+    }, { mut v =>
+        app.menus.check(mut v, x.projects.is_none(), .Mcp(.Everywhere { id: x.id.clone() })) { mut v => v.text("Every project") }
+        if s.projects.len() > 0 { app.menus.rule(mut v) }
+        for p in s.projects {
+            let on = if x.projects is .Some(ids) { ids.contains(p.id) } else { false }
+            app.menus.check(mut v, on, .Mcp(.Choose { id: x.id.clone(), project: p.id.clone() })) { mut v => v.label("span", "truncate", p.repo) }
+        }
+    })
+}
+
+priv fn Server.show_options(x: Server, busy: bool, form: str, mut v: view.View) {
+    let id = "mcp-options-${x.id}"
+    app.menus.menu(mut v, app.menus.Menu { id: id.clone(), label: "${x.name} options", class: app.settings.SQUARE, width: "w-48", disabled: busy }, { mut v => if busy { app.settings.loader(mut v) } else { v.icon(.MoreHorizontal, "size-4") } }, { mut v =>
+        if x.access == "oauth" {
+            app.menus.submit(mut v, form) { mut v =>
+                v.icon(.Refresh, "size-3.5 text-muted-foreground")
+                v.text("Sign in again")
+            }
+        }
+        if x.access == "token" || x.access == "header" {
+            app.menus.item(mut v, id, .Plain, .Mcp(.Replace { id: x.id.clone() })) { mut v =>
+                v.icon(.Key, "size-3.5 text-muted-foreground")
+                v.text(if x.access == "token" { "Replace token" } else { "Replace header" })
+            }
+        }
+        if x.access != "none" { app.menus.rule(mut v) }
+        app.menus.item(mut v, id, .Grave, .Mcp(.Remove { id: x.id.clone() })) { mut v =>
+            v.icon(.Trash, "size-3.5")
+            v.text("Remove")
+        }
+    })
+}
+
+priv fn show_tools(tools: [Tool], mut v: view.View) {
+    v.el("div", "mt-3 rounded-md border border-border/60 px-3 py-2") { mut v =>
+        v.el("p", "text-xs text-foreground/80") { mut v =>
+            v.attr("role", "status")
+            v.text("Connected. ${if tools.len() == 1 { "1 tool" } else { "${tools.len()} tools" }}.")
+        }
+        if tools.len() > 0 {
+            v.el("ul", "minimal-scrollbar mt-1.5 flex max-h-56 flex-col gap-1.5 overflow-y-auto text-xs leading-5") { mut v => for t in tools {
+                v.el("li", "min-w-0") { mut v =>
+                    v.label("code", "text-foreground/85", t.name)
+                    if t.about.len() > 0 { v.label("span", "line-clamp-2 text-muted-foreground", t.about) }
+                }
+            } }
+        }
+    }
+}

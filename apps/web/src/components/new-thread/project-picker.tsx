@@ -13,8 +13,8 @@ import { KaelLoader } from "#/components/kael-loader";
 import { useState } from "react";
 
 import { GitHubLogo } from "#/components/icons/github-logo";
-import { useGithubAccount } from "#/components/settings/settings-github";
 import { ghostPickerClassName } from "#/components/new-thread/new-thread-canvas";
+import { useGithubAccount } from "#/lib/github-account";
 import type { GithubRepositoryChoice } from "#/lib/github-api";
 import { useGithubRepositories } from "#/lib/github-repositories";
 

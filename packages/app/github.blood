@@ -1,0 +1,115 @@
+/// Settings, GitHub: the account the agent works as and the repositories it can reach.
+namespace app.github
+
+@derive(Copy, Eq)
+pub enum Link {
+    Checking
+    Connected
+    Reconnect
+    Disconnected
+    Unknown
+}
+
+/// What the page knows of the account. It keeps this because the project picker needs it too.
+pub struct Known {
+    link: Link = .Checking
+    login: str = ""
+    install_url: Option<str> = .None
+}
+
+priv fn Known.read(n: std.json.Value) -> Known {
+    let link: Link = if view.flag(n, "failed", false) { .Unknown } else { .Checking }
+    match n.get_view("account") {
+        .Some(a) => {
+            let status = view.text(a, "status")
+            if link == .Checking && status.len() > 0 { link = if status == "connected" { .Connected } else if status == "reconnect" { .Reconnect } else { .Disconnected } }
+            Known { link, login: view.text(a, "login"), install_url: view.maybe(a, "installUrl") }
+        }
+        .None => Known { link }
+    }
+}
+
+@derive(Copy)
+pub enum Msg {
+    Known
+    Refused
+    Disconnect
+    Disconnected
+    DisconnectFailed
+    Settled
+}
+
+pub struct State {
+    known: Known = Known {}
+    busy: bool = false
+    error: str = ""
+}
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.follow("github", .Github(.Known))
+    out.follow("githubRefused", .Github(.Refused))
+    State {}
+}
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Known => s.known = Known.read(said.json)
+        .Refused => if view.yes(said.json) { s.error = "GitHub didn't connect. Try again." }
+        .Disconnect => if !s.busy {
+            s.busy = true
+            s.error = ""
+            out.fetch("DELETE", "/api/github/account", .None, "Request failed.", .Github(.Disconnected), .Github(.DisconnectFailed))
+        }
+        .Disconnected => out.call("githubChanged", "", .Github(.Settled), .Github(.DisconnectFailed))
+        .DisconnectFailed => {
+            s.busy = false
+            s.error = said.why()
+        }
+        .Settled => s.busy = false
+    }
+}
+
+priv fn Known.about(k: Known) -> str {
+    match k.link {
+        .Checking => "Checking your GitHub connection."
+        .Connected => "Signed in as @${k.login}. The agent commits, pushes, and opens pull requests as you."
+        .Reconnect => "Reconnect needed for @${k.login}. Until then the agent can't push or open pull requests."
+        .Disconnected => "Connect once so the agent can push and open pull requests as you."
+        .Unknown => "Could not load your GitHub connection."
+    }
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    app.settings.section(mut v, "Connection") { mut v =>
+        app.settings.line(mut v, "Your GitHub account", { mut v =>
+            v.text(s.known.about())
+            if s.error.len() > 0 { v.label("span", "block text-destructive", s.error) }
+        }, { mut v =>
+            match s.known.link {
+                .Checking => {}
+                .Unknown => {}
+                .Connected => v.el("button", app.settings.ACTION) { mut v =>
+                    v.attr("type", "button")
+                    v.flag("disabled", s.busy)
+                    v.on("click", .Github(.Disconnect))
+                    v.text("Disconnect")
+                }
+                _ => v.el("a", app.settings.ACTION) { mut v =>
+                    v.attr("href", "/api/github/authorize")
+                    v.logo(.GitHub, "size-3.5")
+                    v.text(if s.known.link == .Reconnect { "Reconnect" } else { "Connect GitHub" })
+                }
+            }
+        })
+        if s.known.install_url is .Some(url) {
+            app.settings.row(mut v, "Repositories", "Choose which repositories the Kael GitHub App can reach. Only those show up in the project picker.") { mut v =>
+                v.el("a", app.settings.ACTION) { mut v =>
+                    v.attr("href", url)
+                    v.attr("target", "_blank")
+                    v.attr("rel", "noreferrer")
+                    v.text("Manage on GitHub")
+                }
+            }
+        }
+    }
+}

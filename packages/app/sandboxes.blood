@@ -1,0 +1,312 @@
+/// Settings, Sandboxes: the accounts that sandboxes run on, and when idle ones are deleted.
+namespace app.sandboxes
+
+/// A company that sandboxes can run on. Only Boat is without a place to get a key.
+pub struct Provider {
+    id: str
+    label: str
+    features: Vec<str>
+    key_url: str
+    key_hint: str
+    note: str
+}
+
+/// An account with a provider.
+pub struct Account {
+    connected: bool
+    /// What to say of it.
+    line: str
+    /// Whether the provider ended the connection.
+    revoked: bool = false
+}
+
+/// `at` is the provider's place in the list, which never changes.
+@derive(Copy)
+pub enum Msg {
+    Providers
+    Boat
+    Keys
+    Preferences
+    Default { at: u64 }
+    Edit { at: u64 }
+    CloseEdit
+    TypeKey
+    SaveKey { at: u64 }
+    Remove { at: u64 }
+    Done { at: u64 }
+    Failed { at: u64 }
+    Days
+    DaysFailed
+}
+
+pub struct State {
+    providers: Vec<Provider> = []
+    boat: Option<Account> = .None
+    /// What each provider's id leads to. Nothing until it arrives.
+    keys: std.json.Value = .Null
+    /// Errors, one for each provider.
+    errors: Vec<str> = []
+    preferred: str = "boat"
+    days: str = "7"
+    loaded: bool = false
+    editing: Option<u64> = .None
+    typed: str = ""
+    busy: Option<u64> = .None
+    days_failed: bool = false
+}
+
+const PREFERENCES: str = "userSettings:get"
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.follow("providers", .Sandboxes(.Providers))
+    out.watch("boatAccounts:status", view.args(), .Sandboxes(.Boat))
+    out.watch("sandboxKeys:status", view.args(), .Sandboxes(.Keys))
+    out.watch(PREFERENCES, view.args(), .Sandboxes(.Preferences))
+    State {}
+}
+
+priv fn Provider.read(n: std.json.Value) -> Provider {
+    let features: Vec<str> = []
+    if n.get_view("features") is .Some(list) { features = view.words(list) }
+    Provider { id: view.text(n, "id"), label: view.text(n, "label"), features: move features, key_url: view.text(n, "keyUrl"), key_hint: view.text(n, "keyHint"), note: view.text(n, "note") }
+}
+
+priv fn boat(n: std.json.Value) -> Account {
+    let connected = view.flag(n, "connected", false)
+    let revoked = view.flag(n, "revoked", false)
+    let line = if connected { view.maybe(n, "email") ?? view.maybe(n, "login") ?? "Connected" } else if revoked { "Boat disconnected Kael. Connect it again to keep using it." } else { "Not connected" }
+    Account { connected, line: move line, revoked }
+}
+
+priv fn key(n: std.json.Value) -> Account {
+    if !view.flag(n, "connected", false) { return Account { connected: false, line: "Not connected" } }
+    let ending = "Key ending in ${view.text(n, "keyHint")}"
+    let account = view.text(n, "account")
+    Account { connected: true, line: if account.len() > 0 { "$account · $ending" } else { ending } }
+}
+
+priv fn State.account(s: State, at: u64) -> Option<Account> {
+    if s.providers[at].key_url.len() == 0 { return s.boat.clone() }
+    match s.keys.get_view(s.providers[at].id) {
+        .Some(n) => .Some(key(n))
+        .None => .None
+    }
+}
+
+/// The provider that new threads use: the one chosen, or the first connected when that one is not.
+priv fn State.default(s: State) -> str {
+    let first: Option<str> = .None
+    for at in 0..s.providers.len() {
+        if s.account(at) is .Some(a) {
+            if a.connected {
+                if s.providers[at].id == s.preferred { return s.preferred.clone() }
+                if first.is_none() { first = .Some(s.providers[at].id.clone()) }
+            }
+        }
+    }
+    first ?? s.preferred.clone()
+}
+
+priv fn State.begin(mut s: State, at: u64) {
+    s.busy = .Some(at)
+    s.errors[at] = ""
+}
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Providers => {
+            s.providers = []
+            s.errors = []
+            view.each(said.json) { n =>
+                s.providers.push(Provider.read(n))
+                s.errors.push("")
+            }
+        }
+        .Boat => s.boat = .Some(boat(said.json))
+        .Keys => s.keys = said.json.clone()
+        .Preferences => {
+            s.preferred = view.maybe(said.json, "sandboxBackend") ?? "boat"
+            s.days = "${view.number(said.json, "sandboxRetentionDays").to_u64()}"
+            s.loaded = true
+        }
+        .Default { at } => {
+            s.begin(at)
+            out.save("userSettings:setPreferences", view.args().text("sandboxBackend", s.providers[at].id), PREFERENCES, .Some(.Sandboxes(.Done { at })), .Sandboxes(.Failed { at }))
+        }
+        .Edit { at } => {
+            s.editing = .Some(at)
+            s.typed = ""
+        }
+        .CloseEdit => s.editing = .None
+        .TypeKey => s.typed = said.text.clone()
+        .SaveKey { at } => if s.typed.trim().len() > 0 && s.busy.is_none() {
+            s.begin(at)
+            out.run(.Action, "sandboxKeys:save", view.args().text("backend", s.providers[at].id).text("apiKey", s.typed.trim()), "Could not save the ${s.providers[at].label} key.", .Sandboxes(.Done { at }), .Sandboxes(.Failed { at }))
+        }
+        .Remove { at } => {
+            s.begin(at)
+            if s.providers[at].key_url.len() == 0 { out.run(.Action, "boatAccounts:disconnect", view.args(), "Could not disconnect Boat.", .Sandboxes(.Done { at }), .Sandboxes(.Failed { at })) } else { out.run(.Mutation, "sandboxKeys:remove", view.args().text("backend", s.providers[at].id), "Could not remove the ${s.providers[at].label} key.", .Sandboxes(.Done { at }), .Sandboxes(.Failed { at })) }
+        }
+        .Done { at } => {
+            s.busy = .None
+            if s.editing == .Some(at) { s.editing = .None }
+        }
+        .Failed { at } => {
+            s.busy = .None
+            s.errors[at] = said.why()
+        }
+        .Days => {
+            s.days_failed = false
+            out.save("userSettings:setPreferences", view.args().number("sandboxRetentionDays", if said.text == "14" { 14 } else if said.text == "30" { 30 } else { 7 }), PREFERENCES, .None, .Sandboxes(.DaysFailed))
+        }
+        .DaysFailed => s.days_failed = true
+    }
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    v.el("div", "flex flex-col gap-8") { mut v =>
+        app.settings.titled(mut v, "Providers", "Each thread runs on its own machine on one of your accounts. New threads use the default; pick another when you start a thread.", { mut _v => {} }, { mut v =>
+            let chosen = s.default()
+            for at in 0..s.providers.len() { s.show_provider(at, s.providers[at].id == chosen, mut v) }
+        })
+        v.el("div", "flex flex-col gap-3") { mut v =>
+            app.settings.section(mut v, "Cleanup") { mut v =>
+                app.settings.row(mut v, "Delete unused sandboxes after", "Work that was never pushed is deleted with the sandbox. The thread stays.") { mut v =>
+                    app.settings.select(mut v, "Delete unused sandboxes after", s.days, [
+                        app.settings.Choice { value: "7", label: "7 days" },
+                        app.settings.Choice { value: "14", label: "14 days" },
+                        app.settings.Choice { value: "30", label: "30 days" },
+                    ], !s.loaded, "w-32", .Sandboxes(.Days))
+                }
+            }
+            v.label("p", "px-1 text-xs leading-5 text-muted-foreground", "When a pull request merges, its sandbox is deleted right away unless it still has unpushed work. Your next message in the thread starts a new one.")
+            if s.days_failed { app.settings.alert(mut v, "px-1 text-xs leading-5 text-destructive", "Could not save that setting. Try again.") }
+        }
+    }
+}
+
+priv fn State.show_provider(s: State, at: u64, chosen: bool, mut v: view.View) {
+    let p = s.providers[at].clone()
+    let account = s.account(at)
+    let connected = if account is .Some(a) { a.connected } else { false }
+    v.keyed("div", p.id, "px-4 py-3.5") { mut v =>
+        v.el("div", "flex items-start gap-3.5") { mut v =>
+            tile(mut v, p.id)
+            v.el("div", "min-w-0 flex-1") { mut v =>
+                v.el("div", "flex items-center gap-2") { mut v =>
+                    v.label("p", "text-[13px] font-medium text-foreground", p.label)
+                    if connected && chosen { v.label("span", "rounded-full bg-foreground/[0.07] px-1.5 py-px text-[10.5px] font-medium tracking-wide text-foreground/70 uppercase", "Default") }
+                }
+                v.label("p", "mt-0.5 truncate text-xs leading-5 text-muted-foreground", if account is .Some(a) { a.line.clone() } else { "Checking…" })
+                v.el("ul", "mt-1.5 flex flex-wrap gap-1") { mut v =>
+                    v.attr("aria-label", "Works in Kael")
+                    for f in p.features { v.label("li", "rounded-[5px] border border-border/70 px-1.5 py-px text-[10.5px] leading-4 text-muted-foreground", f) }
+                }
+            }
+            v.el("div", "flex shrink-0 flex-wrap items-center justify-end gap-2") { mut v => if account is .Some(a) { if s.editing != .Some(at) { s.show_action(at, a, chosen, mut v) } } }
+        }
+        if s.editing == .Some(at) { s.show_form(at, connected, mut v) }
+        if s.errors[at].len() > 0 { app.settings.alert(mut v, "mt-2.5 pl-[50px] text-xs leading-5 text-destructive", s.errors[at]) }
+    }
+}
+
+priv fn State.show_action(s: State, at: u64, a: Account, chosen: bool, mut v: view.View) {
+    let p = s.providers[at].clone()
+    let keyed = p.key_url.len() > 0
+    if !a.connected {
+        if keyed {
+            v.el("button", app.settings.ACTION) { mut v =>
+                v.attr("type", "button")
+                v.on("click", .Sandboxes(.Edit { at }))
+                v.icon(.Key, "size-3.5")
+                v.text("Add key")
+            }
+        } else {
+            v.el("a", app.settings.ACTION) { mut v =>
+                v.attr("href", "/api/boat/connect")
+                v.text(if a.revoked { "Connect again" } else { "Connect" })
+            }
+        }
+        return
+    }
+    let id = "sandbox-${p.id}"
+    app.menus.menu(mut v, app.menus.Menu { id: id.clone(), label: "${p.label} options", class: app.settings.SQUARE, width: "w-48", disabled: s.busy.is_some() }, { mut v => if s.busy == .Some(at) { app.settings.loader(mut v) } else { v.icon(.MoreHorizontal, "size-4") } }, { mut v =>
+        let offered = s.loaded && !chosen
+        if offered {
+            app.menus.item(mut v, id, .Plain, .Sandboxes(.Default { at })) { mut v =>
+                v.icon(.Star, "size-3.5 text-muted-foreground")
+                v.text("Use for new threads")
+            }
+        }
+        if keyed {
+            app.menus.item(mut v, id, .Plain, .Sandboxes(.Edit { at })) { mut v =>
+                v.icon(.Key, "size-3.5 text-muted-foreground")
+                v.text("Replace key")
+            }
+        }
+        if offered || keyed { app.menus.rule(mut v) }
+        app.menus.item(mut v, id, .Grave, .Sandboxes(.Remove { at })) { mut v =>
+            v.icon(if keyed { .Trash } else { .LogOut }, "size-3.5")
+            v.text(if keyed { "Remove key" } else { "Disconnect Boat" })
+        }
+    })
+}
+
+priv fn State.show_form(s: State, at: u64, replacing: bool, mut v: view.View) {
+    let p = s.providers[at].clone()
+    let busy = s.busy == .Some(at)
+    v.el("form", "mt-3 flex flex-col gap-2.5 pl-[50px]") { mut v =>
+        v.on("submit", .Sandboxes(.SaveKey { at }))
+        v.el("div", "flex flex-wrap items-center gap-2") { mut v =>
+            app.controls.input(mut v, "!h-8 min-w-40 flex-1") { mut v =>
+                v.attr("type", "password")
+                v.attr("autocomplete", "off")
+                v.attr("spellcheck", "false")
+                v.flag("autofocus", true)
+                v.attr("aria-label", "${p.label} API key")
+                v.attr("placeholder", if replacing { "Paste a new ${p.label} key" } else { "Paste your ${p.label} API key" })
+                v.attr("value", s.typed)
+                v.flag("disabled", busy)
+                v.on("input", .Sandboxes(.TypeKey))
+            }
+            app.controls.button(mut v, .Primary, .Small) { mut v =>
+                v.attr("type", "submit")
+                v.flag("disabled", busy || s.typed.trim().len() == 0)
+                if busy { app.settings.loader(mut v) }
+                v.text(if replacing { "Replace" } else { "Save" })
+            }
+            app.controls.button(mut v, .Ghost, .Small) { mut v =>
+                v.attr("type", "button")
+                v.flag("disabled", busy)
+                v.on("click", .Sandboxes(.CloseEdit))
+                v.text("Cancel")
+            }
+        }
+        v.el("p", "text-xs leading-5 text-muted-foreground") { mut v =>
+            v.text("${p.key_hint} ")
+            v.el("a", "inline-flex items-center gap-0.5 text-foreground/80 underline-offset-4 hover:underline") { mut v =>
+                v.attr("href", p.key_url)
+                v.attr("target", "_blank")
+                v.attr("rel", "noreferrer")
+                v.text("Get a key ")
+                v.icon(.ArrowUpRight, "size-3")
+            }
+            v.el("br", "") { mut _v => {} }
+            v.text("${p.note} Kael stores the key encrypted and uses it only for your sandboxes.")
+        }
+    }
+}
+
+priv struct Tile {
+    logo: view.Logo
+    colors: str
+    size: str
+}
+
+priv fn tile(mut v: view.View, id: str) {
+    let t = if id == "e2b" { Tile { logo: .E2b, colors: "bg-black text-white", size: "w-[76%]" } } else if id == "daytona" { Tile { logo: .Daytona, colors: "bg-[#121212] text-white", size: "size-[56%]" } } else if id == "freestyle" { Tile { logo: .Freestyle, colors: "bg-white text-black", size: "w-[62%]" } } else if id == "sail" { Tile { logo: .Sail, colors: "bg-[#2C4681] text-white", size: "size-[54%] translate-y-[-4%]" } } else if id == "boxcompute" { Tile { logo: .BoxCompute, colors: "bg-[#CE704C] text-white", size: "size-[58%]" } } else if id == "bruny" { Tile { logo: .Bruny, colors: "bg-[#15132E] text-[#F6F3EC]", size: "size-[78%]" } } else { Tile { logo: .Boat, colors: "bg-[#263FA9] text-white", size: "size-[52%]" } }
+    v.el("span", "flex size-9 shrink-0 items-center justify-center rounded-lg shadow-[inset_0_0_0_1px_rgb(0_0_0/0.06)] dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] ${t.colors}") { mut v =>
+        v.attr("aria-hidden", "true")
+        v.logo(t.logo, t.size)
+    }
+}

@@ -1,0 +1,151 @@
+/// What the page's script calls. A `Page` is one screen on the page. It lives in a box, and each
+/// call leaves edits behind for `app_edited` to hand over.
+namespace app
+
+pub enum Screen {
+    Blank
+    General(app.general.State)
+    Git(app.git.State)
+    Models(app.models.State)
+    Mcp(app.mcp.State)
+    Projects(app.projects.State)
+    Sandboxes(app.sandboxes.State)
+    Github(app.github.State)
+}
+
+/// Everything a screen can be told. These stay on this side: the page only knows which element or
+/// which answer they belong to.
+pub enum Msg {
+    General(app.general.Msg)
+    Git(app.git.Msg)
+    Github(app.github.Msg)
+    Models(app.models.Msg)
+    Mcp(app.mcp.Msg)
+    Projects(app.projects.Msg)
+    Sandboxes(app.sandboxes.Msg)
+}
+
+pub struct Page {
+    screen: Screen = .Blank
+    shown: view.View = view.View.new()
+    last: u64 = 0
+    out: view.Edits = view.Edits {}
+}
+
+pub fn Page.open(name: str) -> Page {
+    let p = Page {}
+    if name == "settings.general" { p.screen = .General(app.general.State.open(mut p.out)) }
+    if name == "settings.git" { p.screen = .Git(app.git.State.open(mut p.out)) }
+    if name == "settings.github" { p.screen = .Github(app.github.State.open(mut p.out)) }
+    if name == "settings.mcp" { p.screen = .Mcp(app.mcp.State.open(mut p.out)) }
+    if name == "settings.projects" { p.screen = .Projects(app.projects.State.open(mut p.out)) }
+    if name == "settings.sandboxes" { p.screen = .Sandboxes(app.sandboxes.State.open(mut p.out)) }
+    if name == "settings.models" { p.screen = .Models(app.models.State.open(mut p.out)) }
+    p.show()
+    p
+}
+
+priv fn Page.show(mut p: Page) {
+    let v = view.View.new()
+    match p.screen {
+        .Blank => {}
+        .General(s) => s.show(mut v)
+        .Git(s) => s.show(mut v)
+        .Models(s) => s.show(mut v)
+        .Mcp(s) => s.show(mut v)
+        .Projects(s) => s.show(mut v)
+        .Sandboxes(s) => s.show(mut v)
+        .Github(s) => s.show(mut v)
+    }
+    view.patch(p.shown, mut v, mut p.last, mut p.out)
+    p.shown = move v
+}
+
+/// Tells the screen something, then shows what that changed.
+priv fn Page.tell(mut p: Page, msg: Msg, said: view.Said) {
+    match move std.mem.replace(mut p.screen, .Blank) {
+        .Blank => {}
+        .General(s) => {
+            let next = move s
+            if msg is .General(m) { next.on(m, said, mut p.out) }
+            p.screen = .General(move next)
+        }
+        .Git(s) => {
+            let next = move s
+            if msg is .Git(m) { next.on(m, said, mut p.out) }
+            p.screen = .Git(move next)
+        }
+        .Github(s) => {
+            let next = move s
+            if msg is .Github(m) { next.on(m, said, mut p.out) }
+            p.screen = .Github(move next)
+        }
+        .Models(s) => {
+            let next = move s
+            if msg is .Models(m) { next.on(m, said, mut p.out) }
+            p.screen = .Models(move next)
+        }
+        .Mcp(s) => {
+            let next = move s
+            if msg is .Mcp(m) { next.on(m, said, mut p.out) }
+            p.screen = .Mcp(move next)
+        }
+        .Projects(s) => {
+            let next = move s
+            if msg is .Projects(m) { next.on(m, said, mut p.out) }
+            p.screen = .Projects(move next)
+        }
+        .Sandboxes(s) => {
+            let next = move s
+            if msg is .Sandboxes(m) { next.on(m, said, mut p.out) }
+            p.screen = .Sandboxes(move next)
+        }
+    }
+    p.show()
+}
+
+/// Tells the screen what a field holds.
+pub fn Page.say(mut p: Page, msg: Msg, text: str) { p.tell(msg, view.Said { text: text.clone() }) }
+
+/// Tells the screen what the page answered. Fails when that is not JSON.
+pub fn Page.give(mut p: Page, msg: Msg, json: str) fails { std.json.Bad } { p.tell(msg, view.Said.answer(json)?) }
+
+/// Something happened to an element, which now holds `value`.
+pub fn Page.hear(mut p: Page, id: u64, event: str, value: str) {
+    p.shown.typed(id, value)
+    if p.shown.heard(id, event) is .Some(msg) { p.say(msg, value) }
+}
+
+/// The page answered something it was asked to do.
+pub fn Page.answer(mut p: Page, id: u32, ok: bool, value: str) fails { std.json.Bad } { if p.out.answered(id, ok) is .Some(msg) { p.give(msg, value)? } }
+
+@export("app_open")
+pub fn open(name: [u8]) -> u64 { std.hot.box_new<Page>(Page.open(std.text.from_utf8_lossy(name))) }
+
+@export("app_hear")
+pub fn hear(page: u64, id: u32, event: [u8], value: [u8]) { std.hot.with_box_mut<Page, ()>(page) { p => p.hear(id.to_u64(), std.text.from_utf8_lossy(event), std.text.from_utf8_lossy(value)) } }
+
+/// Returns 0 when the answer is not JSON.
+@export("app_answer")
+pub fn answer(page: u64, id: u32, ok: u32, value: [u8]) -> u32 {
+    std.hot.with_box_mut<Page, u32>(page) { p =>
+        try {
+            p.answer(id, ok != 0, std.text.from_utf8_lossy(value))?
+            1
+        } catch { std.json.Bad { .. } => 0 }
+    }
+}
+
+@export("app_editing")
+pub fn editing(page: u64) -> u32 { std.hot.with_box_mut<Page, u32>(page) { p => p.out.json.len().to_u32() } }
+
+@export("app_edited")
+pub fn edited(page: u64, mut out: [u8]) {
+    std.hot.with_box_mut<Page, ()>(page) { p =>
+        for i in 0..p.out.json.len() { out[i] = p.out.json.byte(i) }
+        p.out.json = ""
+    }
+}
+
+@export("app_close")
+pub fn close(page: u64) { let _ = std.hot.box_take<Page>(page) }

@@ -1,0 +1,164 @@
+/// What a screen shows, as a flat list of elements in document order. `patch` compares two of them
+/// and writes down the smallest set of changes it can find.
+namespace view
+
+pub struct Attr {
+    pub name: str
+    pub value: str
+}
+
+/// What to tell the screen when `event` happens to an element.
+pub struct Hear {
+    pub event: str
+    pub msg: app.Msg
+}
+
+pub struct Node {
+    /// The page's number for this element. It stays the same for as long as the element does.
+    pub id: u64 = 0
+    /// Empty for text.
+    pub tag: str = ""
+    /// Tells an element apart from others like it when they move.
+    pub key: str = ""
+    pub text: str = ""
+    pub attrs: Vec<Attr> = []
+    pub hears: Vec<Hear> = []
+    /// Where the elements inside this one end.
+    pub end: u64
+}
+
+/// The first element stands for the place the screen is mounted, so it has no tag.
+pub struct View {
+    pub nodes: Vec<Node> = []
+    open: u64 = 0
+}
+
+pub fn View.new() -> View { View { nodes: [Node { end: 1 }] } }
+
+pub fn View.keyed(mut v: View, tag: str, key: str, class: str, body: (mut View) -> ()) {
+    let at = v.nodes.len()
+    let parent = v.open
+    v.nodes.push(Node { tag: tag.clone(), key: key.clone(), end: at + 1 })
+    v.open = at
+    if class.len() > 0 { v.attr("class", class) }
+    body(mut v)
+    v.open = parent
+    v.nodes[at].end = v.nodes.len()
+    v.nodes[parent].end = v.nodes.len()
+}
+
+pub fn View.el(mut v: View, tag: str, class: str, body: (mut View) -> ()) { v.keyed(tag, "", class, body) }
+
+pub fn View.text(mut v: View, text: str) {
+    let at = v.nodes.len()
+    v.nodes.push(Node { text: text.clone(), end: at + 1 })
+    v.nodes[v.open].end = at + 1
+}
+
+/// An element that holds only text.
+pub fn View.label(mut v: View, tag: str, class: str, text: str) { v.el(tag, class) { mut v => v.text(text) } }
+
+/// Sets an attribute of the open element.
+pub fn View.attr(mut v: View, name: str, value: str) { v.nodes[v.open].attrs.push(Attr { name: name.clone(), value: value.clone() }) }
+
+/// Sets an attribute that carries no value, when it applies.
+pub fn View.flag(mut v: View, name: str, on: bool) { if on { v.attr(name, "") } }
+
+/// Sends `msg` back to the screen when `event` happens to the open element.
+pub fn View.on(mut v: View, event: str, msg: app.Msg) { v.nodes[v.open].hears.push(Hear { event: event.clone(), msg: msg.clone() }) }
+
+/// The message for something that happened on the page, unless the element has gone since.
+pub fn View.heard(v: View, id: u64, event: str) -> Option<app.Msg> {
+    for n in v.nodes { if n.id == id { for h in n.hears { if h.event == event { return .Some(h.msg.clone()) } } } }
+    .None
+}
+
+/// The value of a field changed under the screen's hand. Noting it lets the next patch put it back
+/// if the screen disagrees.
+pub fn View.typed(mut v: View, id: u64, value: str) {
+    for n in mut v.nodes { if n.id == id && n.tag.len() > 0 { for a in mut n.attrs { if a.name == "value" { a.value = value.clone() } } } }
+}
+
+priv fn View.kids(v: View, at: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let i = at + 1
+    while i < v.nodes[at].end {
+        out.push(i)
+        i = v.nodes[i].end
+    }
+    out
+}
+
+priv fn value_of(attrs: [Attr], name: str) -> Option<str> {
+    for a in attrs { if a.name == name { return .Some(a.value.clone()) } }
+    .None
+}
+
+priv fn hears(all: [Hear], event: str) -> bool {
+    for h in all { if h.event == event { return true } }
+    false
+}
+
+/// Turns `old`, which is on the page, into `new`. `next` is the last number given to an element.
+pub fn patch(old: View, mut new: View, mut next: u64, mut out: Edits) { sync(old, 0, mut new, 0, mut next, mut out) }
+
+priv fn sync(old: View, o: u64, mut new: View, n: u64, mut next: u64, mut out: Edits) {
+    let id = old.nodes[o].id
+    new.nodes[n].id = id
+    if old.nodes[o].text != new.nodes[n].text { out.text(id, new.nodes[n].text) }
+    let was = old.kids(o)
+    let now = new.kids(n)
+    let used: Vec<bool> = []
+    for _ in was { used.push(false) }
+    let from: Vec<Option<u64>> = []
+    let cursor: u64 = 0
+    for k in now {
+        let found: Option<u64> = .None
+        for step in 0..was.len() {
+            let i = (cursor + step) % was.len()
+            if !used[i] && old.nodes[was[i]].tag == new.nodes[k].tag && old.nodes[was[i]].key == new.nodes[k].key {
+                found = .Some(i)
+                break
+            }
+        }
+        if found is .Some(i) {
+            used[i] = true
+            cursor = i + 1
+        }
+        from.push(found)
+    }
+    for i in 0..was.len() { if !used[i] { out.cut(old.nodes[was[i]].id) } }
+    for i in 0..now.len() {
+        match from[i] {
+            .Some(w) => sync(old, was[w], mut new, now[i], mut next, mut out)
+            .None => create(mut new, now[i], mut next, mut out)
+        }
+    }
+    // From the last to the first, so that the element each one goes before is already in place.
+    let before: u64 = 0
+    let low = was.len()
+    for back in 0..now.len() {
+        let i = now.len() - 1 - back
+        let stays = if from[i] is .Some(w) { w < low } else { false }
+        if stays { low = from[i] ?? 0 } else { out.put(id, new.nodes[now[i]].id, before) }
+        before = new.nodes[now[i]].id
+    }
+    for a in old.nodes[o].attrs { if value_of(new.nodes[n].attrs, a.name).is_none() { out.drop(id, a.name) } }
+    for a in new.nodes[n].attrs { if value_of(old.nodes[o].attrs, a.name) != .Some(a.value.clone()) { out.set(id, a.name, a.value) } }
+    for h in old.nodes[o].hears { if !hears(new.nodes[n].hears, h.event) { out.deaf(id, h.event) } }
+    for h in new.nodes[n].hears { if !hears(old.nodes[o].hears, h.event) { out.hear(id, h.event) } }
+}
+
+/// Attributes come after what is inside, because a list's value has to name one of its options.
+priv fn create(mut v: View, at: u64, mut next: u64, mut out: Edits) {
+    next += 1
+    let id = next
+    v.nodes[at].id = id
+    out.make(id, v.nodes[at].tag, v.nodes[at].text)
+    for k in v.kids(at) {
+        create(mut v, k, mut next, mut out)
+        out.put(id, v.nodes[k].id, 0)
+    }
+    for a in v.nodes[at].attrs { out.set(id, a.name, a.value) }
+    for h in v.nodes[at].hears { out.hear(id, h.event) }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@kael/app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node build.mjs",
+    "test": "node --test"
+  }
+}

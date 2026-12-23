@@ -1,0 +1,37 @@
+namespace app
+
+priv fn github() -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.github")
+    p.give(.Github(.Known), "{\"account\":{\"status\":\"connected\",\"login\":\"ada\",\"installUrl\":\"https://github.com/apps/kael\"},\"failed\":false}")?
+    p.give(.Github(.Refused), "false")?
+    p
+}
+
+test "an account that is not known yet offers nothing to press" {
+    let p = Page.open("settings.github")
+    p.out.json = ""
+    p.give(.Github(.Known), "{\"account\":null,\"failed\":false}")?
+    assert p.out.json == ""
+}
+
+test "a refused sign-in says so" {
+    let p = github()?
+    p.out.json = ""
+    p.give(.Github(.Refused), "true")?
+    assert p.out.json.contains("GitHub didn't connect. Try again.")
+}
+
+test "disconnecting waits for the page to forget the account" {
+    let p = github()?
+    assert p.out.json.contains("Signed in as @ada.")
+    assert p.out.json.contains("Manage on GitHub")
+    p.out.json = ""
+    p.say(.Github(.Disconnect), "")
+    p.say(.Github(.Disconnect), "")
+    assert p.out.json.split("[\"fetch\",\"DELETE\",\"/api/github/account\",null,").len() == 2
+    p.out.json = ""
+    p.give(.Github(.Disconnected), "{}")?
+    assert p.out.json.starts_with("[\"call\",\"githubChanged\",")
+    p.give(.Github(.Known), "{\"account\":{\"status\":\"disconnected\"},\"failed\":false}")?
+    assert p.out.json.contains("Connect GitHub")
+}

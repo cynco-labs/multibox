@@ -1,0 +1,305 @@
+/// Settings, Models: a key for each provider, and the ChatGPT plan.
+namespace app.models
+
+@derive(Copy, Eq)
+pub enum Provider {
+    Anthropic
+    OpenAi
+    Google
+    Xai
+    OpenRouter
+    Amp
+}
+
+const PROVIDERS: [Provider; 6] = [.Anthropic, .OpenAi, .Google, .Xai, .OpenRouter, .Amp]
+
+priv fn Provider.word(p: Provider) -> str {
+    match p {
+        .Anthropic => "anthropic"
+        .OpenAi => "openai"
+        .Google => "google"
+        .Xai => "xai"
+        .OpenRouter => "openrouter"
+        .Amp => "amp"
+    }
+}
+
+priv fn Provider.logo(p: Provider) -> view.Logo {
+    match p {
+        .Anthropic => .Anthropic
+        .OpenAi => .OpenAi
+        .Google => .Gemini
+        .Xai => .Xai
+        .OpenRouter => .OpenRouter
+        .Amp => .Amp
+    }
+}
+
+pub struct Connection {
+    id: Provider
+    label: str
+    /// Where the provider hands out keys.
+    url: str
+    /// How the saved key ends.
+    hint: Option<str>
+}
+
+/// What the page knows of the connections. It keeps this because the model picker needs it too.
+pub struct Known {
+    providers: Vec<Connection> = []
+    loading: bool = true
+    error: str = ""
+    /// Empty when the ChatGPT plan is not on offer.
+    plan: str = ""
+    /// Whether ChatGPT signs in with a code instead of a page of its own.
+    device: bool = false
+    usage_url: str = ""
+}
+
+priv fn Known.read(n: std.json.Value) -> Known {
+    let providers: Vec<Connection> = []
+    if n.get_view("providers") is .Some(list) {
+        view.each(list) { c => for id in PROVIDERS { if view.text(c, "id") == id.word() { providers.push(Connection { id, label: view.text(c, "label"), url: view.text(c, "url"), hint: view.maybe(c, "hint") }) } } }
+    }
+    Known { providers: move providers, loading: view.flag(n, "loading", false), error: view.text(n, "error"), plan: view.text(n, "plan"), device: view.flag(n, "device", false), usage_url: view.text(n, "usageUrl") }
+}
+
+@derive(Copy)
+pub enum Source {
+    Chatgpt
+    Key
+}
+
+@derive(Copy)
+pub enum Msg {
+    Known
+    Limits
+    Outcome
+    TypeKey { of: Provider }
+    SaveKey { of: Provider }
+    RemoveKey { of: Provider }
+    KeySent { of: Provider }
+    KeySettled { of: Provider }
+    KeyFailed { of: Provider }
+    Use { source: Source }
+    Used
+    Disconnect
+    Disconnected
+    PlanSettled
+    PlanFailed
+    Login { step: app.chatgpt.Msg }
+}
+
+/// A key being typed.
+priv struct Draft {
+    of: Provider
+    text: str = ""
+    busy: bool = false
+    error: str = ""
+}
+
+pub struct State {
+    known: Known = Known {}
+    drafts: Vec<Draft> = []
+    limits: app.chatgpt.Limits = app.chatgpt.Limits {}
+    login: app.chatgpt.Login = app.chatgpt.Login {}
+    busy: bool = false
+    error: str = ""
+    outcome: str = ""
+}
+
+const KEYS: str = "/api/harness/keys"
+const PLAN: str = "/api/harness/chatgpt"
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.follow("models", .Models(.Known))
+    out.follow("limits", .Models(.Limits))
+    out.follow("chatgpt", .Models(.Outcome))
+    State {}
+}
+
+priv fn State.begin(mut s: State, of: Provider) {
+    for d in mut s.drafts { if d.of == of {
+        d.busy = true
+        d.error = ""
+    } }
+}
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Known => {
+            s.known = Known.read(said.json)
+            for c in s.known.providers {
+                let there = false
+                for d in s.drafts { if d.of == c.id { there = true } }
+                if !there { s.drafts.push(Draft { of: c.id }) }
+            }
+        }
+        .Limits => s.limits = app.chatgpt.Limits.read(said.json)
+        .Outcome => s.outcome = view.word(said.json)
+        .TypeKey { of } => for d in mut s.drafts { if d.of == of { d.text = said.text.clone() } }
+        .SaveKey { of } => {
+            let key = ""
+            for d in s.drafts { if d.of == of && !d.busy { key = d.text.clone() } }
+            if key.trim().len() > 0 {
+                s.begin(of)
+                out.fetch("PUT", KEYS, .Some(view.args().text("name", of.word()).text("key", key)), "Could not save the key.", .Models(.KeySent { of }), .Models(.KeyFailed { of }))
+            }
+        }
+        .RemoveKey { of } => {
+            s.begin(of)
+            out.fetch("DELETE", KEYS, .Some(view.args().text("name", of.word())), "Could not remove the key.", .Models(.KeySent { of }), .Models(.KeyFailed { of }))
+        }
+        .KeySent { of } => out.call("modelsChanged", "", .Models(.KeySettled { of }), .Models(.KeyFailed { of }))
+        .KeySettled { of } => for d in mut s.drafts { if d.of == of { d = Draft { of } } }
+        .KeyFailed { of } => for d in mut s.drafts { if d.of == of {
+            d.busy = false
+            d.error = said.why()
+        } }
+        .Use { source } => {
+            s.busy = true
+            s.error = ""
+            out.fetch("PATCH", PLAN, .Some(view.args().text("source", match source { .Chatgpt => "chatgpt", .Key => "key" })), "Could not change how GPT runs are billed.", .Models(.Used), .Models(.PlanFailed))
+        }
+        .Used => out.call("modelsChanged", "", .Models(.PlanSettled), .Models(.PlanFailed))
+        .Disconnect => {
+            s.busy = true
+            s.error = ""
+            out.fetch("DELETE", PLAN, .None, "Could not disconnect ChatGPT.", .Models(.Disconnected), .Models(.PlanFailed))
+        }
+        .Disconnected => {
+            if !view.flag(said.json, "revoked", false) {
+                s.error = if s.known.device { "Disconnected here. Review active sessions in ChatGPT security settings." } else { "Disconnected here. Remove Kael in ChatGPT settings to finish revoking access." }
+            }
+            out.call("modelsChanged", "", .Models(.PlanSettled), .Models(.PlanFailed))
+        }
+        .PlanSettled => s.busy = false
+        .PlanFailed => {
+            s.busy = false
+            s.error = said.why()
+        }
+        .Login { step } => s.login.on(step, said, mut out)
+    }
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    v.el("section", "divide-y divide-border/70") { mut v =>
+        v.attr("aria-label", "Model connections")
+        for c in s.known.providers {
+            v.keyed("div", c.label, "space-y-4 py-6 first:pt-0") { mut v =>
+                for d in s.drafts { if d.of == c.id { c.show(d, s.known.loading, mut v) } }
+                if c.id == .OpenAi && s.known.plan.len() > 0 { s.show_plan(s.known.plan, c.hint.is_some(), mut v) }
+            }
+        }
+        if s.known.error.len() > 0 { app.settings.alert(mut v, "py-3 text-sm text-destructive", s.known.error) }
+        v.label("p", "pt-4 text-xs text-muted-foreground", "Credentials are encrypted and stay out of thread machines. Amp is the exception: it runs in the machine and signs in there with its key.")
+    }
+}
+
+priv fn Connection.show(c: Connection, d: Draft, loading: bool, mut v: view.View) {
+    v.el("form", "space-y-3") { mut v =>
+        v.on("submit", .Models(.SaveKey { of: c.id }))
+        v.el("div", "flex flex-wrap items-center justify-between gap-2") { mut v =>
+            v.el("h2", "flex items-center gap-2 text-base font-medium tracking-tight text-foreground") { mut v =>
+                v.logo(c.id.logo(), "size-5")
+                v.text(c.label)
+            }
+            v.el("div", "text-[13px] text-muted-foreground") { mut v =>
+                match c.hint {
+                    .Some(hint) => v.text("API key ending in $hint")
+                    .None => if loading { v.text("Checking for a saved key…") } else { app.controls.outside(mut v, "hover:underline", c.url, "Get an API key") }
+                }
+            }
+        }
+        v.el("div", "flex flex-wrap items-center gap-2") { mut v =>
+            app.controls.input(mut v, "min-w-40 flex-1") { mut v =>
+                v.attr("type", "password")
+                v.attr("autocomplete", "off")
+                v.attr("spellcheck", "false")
+                v.attr("aria-label", "${c.label} API key")
+                v.attr("placeholder", if c.hint.is_some() { "Paste a new key to replace it" } else { "Paste your ${c.label} API key" })
+                v.attr("value", d.text)
+                v.flag("disabled", d.busy)
+                v.on("input", .Models(.TypeKey { of: c.id }))
+            }
+            v.el("div", "flex gap-2") { mut v =>
+                app.controls.button(mut v, .Primary, .Field) { mut v =>
+                    v.attr("type", "submit")
+                    v.flag("disabled", d.busy || d.text.trim().len() == 0)
+                    v.text(if c.hint.is_some() { "Replace" } else { "Save" })
+                }
+                if c.hint.is_some() {
+                    app.controls.button(mut v, .Outline, .Field) { mut v =>
+                        v.attr("type", "button")
+                        v.flag("disabled", d.busy)
+                        v.on("click", .Models(.RemoveKey { of: c.id }))
+                        v.text("Remove")
+                    }
+                }
+            }
+        }
+        if d.error.len() > 0 { app.settings.alert(mut v, "text-xs leading-relaxed text-destructive", d.error) }
+    }
+}
+
+priv fn State.show_plan(s: State, plan: str, has_key: bool, mut v: view.View) {
+    v.el("div", "space-y-4") { mut v =>
+        if plan == "available" || plan == "unavailable" {
+            let hint = if plan == "unavailable" { "Can’t load your models. Reconnect ChatGPT." } else if has_key { "Connecting switches new GPT runs to your plan." } else { "Use your ChatGPT plan or credits for GPT runs." }
+            s.login.show(app.chatgpt.Offer { device: s.known.device, disabled: s.busy, hint }, mut v)
+        }
+        if plan != "available" { s.show_connected(plan, has_key, mut v) }
+        if s.error.len() > 0 { app.settings.alert(mut v, "text-sm text-destructive", s.error) } else if s.outcome == "limited" { app.settings.alert(mut v, "text-sm text-destructive", "Too many connection attempts in a short time. Try again in a few minutes.") } else if s.outcome == "failed" { app.settings.alert(mut v, "text-sm text-destructive", "ChatGPT wasn’t connected. Try again and allow access to your plan.") }
+    }
+}
+
+priv fn State.show_connected(s: State, plan: str, has_key: bool, mut v: view.View) {
+    v.el("div", "space-y-3 border-t border-border/70 pt-4 text-[13px]") { mut v =>
+        v.el("div", "flex flex-wrap items-center justify-between gap-3") { mut v =>
+            v.el("div", "space-y-1") { mut v =>
+                v.label("h3", "text-sm font-medium", if plan == "limited" { "ChatGPT paused" } else if plan == "unavailable" { "ChatGPT unavailable" } else { "ChatGPT connected" })
+                if plan == "limited" { app.settings.alert(mut v, "", "Usage limit reached. Check your plan or app limit before resuming.") } else { v.label("p", "text-muted-foreground", if plan == "connected" && !has_key { "GPT runs use your ChatGPT plan or credits." } else { "View usage and limits in ChatGPT." }) }
+            }
+            v.el("div", "flex flex-wrap items-center gap-3") { mut v =>
+                app.controls.outside(mut v, "underline", s.known.usage_url, "Manage usage")
+                if plan == "limited" {
+                    app.controls.button(mut v, .Primary, .Small) { mut v =>
+                        v.attr("type", "button")
+                        v.flag("disabled", s.busy)
+                        v.on("click", .Models(.Use { source: .Chatgpt }))
+                        v.text("Resume")
+                    }
+                }
+                app.controls.button(mut v, .Outline, .Small) { mut v =>
+                    v.attr("type", "button")
+                    v.flag("disabled", s.busy)
+                    v.on("click", .Models(.Disconnect))
+                    v.text("Disconnect")
+                }
+            }
+        }
+        if s.known.device { s.limits.show(mut v) }
+        if has_key {
+            let on_key = plan == "standby"
+            v.el("fieldset", "flex flex-wrap gap-x-4 gap-y-2") { mut v =>
+                v.flag("disabled", s.busy)
+                v.label("legend", "mb-2 font-medium", "Use for new GPT runs")
+                source(mut v, "ChatGPT plan", !on_key, .Chatgpt)
+                source(mut v, "OpenAI API key", on_key, .Key)
+            }
+            v.label("p", "text-xs text-muted-foreground", if on_key { "Removing your key switches new GPT runs to ChatGPT." } else { "Disconnecting ChatGPT switches new GPT runs to your saved key." })
+        }
+    }
+}
+
+priv fn source(mut v: view.View, label: str, on: bool, source: Source) {
+    v.el("label", "flex cursor-pointer items-center gap-2") { mut v =>
+        v.el("input", "size-4 accent-foreground") { mut v =>
+            v.attr("type", "radio")
+            v.attr("name", "openai-source")
+            v.flag("checked", on)
+            v.on("change", .Models(.Use { source }))
+        }
+        v.text(label)
+    }
+}

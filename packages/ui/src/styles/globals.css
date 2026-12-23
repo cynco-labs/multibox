@@ -3,6 +3,7 @@
 @import "tw-animate-css";
 @source "../../../apps/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
+@source "../../../app/*.blood";
 
 @custom-variant data-open {
   &:where([data-state="open"]),

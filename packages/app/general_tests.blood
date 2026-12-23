@@ -1,0 +1,62 @@
+namespace app
+
+const GENERAL: str = "{\"sidebarPages\":[\"pulls\"],\"sidebarPagesAtTop\":false,\"scrollMessagesToTop\":true,\"enterBehavior\":\"steer\",\"modEnterBehavior\":\"interrupt\",\"altEnterBehavior\":\"queue\",\"commitStyle\":\"custom\"}"
+
+priv fn general() -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.general")
+    p.give(.General(.Loaded), GENERAL)?
+    p.out.json = ""
+    p
+}
+
+test "sidebar pages are saved in their own order" {
+    let p = general()?
+    p.say(.General(.TogglePage { page: .Drive }), "")
+    assert p.out.json.contains("{\"sidebarPages\":[\"pulls\",\"drive\"]}")
+}
+
+test "the last sidebar page can be hidden" {
+    let p = general()?
+    p.say(.General(.TogglePage { page: .Pulls }), "")
+    assert p.out.json.contains("{\"sidebarPages\":[]}")
+}
+
+test "a switch saves the opposite of what is saved" {
+    let p = general()?
+    p.say(.General(.ToggleScroll), "")
+    assert p.out.json.contains("{\"scrollMessagesToTop\":false}")
+}
+
+test "an account is deleted only once its phrase is typed" {
+    let p = general()?
+    p.say(.General(.OpenDelete), "")
+    p.say(.General(.TypeDelete), "delete my acc")
+    p.say(.General(.ConfirmDelete), "")
+    assert !p.out.json.contains("\"fetch\"")
+    p.say(.General(.TypeDelete), " Delete my account ")
+    p.say(.General(.ConfirmDelete), "")
+    p.say(.General(.ConfirmDelete), "")
+    assert p.out.json.split("\"fetch\"").len() == 2
+    assert p.out.json.contains("[\"fetch\",\"DELETE\",\"/api/account\",{\"confirmation\":\" Delete my account \"}")
+}
+
+test "the question stays open while the account is being deleted" {
+    let p = general()?
+    p.say(.General(.OpenDelete), "")
+    p.say(.General(.TypeDelete), "delete my account")
+    p.say(.General(.ConfirmDelete), "")
+    p.out.json = ""
+    p.say(.General(.CloseDelete), "")
+    assert p.out.json == ""
+    p.give(.General(.DeleteFailed), "{\"status\":500,\"message\":\"Try later.\"}")?
+    assert p.out.json.contains("Try later.")
+    p.out.json = ""
+    p.say(.General(.CloseDelete), "")
+    assert p.out.json.contains("[\"cut\",")
+}
+
+test "deleting an account leaves the app" {
+    let p = general()?
+    p.give(.General(.Deleted), "{}")?
+    assert p.out.json == "[\"ask\",\"leave\",\"/\"]"
+}

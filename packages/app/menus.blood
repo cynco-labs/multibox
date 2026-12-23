@@ -1,0 +1,78 @@
+/// Menus that open from a button. The browser opens and closes them and puts them above everything
+/// else. The page moves between their items with the arrow keys.
+namespace app.menus
+
+pub struct Menu {
+    /// Unlike any other on the page.
+    pub id: str
+    pub label: str
+    pub class: str
+    pub width: str
+    pub disabled: bool = false
+}
+
+const ITEM: str = "relative flex w-full cursor-default items-center rounded-md px-2 py-1.5 text-left text-[13px] outline-none select-none"
+const PLAIN: str = "hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
+const GRAVE: str = "text-destructive hover:bg-destructive/10 focus-visible:bg-destructive/10 dark:hover:bg-destructive/20 dark:focus-visible:bg-destructive/20"
+
+/// A button that says what `trigger` adds and opens a menu of what `items` adds.
+pub fn menu(mut v: view.View, m: Menu, trigger: (mut view.View) -> (), items: (mut view.View) -> ()) {
+    v.el("button", m.class) { mut v =>
+        v.attr("type", "button")
+        v.attr("aria-label", m.label)
+        v.attr("aria-haspopup", "menu")
+        v.attr("popovertarget", m.id)
+        v.flag("disabled", m.disabled)
+        trigger(mut v)
+    }
+    v.el("div", "minimal-scrollbar inset-auto m-0 my-1.5 max-h-80 overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-popover p-1 text-popover-foreground shadow-lg outline-none [position-area:bottom_span-left] [position-try-fallbacks:flip-block] ${m.width}") { mut v =>
+        v.attr("id", m.id)
+        v.attr("popover", "auto")
+        v.attr("role", "menu")
+        v.attr("aria-label", m.label)
+        items(mut v)
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Weight {
+    Plain
+    /// Takes something away.
+    Grave
+}
+
+/// Something to do. The menu named `of` closes once it is chosen.
+pub fn item(mut v: view.View, of: str, weight: Weight, msg: app.Msg, body: (mut view.View) -> ()) {
+    v.el("button", "$ITEM gap-2.5 ${if weight == .Grave { GRAVE } else { PLAIN }}") { mut v =>
+        v.attr("type", "button")
+        v.attr("role", "menuitem")
+        v.attr("popovertarget", of)
+        v.attr("popovertargetaction", "hide")
+        v.on("click", msg)
+        body(mut v)
+    }
+}
+
+/// Sends the form named `form`, which leaves the page.
+pub fn submit(mut v: view.View, form: str, body: (mut view.View) -> ()) {
+    v.el("button", "$ITEM gap-2.5 $PLAIN") { mut v =>
+        v.attr("type", "submit")
+        v.attr("role", "menuitem")
+        v.attr("form", form)
+        body(mut v)
+    }
+}
+
+/// Something that is on or off. The menu stays open for the next one.
+pub fn check(mut v: view.View, on: bool, msg: app.Msg, body: (mut view.View) -> ()) {
+    v.el("button", "$ITEM gap-2 pr-8 $PLAIN") { mut v =>
+        v.attr("type", "button")
+        v.attr("role", "menuitemcheckbox")
+        v.attr("aria-checked", if on { "true" } else { "false" })
+        v.on("click", msg)
+        body(mut v)
+        if on { v.icon(.Check, "pointer-events-none absolute right-2 size-4") }
+    }
+}
+
+pub fn rule(mut v: view.View) { v.el("div", "my-1 h-px bg-border") { mut v => v.attr("role", "separator") } }
