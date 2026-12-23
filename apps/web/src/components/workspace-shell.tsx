@@ -23,6 +23,7 @@ import {
   type RepositoryDraft,
   type RepositoryDraftControls,
 } from "#/components/new-thread/repository-draft";
+import { bloodModule } from "#/blood/module";
 import { DEFAULT_SETTINGS_TAB, isSettingsTab, type SettingsTab } from "#/components/settings/settings-tab";
 import { SidebarResizeHandle, sidebarWidthValue, useSidebarWidth } from "#/components/sidebar-resize-handle";
 import { ThreadTabs } from "#/components/thread-tabs";
@@ -32,7 +33,8 @@ import { useLiveSidebarThreads } from "#/lib/sidebar-threads";
 import { useThreadAlerts } from "#/lib/thread-alerts";
 
 const SettingsDialog = lazy(() =>
-  import("#/components/settings/settings-workspace").then((module) => ({ default: module.SettingsDialog })),
+  Promise.all([import("#/components/settings/settings-workspace"), bloodModule().catch(() => undefined)])
+    .then(([module]) => ({ default: module.SettingsDialog })),
 );
 
 const DeleteProjectContext = createContext<(projectId: string) => void>(() => undefined);

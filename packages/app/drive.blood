@@ -382,12 +382,6 @@ priv struct Entries {
     files: Vec<File>
 }
 
-priv fn lower(s: str) -> str {
-    let out = ""
-    for c in s.chars() { out.push_scalar(if c >= 65 && c <= 90 { c + 32 } else { c }) }
-    out
-}
-
 /// What is directly inside a folder, sorted by name.
 priv fn entries(all: [File], folder: str) -> Entries {
     let prefix = if folder.len() > 0 { "$folder/" } else { "" }
@@ -411,8 +405,8 @@ priv fn entries(all: [File], folder: str) -> Entries {
         }
         if !found { folders.push(Folder { name: move name, count: 1, bytes: f.bytes }) }
     }
-    folders.sort_by() { (a: Folder, b: Folder) -> Ordering => std.text.cmp(lower(a.name), lower(b.name)) }
-    files.sort_by() { (a: File, b: File) -> Ordering => std.text.cmp(lower(a.path), lower(b.path)) }
+    folders.sort_by() { (a: Folder, b: Folder) -> Ordering => std.text.cmp(app.words.lower(a.name), app.words.lower(b.name)) }
+    files.sort_by() { (a: File, b: File) -> Ordering => std.text.cmp(app.words.lower(a.path), app.words.lower(b.path)) }
     Entries { folders: move folders, files: move files }
 }
 

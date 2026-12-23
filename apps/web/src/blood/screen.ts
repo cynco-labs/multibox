@@ -290,7 +290,7 @@ export class BloodScreenHost {
 
   private readonly moveInMenu = (event: KeyboardEvent) => {
     const { target } = event;
-    if (!(target instanceof HTMLElement)) return;
+    if (event.defaultPrevented || !(target instanceof HTMLElement)) return;
     const menu = target.closest('[role="menu"]');
     if (!menu) {
       const button = event.key === "ArrowDown" ? menuButton(target) : null;
@@ -324,7 +324,7 @@ export class BloodScreenHost {
   };
 
   private restoreTicks() {
-    for (const input of this.root.querySelectorAll("input")) if (isTick(input)) input.checked = this.ticked.has(input);
+    for (const input of this.root.querySelectorAll("input")) if (isTick(input) && this.ids.has(input)) input.checked = this.ticked.has(input);
   }
 
   private watch(query: string, args: Fields, wait: number) {

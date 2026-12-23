@@ -1,0 +1,131 @@
+/// The Settings window: the list of sections, a search over them, and the section that is open. The
+/// page fills in the section itself, which is a screen of its own.
+namespace app.window
+
+struct Tab {
+    id: str
+    label: str
+    group: str
+    about: str
+    /// Words that find it besides those on the screen.
+    words: str
+    icon: view.Icon
+}
+
+pub struct Account {
+    name: str
+    email: str
+}
+
+pub enum Msg {
+    Tab
+    Account
+    Search
+    Select { id: str }
+    Close
+}
+
+pub struct State {
+    tab: str = "general"
+    account: Account = Account { name: "", email: "" }
+    search: str = ""
+}
+
+priv fn tabs() -> Vec<Tab> {
+    [
+        Tab { id: "general", label: "General", group: "Account", about: "Interface, input, and your account.", words: "notifications alerts interface sidebar pages scroll input enter keyboard steer queue interrupt newline account sign out profile delete account", icon: .Sliders },
+        Tab { id: "appearance", label: "Appearance", group: "Account", about: "How Kael looks on this device. Wallpapers follow your account.", words: "theme dark light system mode palette color colors accent background wallpaper image gif dither blur chat text font size code diff split unified color blind markdown preview hidden tests generated", icon: .Contrast },
+        Tab { id: "github", label: "GitHub", group: "Account", about: "The GitHub account the agent works as, and the repositories it can reach.", words: "github connect disconnect reconnect sign in account app install repositories repos access push pull requests", icon: .GitHub },
+        Tab { id: "models", label: "Models", group: "Agents", about: "Choose how the agent accesses models.", words: "claude gpt chatgpt plan subscription anthropic openai api key model provider", icon: .Sparkle },
+        Tab { id: "sandboxes", label: "Sandboxes", group: "Agents", about: "The accounts your sandboxes run on, and when idle machines are deleted.", words: "boat e2b daytona freestyle sail sailbox boxcompute bruny provider default sandbox account connect sign in api key bring your own cleanup delete unused days merged", icon: .Sailboat },
+        Tab { id: "mcp", label: "MCP servers", group: "Agents", about: "Outside tools Kael’s agent can use in your threads.", words: "mcp model context protocol server servers tools integrations connect oauth token header linear sentry", icon: .Chain },
+        Tab { id: "git", label: "Git", group: "Agents", about: "How agents write commits and pull requests, and name branches.", words: "git commit commits pull request pr conventional commits branch branches naming prefix kael semantic custom instructions", icon: .GitBranch },
+        Tab { id: "drive", label: "Drive", group: "Agents", about: "Instructions, skills, and files every thread in a scope can use, outside Git.", words: "drive storage files skills instructions agents.md upload history", icon: .Drive },
+        Tab { id: "projects", label: "Projects", group: "Workspace", about: "Your repositories, their defaults for new threads, and their environment variables.", words: "repositories sandboxes overview project settings environment variables env secrets model reasoning subagents defaults", icon: .Folder },
+    ]
+}
+
+priv fn Tab.answers(t: Tab, search: str) -> bool { app.words.lower("${t.label} ${t.about} ${t.words}").contains(app.words.lower(search.trim())) }
+
+pub fn State.open(mut out: view.Edits) -> State {
+    out.follow("tab", .Window(.Tab))
+    out.follow("account", .Window(.Account))
+    State {}
+}
+
+pub fn State.on(mut s: State, msg: Msg, said: view.Said, mut out: view.Edits) {
+    match msg {
+        .Tab => s.tab = view.word(said.json)
+        .Account => s.account = Account { name: view.text(said.json, "name"), email: view.text(said.json, "email") }
+        .Search => s.search = said.text.clone()
+        .Select { id } => out.ask("select", id)
+        .Close => out.ask("close", "")
+    }
+}
+
+pub fn State.show(s: State, mut v: view.View) {
+    let all = tabs()
+    v.el("nav", "flex shrink-0 flex-col gap-3 border-b border-border/70 bg-sidebar p-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:w-60 md:pt-2.5 md:border-r md:border-b-0") { mut v =>
+        v.attr("aria-label", "Settings sections")
+        v.el("button", "flex h-10 items-center gap-2 rounded-md px-2 text-[15px] font-medium text-foreground/90 md:h-8 md:text-[13px] outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]") { mut v =>
+            v.attr("type", "button")
+            v.on("click", .Window(.Close))
+            v.icon(.ArrowLeft, "size-4 text-muted-foreground")
+            v.text("Settings")
+        }
+        v.el("label", "flex h-10 items-center gap-2 rounded-lg border md:h-8 md:rounded-md border-border/70 bg-background/50 px-2.5 text-muted-foreground focus-within:border-foreground/25") { mut v =>
+            v.icon(.Search, "size-3.5 shrink-0")
+            v.el("input", "min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground") { mut v =>
+                v.attr("placeholder", "Search settings")
+                v.attr("aria-label", "Search settings")
+                v.attr("value", s.search)
+                v.on("input", .Window(.Search))
+            }
+        }
+        v.el("div", "surface-tabs-scroll -mx-2.5 flex gap-1 overflow-x-auto px-2.5 md:mx-0 md:flex-col md:gap-4 md:overflow-visible md:px-0") { mut v =>
+            let found = false
+            for group in ["Account", "Agents", "Workspace"] {
+                let here: Vec<Tab> = []
+                for t in all { if t.group == group && t.answers(s.search) { here.push(t.clone()) } }
+                if here.len() > 0 {
+                    found = true
+                    v.keyed("div", group, "flex gap-1 md:flex-col md:gap-px") { mut v =>
+                        v.label("p", "hidden px-2 pb-1 text-[11.5px] font-medium text-muted-foreground/80 md:block", group)
+                        for t in here { t.show(t.id == s.tab, mut v) }
+                    }
+                }
+            }
+            if !found { v.label("p", "px-2 py-1.5 text-[13px] text-muted-foreground", "No matching settings") }
+        }
+        v.el("div", "mt-auto hidden min-w-0 items-center gap-2 border-t border-border/60 pt-2.5 md:flex") { mut v =>
+            v.part("account", "contents")
+            v.el("span", "min-w-0 flex-1") { mut v =>
+                v.label("span", "block truncate text-[13px] font-medium text-foreground/90", if s.account.name.len() > 0 { s.account.name.clone() } else { "Account" })
+                if s.account.email.len() > 0 { v.label("span", "block truncate text-[11.5px] text-muted-foreground", s.account.email) }
+            }
+        }
+    }
+    v.el("div", "minimal-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto") { mut v => v.el("div", "mx-auto flex w-full max-w-[44rem] flex-col gap-8 px-5 py-8 sm:px-8 md:py-14") { mut v =>
+        for t in all { if t.id == s.tab { v.el("header", "") { mut v =>
+            v.el("h2", "text-xl font-medium tracking-tight text-foreground") { mut v =>
+                v.attr("id", "settings-title")
+                v.text(t.label)
+            }
+            v.el("p", "mt-1 text-[13px] text-muted-foreground") { mut v =>
+                v.attr("id", "settings-about")
+                v.text(t.about)
+            }
+        } } }
+        v.part("panel", "contents")
+    } }
+}
+
+priv fn Tab.show(t: Tab, open: bool, mut v: view.View) {
+    v.keyed("button", t.id, if open { "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] md:h-8 md:rounded-md md:px-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 bg-foreground/[0.08] text-foreground hover:bg-foreground/[0.08]" } else { "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-muted-foreground md:h-8 md:rounded-md md:px-2 outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50" }) { mut v =>
+        v.attr("type", "button")
+        if open { v.attr("aria-current", "page") }
+        v.on("click", .Window(.Select { id: t.id.clone() }))
+        v.icon(t.icon, "size-4 shrink-0")
+        v.text(t.label)
+    }
+}

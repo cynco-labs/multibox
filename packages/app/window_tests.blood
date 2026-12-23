@@ -1,0 +1,45 @@
+namespace app
+
+priv fn window(tab: str) -> Page fails { std.json.Bad } {
+    let p = Page.open("settings.window")
+    p.give(.Window(.Tab), "\"$tab\"")?
+    p
+}
+
+test "the open section is named and marked" {
+    let p = window("drive")?
+    assert says(p).contains("|Drive|Instructions, skills, and files every thread in a scope can use, outside Git.")
+    let marked: u64 = 0
+    for n in p.shown.nodes { for a in n.attrs { if a.name == "aria-current" { marked += 1 } } }
+    assert marked == 1
+}
+
+test "search looks at names, sentences and other words, in any case" {
+    let p = window("general")?
+    p.say(.Window(.Search), " OAuth ")
+    assert says(p).contains("|Agents|MCP servers|Account|")
+    assert !says(p).contains("|Drive|")
+    p.say(.Window(.Search), "github")
+    assert says(p).contains("|Account|GitHub|")
+    p.say(.Window(.Search), "zzz")
+    assert says(p).contains("|No matching settings|")
+    p.say(.Window(.Search), "")
+    assert says(p).contains("|Workspace|Projects|")
+}
+
+test "someone without a name is an account" {
+    let p = window("general")?
+    p.give(.Window(.Account), "{\"name\":\"\",\"email\":\"ada@example.com\"}")?
+    assert says(p).contains("|Account|ada@example.com|")
+    p.give(.Window(.Account), "{\"name\":\"Ada\",\"email\":\"\"}")?
+    assert says(p).contains("|Projects|Ada|General|")
+}
+
+test "choosing and closing are the page's to do" {
+    let p = window("general")?
+    p.out.json = ""
+    p.say(.Window(.Select { id: "git" }), "")
+    p.say(.Window(.Close), "")
+    assert p.out.json.contains("[\"ask\",\"select\",\"git\"]")
+    assert p.out.json.contains("[\"ask\",\"close\",\"\"]")
+}

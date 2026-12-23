@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { bloodModule, discardBloodModule } from "./module";
 import { BloodScreenHost, type Asks, type Facts } from "./screen";
 
-export type BloodScreenName = "settings.appearance" | "settings.drive" | "settings.general" | "settings.git" | "settings.github" | "settings.mcp" | "settings.models" | "settings.project" | "settings.projects" | "settings.sandboxes";
+export type BloodScreenName = "settings.appearance" | "settings.drive" | "settings.general" | "settings.git" | "settings.github" | "settings.mcp" | "settings.models" | "settings.project" | "settings.projects" | "settings.sandboxes" | "settings.window";
 
 const NOTHING = {};
 const NO_PLACES: ReadonlyMap<string, Element> = new Map();
